@@ -77,3 +77,19 @@ This is a proposed sequence. No agent has been assigned. Every new target below 
 | 6 · ivx | 5, IMP-WP17, AC06/07, VAL-G0 | Retain the eight originals, close the integrated assertions that can be built (see scheduling above), keep the rest NOT_RUN with G0 open, and publish the reviewed ledger. Exclude device or OTA qualification. | V0/V1/V2 · scripts/ci host, scripts/ci sitl and test //integration:roadmap on two clean clones. Compare all SHAs and normalized outcomes. Require failure on omitted S08, stale replay or trace drift. Link each artifact and reviewer decision. |
 
 In parallel, ivx-device owns IMP-WP07 inventory verification via scripts/ci host. Reconcile the BOM and reject a changed line total. Retain inventory evidence at V0. The ivx integration owner runs scripts/ci image-plan for the separate metadata profiles and verifies unapproved Q6A composition remains blocked. Preflight cannot claim board boot.
+
+## Communication baseline addendum
+
+Authority: [merged PLT-002](https://github.com/ivx-dev/ivx-docs/blob/87e9c9323db182856fe07e265507277758d62759/design/IVX-PLT/IVX_Communication_and_Process_Deployment_v0.1.md#6-build-deployment-and-m0-acceptance). This supersedes the earlier step 3 exclusion of remote transport and supplements AC04/AC07. Earlier audit statuses are historical, not a current reassessment. Preserve AC05 and all eight integrated assertions. Proposed accountable owners below; no new test execution claimed.
+
+| Gate | Owner | Deliverable and evidence | Status on repin |
+|---|---|---|---|
+| T01 | ivx / WP17 | After local runtime, one Theia supervisor, two restartable PIDs, generated RemoteCodec over AF_TIPC, typed read and async event receiver trace; disable route, no local fallback | NOT_RUN |
+| T02 | ivx / WP17 | Pinned upstream gRPC schema, simulated endpoint, typed read, bounded timeout, disconnect/reconnect; endpoint and receiver trace; connectivity only | NOT_RUN |
+| T03 | ivx-hmi / WP05–06 | Native Qt fake Presenter, matching L8 decision and view revision in both arrival orders, changed option, stale click, reconnect and native survival; retain AC05 | NOT_RUN |
+| T04 | ivx / WP17 | Lifecycle inventory, duplicate owner rejection, child restart and generation fencing | NOT_RUN |
+| T05 | ivx / WP17 | Dependency audit and negative unauthorized command, capture and vehicle write tests | NOT_RUN |
+| T06 | ivx / WP17 | Fresh pinned host/SITL and separate legacy/integrated S01–S08 evidence, independent reproduction | NOT_RUN |
+| T07 | ivx / WP17 | Typed PER with etcd outage, volatile write distinction, restart and resync; fail closed for permissions/mappings | NOT_RUN |
+
+Before M4, ivx-vehicle / WP14 owns VEH-T23–25: synthetic gateway through production mapper, pinned VSS, real KUKSA and observer, stale restart and incompatible mapping rejection. Not an M0 connectivity requirement. No direct etcd application access. Actual Nina and target qualification separate. Do not substitute transports or claim G0 from legacy CI alone.
