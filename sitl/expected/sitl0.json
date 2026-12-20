@@ -1,0 +1,12 @@
+{
+  "01-fm-to-map-cut": [["right"], ["tune", 11, 41, 29], [1001, "CONFIRMED", 30, 101100000], ["map", 42, "deferred"], ["tune", 12, 41, 30], [1002, "CONFIRMED", 31, 101300000], ["right", 42], ["blocked", 13], [41, 13, "ignored"], ["delayed", 14, 1], [42, 14, "applied"], ["blocked", 14], ["zoom", 15, 42], ["blocked", 15]],
+  "01-fm-to-map-cut/view": {"counts": {"tune": 2, "zoom": 1, "blocked": 3, "denied": 0, "probe": 0}, "confirmedKnown": true, "confirmedHz": 101300000, "confirmedRevision": 31, "zoom": 1},
+  "02-fm-to-map-no-receipt": [["right"], ["tune", 11, 41, 29], [1001, "CONFIRMED", 30, 101100000], ["map", 42, "deferred"], ["tune", 12, 41, 30], [1002, "CONFIRMED", 31, 101300000], ["right", 42], ["blocked", 13], [200, "CONFIRMED", true], [42, 13, "ignored"], ["blocked", 14]],
+  "02-fm-to-map-no-receipt/view": {"counts": {"tune": 2, "zoom": 0, "blocked": 2, "denied": 0, "probe": 0}, "confirmedKnown": true, "confirmedHz": 101300000, "confirmedRevision": 31, "zoom": 0},
+  "03-ack-without-effect": [["tune", 11, 41, 29], [1001, "ACKNOWLEDGED", 29], [200, "UNCONFIRMED", false]],
+  "03-ack-without-effect/view": {"counts": {"tune": 1, "zoom": 0, "blocked": 0, "denied": 0, "probe": 0}, "confirmedKnown": false, "confirmedHz": 0, "confirmedRevision": 0, "zoom": 0},
+  "04-ack-then-effect": [["tune", 11, 41, 29], [1001, "ACKNOWLEDGED", 29], [1001, "CONFIRMED", 30, 100700000], ["tune", 12, 41, 30], [1002, "CONFIRMED", 31, 100900000]],
+  "04-ack-then-effect/view": {"counts": {"tune": 2, "zoom": 0, "blocked": 0, "denied": 0, "probe": 0}, "confirmedKnown": true, "confirmedHz": 100900000, "confirmedRevision": 31, "zoom": 0},
+  "05-left-probe": [["probe", 1, 1], ["left"], ["probe", 2, -2], ["left"]],
+  "05-left-probe/view": {"counts": {"tune": 0, "zoom": 0, "blocked": 0, "denied": 0, "probe": 2}, "confirmedKnown": true, "confirmedHz": 100900000, "confirmedRevision": 29, "zoom": 0}
+}

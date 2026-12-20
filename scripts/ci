@@ -11,5 +11,10 @@ case "${1:-host}" in
       scripts/build-image "$target"
     done
     ;;
+  sitl)
+    scripts/sitl doctor
+    scripts/sitl test
+    scripts/sitl record
+    ;;
   *) exit 2 ;;
 esac

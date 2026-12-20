@@ -44,6 +44,20 @@ the IVX-API composition, checks the descriptor lock, runs the FM and protocol
 fixtures, compiles the L8 policy, runs unit tests and compares eight replay traces.
 See [evidence output](integration/#reports).
 
+## Headless host SITL (Bazel)
+
+```sh
+scripts/sitl doctor
+scripts/sitl test      # contract lock, oracle, selector, M0 replay and SITL loop
+scripts/sitl record    # one deterministic trace with evidence in reports/sitl/
+```
+
+`scripts/bazel` runs the SHA-256 verified Bazel 9.1.0. The build generates the
+IVX-API contract from the locked ivx-docs model with the locked Artheia. It
+compiles the ivx-experience selector and drives one dial-to-radio loop
+without a display. `scripts/ci sitl` runs the same steps. See the
+[SITL guide](sitl/README.md).
+
 ## Platform preparation
 
 ```sh

@@ -1,0 +1,34 @@
+#!/bin/sh
+# M0 host SITL entry point. See sitl/README.md.
+#   scripts/sitl doctor   check host prerequisites (no downloads)
+#   scripts/sitl build    build the contract, selector and tests
+#   scripts/sitl test     run the headless SITL suite
+#   scripts/sitl record   write an evidence run under reports/sitl/
+set -eu
+cd "$(dirname "$0")/.."
+bazel=scripts/bazel
+
+doctor() {
+  status=0
+  for tool in git curl sha256sum cc c++; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      printf '%-10s %s\n' "$tool" "$("$tool" --version 2>&1 | head -n1)"
+    else
+      echo "missing: $tool"; status=1
+    fi
+  done
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) echo "platform   Linux x86-64" ;;
+    *) echo "unsupported platform: $(uname -s)-$(uname -m) (Bazel pin is Linux x86-64)"; status=1 ;;
+  esac
+  [ "$status" = 0 ] && echo "doctor: OK" || echo "doctor: see sitl/README.md#prerequisites"
+  return "$status"
+}
+
+case "${1:-}" in
+  doctor) doctor ;;
+  build) shift; exec $bazel build //sitl/... @ivx_experience//:policy_test "$@" ;;
+  test) shift; exec $bazel test //sitl:host "$@" ;;
+  record) shift; exec $bazel run //sitl:record -- "$@" ;;
+  *) sed -n '2,7p' "$0" >&2; exit 2 ;;
+esac

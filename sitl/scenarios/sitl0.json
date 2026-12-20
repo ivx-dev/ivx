@@ -1,0 +1,24 @@
+{
+  "01-fm-to-map-cut": [
+    ["press", "right"], ["turn", "right", 1], ["confirm"],
+    ["request", "map"], ["turn", "right", 1], ["confirm"],
+    ["release", "right"], ["turn", "right", 1], ["receipt", 41],
+    ["turn_delayed", "right", 1], ["receipt"], ["deliver"],
+    ["turn", "right", 1], ["repeat"]
+  ],
+  "02-fm-to-map-no-receipt": [
+    ["press", "right"], ["turn", "right", 1], ["confirm"],
+    ["request", "map"], ["turn", "right", 1], ["confirm"],
+    ["release", "right"], ["turn", "right", 1], ["advance", 100],
+    ["receipt"], ["turn", "right", 1]
+  ],
+  "03-ack-without-effect": [
+    ["turn", "right", 1], ["ack"], ["advance", 100]
+  ],
+  "04-ack-then-effect": [
+    ["turn", "right", -1], ["ack"], ["confirm"], ["turn", "right", 1], ["confirm"]
+  ],
+  "05-left-probe": [
+    ["turn", "left", 1], ["press", "left"], ["turn", "left", -2], ["release", "left"]
+  ]
+}

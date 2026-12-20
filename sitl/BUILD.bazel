@@ -1,5 +1,5 @@
 load("@ivx_pip//:requirements.bzl", "requirement")
-load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("//bazel:contract.bzl", "ivxapi_contract")
 
 # Generated from the locked ivx-docs package.art with the locked Artheia.
@@ -9,7 +9,8 @@ ivxapi_contract(
     visibility = ["//visibility:public"],
 )
 
-# Runfiles access to the generated contract and the pinned IVX-API oracle.
+# Headless SITL composition: runfiles glue, the selector binding, marked
+# fixtures (cabin.py), trace invariants and the evidence recorder.
 py_library(
     name = "ivx_sitl",
     srcs = glob(["ivx_sitl/*.py"]),
@@ -23,6 +24,22 @@ py_library(
         "@rules_python//python/runfiles",
         requirement("protobuf"),
     ],
+)
+
+# Evidence run: bazel run //sitl:record (writes reports/sitl/ in the workspace).
+py_binary(
+    name = "record",
+    srcs = ["ivx_sitl/record.py"],
+    data = [
+        "expected/sitl0.json",
+        "scenarios/sitl0.json",
+        "//manifests:sources.lock.json",
+        "@artheia//:LOCKED_SHA",
+        "@ivx_docs//:LOCKED_SHA",
+        "@ivx_experience//:LOCKED_SHA",
+    ],
+    main = "ivx_sitl/record.py",
+    deps = [":ivx_sitl"],
 )
 
 py_test(
@@ -50,10 +67,32 @@ py_test(
     deps = [":ivx_sitl"],
 )
 
+py_test(
+    name = "m0_replay_test",
+    srcs = ["tests/m0_replay_test.py"],
+    data = [
+        "//integration:m0",
+        "@ivx_experience//:simulator/replay.py",
+    ],
+    deps = [":ivx_sitl"],
+)
+
+py_test(
+    name = "headless_test",
+    srcs = ["tests/headless_test.py"],
+    data = [
+        "expected/sitl0.json",
+        "scenarios/sitl0.json",
+    ],
+    deps = [":ivx_sitl"],
+)
+
 test_suite(
     name = "host",
     tests = [
         ":contract_lock_test",
+        ":headless_test",
+        ":m0_replay_test",
         ":oracle_test",
         ":source_lock_test",
         "@ivx_experience//:policy_test",

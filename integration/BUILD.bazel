@@ -1,0 +1,5 @@
+filegroup(
+    name = "m0",
+    srcs = ["expected/m0.json", "fixtures/host.json", "scenarios/m0.json"],
+    visibility = ["//visibility:public"],
+)
