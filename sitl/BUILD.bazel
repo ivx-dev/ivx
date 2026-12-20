@@ -1,4 +1,5 @@
 load("@ivx_pip//:requirements.bzl", "requirement")
+load("@ivx_qt//:requirements.bzl", qt_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("//bazel:contract.bzl", "ivxapi_contract")
 
@@ -97,4 +98,29 @@ test_suite(
         ":source_lock_test",
         "@ivx_experience//:policy_test",
     ],
+)
+
+# ---------------------------------------------------------------------------
+# Set aside for M1: desktop cockpit (Qt Quick fixture). Not part of //sitl:host.
+
+exports_files(["qt-requirements.lock"])
+
+QT = [
+    qt_requirement("pyside6-essentials"),
+    qt_requirement("shiboken6"),
+]
+
+py_binary(
+    name = "cockpit",
+    srcs = glob(["ivx_cockpit/*.py"]),
+    data = glob(["ivx_cockpit/qml/*.qml"]),
+    imports = ["."],
+    main = "ivx_cockpit/main.py",
+    deps = [":ivx_sitl"] + QT,
+)
+
+py_test(
+    name = "window_smoke_test",
+    srcs = ["tests/window_smoke_test.py"],
+    deps = [":cockpit"] + QT,
 )

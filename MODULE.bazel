@@ -27,7 +27,15 @@ pip.parse(
     python_version = "3.10",
     requirements_lock = "//scripts:requirements.lock",
 )
-use_repo(pip, "ivx_pip")
+
+# Set aside (M1): Qt for Python for the desktop cockpit on sitl/m0-cockpit.
+pip.parse(
+    download_only = True,
+    hub_name = "ivx_qt",
+    python_version = "3.10",
+    requirements_lock = "//sitl:qt-requirements.lock",
+)
+use_repo(pip, "ivx_pip", "ivx_qt")
 
 # protoc from the protobuf release that matches the protobuf==5.29.6 wheel.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")

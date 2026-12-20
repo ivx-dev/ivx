@@ -1,0 +1,8 @@
+# Qt for Python 6.8 (LTS) for the SITL desktop cockpit only. Wheels are
+# hash-locked; the Linux x86-64 wheel needs glibc 2.28 or newer.
+PySide6-Essentials==6.8.3 \
+    --hash=sha256:fd57fa0c886ef99b3844173322c0023ec77cc946a0c9a0cdfbc2ac5c511053c1 \
+    --hash=sha256:b4f4823f870b5bed477d6f7b6a3041839b859f70abfd703cf53208c73c2fe4cd
+shiboken6==6.8.3 \
+    --hash=sha256:295a003466ca2cccf6660e2f2ceb5e6cef4af192a48a196a32d46b6f0c9ec5cb \
+    --hash=sha256:2b1a41348102952d2a5fbf3630bddd4d44112e18058b5e4cf505e51f2812429d
