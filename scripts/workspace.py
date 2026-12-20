@@ -129,7 +129,7 @@ def verify_pins(src, lock):
     for name in ("artheia", "rf-theia"):
         if git(src / "theia", "rev-parse", f"HEAD:{name}") != lock[name]["sha"]:
             raise ValueError(f"Theia gitlink mismatch for {name}")
-    owners = ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience"]
+    owners = ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience", "ivx-toolchain"]
     for owner in [ROOT, *(src / name for name in owners)]:
         verify_callers(owner, lock[".github"]["sha"])
 

@@ -2,10 +2,10 @@
 
 Run from the root of the integration checkout on Linux x86-64. The first run
 needs network access to the locked Git sources, Bazel and package archives.
-Install Git, curl, CA certificates, GCC/G++ with C++17 and Linux headers, Bash,
-Python 3 for host tooling, awk, diffutils, binutils and coreutils. Bazel 9.1.0,
-protoc 29.6, nanopb 0.4.9.1 and Python build dependencies are fetched by the
-wrapper and Bazel. The wrapper ignores personal and system Bazel settings by
+Install Git, curl, CA certificates, Bash, Python 3, xz, file, awk, diffutils,
+binutils and coreutils; no host compiler is used. Bazel 9.1.0, the AGL 22.0.1
+toolchain (GCC 15.3.0, glibc 2.43, from ivx-toolchain), protoc 29.6, nanopb
+0.4.9.1 and Python build dependencies are fetched by the wrapper and Bazel. The wrapper ignores personal and system Bazel settings by
 default. Set IVX_WORKSPACE to a separate absolute directory for its tool cache.
 
 ```sh

@@ -6,6 +6,7 @@ import unittest
 from ivx_sitl.paths import locate
 
 REPOS = {"ivx_docs": "ivx-docs", "ivx_experience": "ivx-experience", "artheia": "artheia"}
+MODULES = {"pero_theia": "theia", "ivx_toolchain": "ivx-toolchain"}
 
 
 class SourceLock(unittest.TestCase):
@@ -18,17 +19,18 @@ class SourceLock(unittest.TestCase):
                 fetched = locate(f"{repo}/LOCKED_SHA").read_text().strip()
                 self.assertEqual(fetched, self.lock[key]["sha"])
 
-    def test_theia_module_pin(self):
-        # Theia is a Bazel module (pero_theia); its git_override is a second pin
-        # that must name the locked remote and commit.
+    def test_module_pins(self):
+        # Theia and the toolchain are Bazel modules; each git_override is a
+        # second pin that must name the locked remote and commit.
         module = locate("_main/MODULE.bazel").read_text()
         overrides = re.findall(r"git_override\((.*?)\n\)", module, re.S)
-        theia = [o for o in overrides if '"pero_theia"' in o]
-        self.assertEqual(len(theia), 1, "one git_override for pero_theia")
-        fields = dict(re.findall(r'(\w+) = "([^"]*)"', theia[0]))
-        self.assertEqual(fields["commit"], self.lock["theia"]["sha"])
-        self.assertEqual(fields["remote"], self.lock["theia"]["remote"])
-
+        for name, key in MODULES.items():
+            with self.subTest(module=name):
+                found = [o for o in overrides if f'"{name}"' in o]
+                self.assertEqual(len(found), 1, f"one git_override for {name}")
+                fields = dict(re.findall(r'(\w+) = "([^"]*)"', found[0]))
+                self.assertEqual(fields["commit"], self.lock[key]["sha"])
+                self.assertEqual(fields["remote"], self.lock[key]["remote"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

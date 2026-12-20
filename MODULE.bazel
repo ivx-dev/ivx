@@ -10,27 +10,22 @@ module(name = "ivx", version = "0.0.0")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_python", version = "1.7.0")
-bazel_dep(name = "gcc_toolchain", version = "0.13.0")
+bazel_dep(name = "ivx_toolchain", version = "0.1.0")
 
-# Hermetic GCC and sysroot (glibc 2.26) for every C and C++ action, so the host
-# compiler and its libstdc++ never enter a build. GCC 15 is the major release the
-# pinned AGL Vimba / Yocto Wrynose image builds with (oe-core GCCVERSION 15.%).
-# libstdc++ and libgcc are linked statically: the toolchain links no C++ runtime
-# by default, and a dynamic one would load the host's older libstdc++ at run time.
-# Registered here, it outranks Bazel's auto-detected local toolchain.
-gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains")
-gcc_toolchains.toolchain(
-    name = "gcc_toolchain_x86_64",
-    extra_ldflags = [
-        "-l:libstdc++.a",
-        "-static-libgcc",
-    ],
-    gcc_version = "15.2.0",
-    target_arch = "x86_64",
+# The AGL 22.0.1 toolchain for every C and C++ action: Yocto 6.0.4
+# buildtools-extended (GCC 15.3.0, glibc 2.43, Linux 6.18 headers), the
+# toolchain of the openembedded-core commit AGL 22.0.1 pins. The host compiler
+# and its libraries never enter a build; libstdc++ and libgcc are linked
+# statically. Registered here, it outranks Bazel's auto-detected toolchain. The
+# commit must equal the "ivx-toolchain" entry of manifests/sources.lock.json;
+# //sitl:source_lock_test enforces it.
+git_override(
+    module_name = "ivx_toolchain",
+    commit = "d3c6b71cd6211dc9ac36da19c5699c01b93a30cf",
+    remote = "https://github.com/ivx-dev/ivx-toolchain.git",
 )
-use_repo(gcc_toolchains, "gcc_toolchain_x86_64")
 
-register_toolchains("@gcc_toolchain_x86_64//:all")
+register_toolchains("@ivx_toolchain//toolchain:all")
 
 # Hermetic CPython 3.10, the oldest interpreter the host suite supports.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")

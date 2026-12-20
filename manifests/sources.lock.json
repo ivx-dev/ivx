@@ -19,6 +19,11 @@
     "sha": "ba3d4ee4c96430824ce5e56898a837f4067b888f",
     "role": "presentation"
   },
+  "ivx-toolchain": {
+    "remote": "https://github.com/ivx-dev/ivx-toolchain.git",
+    "sha": "d3c6b71cd6211dc9ac36da19c5699c01b93a30cf",
+    "role": "toolchain"
+  },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
     "sha": "4861c76bde0e33121c0b9eff47e513d68e42be50",
