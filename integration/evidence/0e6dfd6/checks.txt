@@ -1,0 +1,28 @@
+Disposable copy of component.art with shell.tune connected to camera.zoom
+error: composition NativeControls: connect shell.tune -> camera.zoom: interface mismatch (Tuning vs Zooming)
+
+Disposable copy of fc.pb with TuneStep.request_id narrowed from uint64 to uint32
+ValueError: gen-fc disagrees with locked proto emit for TuneStep
+
+Native ELF requirements
+0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+
+Direct module and extension roots from scripts/bazel mod graph --extension_info=usages
+<root> (ivx@0.0.0)
+├───$@@//:MODULE.bazel%@bazel_tools//tools/build_defs/repo:http.bzl http_archive
+├───$@@//bazel:sources.bzl%ivx_sources
+├───$@@rules_python+//python/extensions:pip.bzl%pip
+├───platforms@1.0.0
+├───rules_cc@0.2.17
+└───rules_python@1.7.0
+
+Selected cquery dependencies of //sitl/native:stack
+@ivx_experience//:policy (91e2498)
+@nanopb//:runtime (91e2498)
+@theia//:runtime (91e2498)
+
+scripts/bazel mod graph --lockfile_mode=error --extension_info=usages (exit 2)
+ERROR: The module extension '@@pybind11_bazel+//:internal_configure.bzl%internal_configure_extension' does not exist in the lockfile

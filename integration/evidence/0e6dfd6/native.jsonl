@@ -1,0 +1,17 @@
+{"case":"handoff"}
+{"stage":"effect","request":1001,"ack_hz":100900000,"confirmed_hz":101100000}
+{"stage":"effect","request":1002,"ack_hz":101100000,"confirmed_hz":101300000}
+{"stage":"held","tunes":2,"zooms":0}
+{"stage":"awaiting","tunes":2,"zooms":0}
+{"stage":"cut","tunes":2,"zooms":0}
+{"stage":"old_session","tunes":2,"zooms":0}
+{"stage":"fresh_and_duplicate","tunes":2,"zooms":1}
+{"case":"receipt_timeout"}
+{"stage":"effect","request":1001,"ack_hz":100900000,"confirmed_hz":101100000}
+{"stage":"effect","request":1002,"ack_hz":101100000,"confirmed_hz":101300000}
+{"stage":"held","tunes":2,"zooms":0}
+{"stage":"awaiting","tunes":2,"zooms":0}
+{"stage":"expired","tunes":2,"zooms":0}
+{"stage":"old_session","tunes":2,"zooms":0}
+{"stage":"fresh_and_duplicate","tunes":2,"zooms":1}
+{"result":"PASS","scope":"native-local"}

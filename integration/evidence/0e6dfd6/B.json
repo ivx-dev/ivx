@@ -1,0 +1,96 @@
+{
+  "bazel_tests": [
+    "//sitl:contract_lock_test",
+    "//sitl:oracle_test",
+    "//sitl:source_lock_test",
+    "//sitl/native:stack_test",
+    "@ivx_experience//:policy_test"
+  ],
+  "clone": "B",
+  "host": {
+    "checks": {
+      "descriptors": "PASS",
+      "fm": "PASS",
+      "generate": "PASS",
+      "ivx-device": "PASS",
+      "ivx-experience": "PASS",
+      "meta-ivx": "PASS",
+      "meta-ivx-bsp": "PASS",
+      "preflight": "PASS",
+      "protocol": "PASS",
+      "register": "PASS",
+      "release-inventory": "PASS",
+      "replay": "PASS",
+      "workspace": "PASS"
+    },
+    "descriptor_sha256": "7c07fd7071b09937636e2c726f35f2cb25bde00f8d6757ceacbdefb224dfc08d",
+    "finished": "2026-12-20T16:26:56.354273+00:00",
+    "modified": false,
+    "profile": "ci",
+    "requirements_sha256": "4fb8f5da0605aea57caaf771dc9e63dbe40fb0cecb756ce2db078b0c23fd24da",
+    "result": "PASS",
+    "run_id": "781b2017-ffcc-40e0-870e-bca141b81838",
+    "simulator": true,
+    "source_lock": "7de178819af0313b855061cc601220929dec542379be579ae58b8e7b5b975f0d",
+    "sources": {
+      ".github": "51fc06ff52a2a96b6f7f4e8cfa22a22690fe2e54",
+      "agl": "afc93a6e9b028d3f59f48f1601c8e153f926517d",
+      "artheia": "d210760983964d32170952e872aa094625d49aa0",
+      "ivx-device": "cfdac23146ea8f947451fa0b4e6d1c1fc2ffde83",
+      "ivx-docs": "41986b2d28d748f2f2ce4af285967f0c017b5223",
+      "ivx-experience": "fd8b1ecded1ba8d32475c755ac15576d9ac7365e",
+      "ivx-hmi": "ba3d4ee4c96430824ce5e56898a837f4067b888f",
+      "meta-ivx": "50544fc59e6d0f3fac31258ec3243c2b2afb532e",
+      "meta-ivx-bsp": "81b6b9f29e7a1a9bfa4d447641c5e90b744391b2",
+      "rf-theia": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
+      "theia": "60e029ec796c860c53fffa669fd1106943b3a189"
+    },
+    "started": "2026-12-20T16:26:46.461914+00:00",
+    "tiers": [
+      "V0",
+      "V1"
+    ],
+    "tools": {
+      "c++": "c++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0",
+      "cmake": "cmake version 3.22.1",
+      "git": "git version 2.34.1",
+      "ninja": "1.10.1",
+      "protoc": "libprotoc 3.12.4",
+      "python": "3.10.12"
+    },
+    "trace_sha256": "b0dc1b37537ee2fab50ef400f7ce185b231475dc89ec941b9816619793f9f430",
+    "workspace": "0e6dfd6fbd473ed816974a1623f25878287e52d5"
+  },
+  "local_runs": {
+    "scripts/ci host": {
+      "end_utc": "2026-12-20T16:26:56Z",
+      "exit_code": 0,
+      "start_utc": "2026-12-20T16:26:41Z",
+      "status": "PASS"
+    },
+    "scripts/ci sitl": {
+      "end_utc": "2026-12-20T16:26:41Z",
+      "exit_code": 0,
+      "start_utc": "2026-12-20T16:26:22Z",
+      "status": "PASS"
+    }
+  },
+  "sha256": {
+    ".bazelversion": "077ee5b3a3a7fc2622ceff6466fea0c28f3fb08b24653dcc7f4baab29b9aef36",
+    "MODULE.bazel.lock": "2977618c24f2a757efedf6a1144a13bb301b9ca79f824661d844c8c607650da3",
+    "bazel-9.1.0-linux-x86_64": "a667454f3f4f8878df8199136b82c199f6ada8477b337fae3b1ef854f01e4e2f",
+    "bazel-bin/sitl/ivxapi_contract/model.pb": "7c07fd7071b09937636e2c726f35f2cb25bde00f8d6757ceacbdefb224dfc08d",
+    "bazel-bin/sitl/native/fc.pb": "7e80d8426fb2d2ad66782963ef798d2344c9815b092df0439fcaf665c41d1226",
+    "bazel-bin/sitl/native/stack": "c770d6e98f7a980937edf84ddebea14a3ea6865d352b71d1d84a709fdeed3f3d",
+    "component.art": "8778e53f9d66c3649a8802c2a6c10be0434a9e1f42e2fdbbf73b943ba896d00e",
+    "contract.lock": "1e34ab62f14cc06b8b487025fbe33bd66a1e7f927d3e94e4953e2d76b7c52f69",
+    "integration/expected/m0.json": "712fe6a14ef473c110d5e550e00feeefb9c02b32e248b5e2b5317c1f5480bc8e",
+    "integration/fixtures/host.json": "65d63ae124fe5412b758b3d7caac5253df6011c374e30a13c01528af81d750ab",
+    "integration/scenarios/m0.json": "c4aedebbc80ff51b6a3f01c0fb849146c54ae50c17f7829d58dad279cb5bd5b1",
+    "manifests/sources.lock.json": "7de178819af0313b855061cc601220929dec542379be579ae58b8e7b5b975f0d",
+    "package.art": "b795d5e8a4ac600f296d96b2df5c1ed7f5566a22f6052f6508d1c1ac3d189aaf",
+    "reports/sitl/trace.jsonl": "0a0043447c1dbf46c099343cdda89d543f7a56502782ea441a52ca93dad00617",
+    "reports/traces.jsonl": "b0dc1b37537ee2fab50ef400f7ce185b231475dc89ec941b9816619793f9f430",
+    "scripts/requirements.lock": "4fb8f5da0605aea57caaf771dc9e63dbe40fb0cecb756ce2db078b0c23fd24da"
+  }
+}
