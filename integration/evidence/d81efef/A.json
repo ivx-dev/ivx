@@ -1,0 +1,68 @@
+{
+  "bazel_tests": [
+    "//sitl/native:stack_test",
+    "//sitl:contract_lock_test",
+    "//sitl:oracle_test",
+    "//sitl:source_lock_test",
+    "@ivx_experience//:policy_test"
+  ],
+  "candidate": "d81efef033e201eb6b6c426c6d91e9c082c500fc",
+  "clone": "A",
+  "commands": [
+    "scripts/ci sitl",
+    "scripts/ci host"
+  ],
+  "digests": {
+    "api_descriptor": "7c07fd7071b09937636e2c726f35f2cb25bde00f8d6757ceacbdefb224dfc08d",
+    "fc_descriptor": "7e80d8426fb2d2ad66782963ef798d2344c9815b092df0439fcaf665c41d1226",
+    "legacy_traces": "b0dc1b37537ee2fab50ef400f7ce185b231475dc89ec941b9816619793f9f430",
+    "module_lock": "7ea326092058db078bd058ddd5067bd3c72bb4bfea6c2a4d5384e84e43086b65",
+    "native_executable_raw": "dfd4883aba1fd62d471ead22934737862fc9eeeb21e86d8f72dad84fdd819537",
+    "native_trace": "a79d9d7e98cb729d47b52bb078939616a0affa9c6d027088cd54d0724d0a45df",
+    "source_lock": "f6bd28e64cd84d934b6ac744ec66715a2904ca06b8cf2ddffbeaa7b93aeb0ae5"
+  },
+  "dirty_files": 0,
+  "environment": "fresh clone from https://github.com/ivx-dev/ivx.git, own IVX_WORKSPACE and Bazel output base, IVX_EXPECTED_SHA set, DISPLAY and WAYLAND_DISPLAY unset",
+  "exit": {
+    "host": 0,
+    "sitl": 0
+  },
+  "finished": "2026-12-20T20:42:37Z",
+  "head": "d81efef033e201eb6b6c426c6d91e9c082c500fc",
+  "host": {
+    "checks": {
+      "descriptors": "PASS",
+      "fm": "PASS",
+      "generate": "PASS",
+      "inputs": "PASS",
+      "ivx-device": "PASS",
+      "ivx-experience": "PASS",
+      "meta-ivx": "PASS",
+      "meta-ivx-bsp": "PASS",
+      "preflight": "PASS",
+      "protocol": "PASS",
+      "register": "PASS",
+      "release-inventory": "PASS",
+      "replay": "PASS",
+      "workspace": "PASS"
+    },
+    "requirements_sha256": "4fb8f5da0605aea57caaf771dc9e63dbe40fb0cecb756ce2db078b0c23fd24da",
+    "result": "PASS",
+    "run_id": "f3249c8f-35f8-41aa-a008-3bfc98081b40",
+    "sources": {
+      ".github": "253514c98d8752c0caa91ed0b9d471e6fe4c9b17",
+      "agl": "afc93a6e9b028d3f59f48f1601c8e153f926517d",
+      "artheia": "d210760983964d32170952e872aa094625d49aa0",
+      "ivx-device": "e3a8dee191a629a8de08656d1d838b80f3a5a836",
+      "ivx-docs": "41986b2d28d748f2f2ce4af285967f0c017b5223",
+      "ivx-experience": "881b437029137744d69e8705d6d8e1880665cd3f",
+      "ivx-hmi": "6d743954342f1e0c52d8aebc0467796989ab6e7f",
+      "ivx-toolchain": "d3c6b71cd6211dc9ac36da19c5699c01b93a30cf",
+      "meta-ivx": "4861c76bde0e33121c0b9eff47e513d68e42be50",
+      "meta-ivx-bsp": "5885132237bbe8db6b697c3939fc4c22edca919a",
+      "rf-theia": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
+      "theia": "6f4c4d991d7e229252c1fc46a70fafd5f5419c7c"
+    }
+  },
+  "started": "2026-12-20T20:39:03Z"
+}
