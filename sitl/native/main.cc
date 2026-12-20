@@ -127,6 +127,21 @@ struct Rig {
   void turn(uint64_t sequence, uint64_t session = 5) {
     deliver(RawTurn{right, session, sequence, 1, read(shell).now});
   }
+  // End of the physical gesture: a deterministic local input on the shell's
+  // own mailbox, in order with its other traffic (like a clock callback),
+  // naming the held control, session, epoch, binding and last turn. Not a
+  // wire message; the device mechanism is open (IVX-API §7, EXP §7.3).
+  ShellState complete(uint64_t binding, uint64_t through) {
+    char note[128];
+    std::snprintf(note, sizeof note, "gesture_end %d 5 18 %llu %llu",
+                  static_cast<int>(right),
+                  static_cast<unsigned long long>(binding),
+                  static_cast<unsigned long long>(through));
+    rt::post_info(shell, note);
+    read(shell);
+    read(host);
+    return read(shell);
+  }
   void counts(const char* stage, unsigned tunes, unsigned zooms) {
     auto r = read(radio);
     auto m = read(camera);
@@ -165,14 +180,34 @@ void handoff(bool expire) {
   std::printf("{\"case\":\"%s\"}\n", expire ? "receipt_timeout" : "handoff");
   Rig rig;
   rig.turn(11);
+  effect(rig, 11);
+  // The shared policy selects navigation during the gesture and the offer is
+  // sent now. The shell holds the dial on 41 until the gesture ends.
   const auto nav = select_binding(true, 42, 100);
   check(nav.mode == map, "foreground selection");
-  effect(rig, 11);
-  // Foreground changed. The driver releases the gesture after 12.
+  auto s = rig.deliver(nav);
+  check(!s.awaiting && s.active && read(rig.host).requests == 1 &&
+            read(rig.host).requested.binding_revision == 41,
+        "offer applied mid-gesture");
   rig.turn(12);
   effect(rig, 12);
   rig.counts("held", 2, 0);
-  rig.offer(nav);
+  // Stale completions: an earlier turn, another binding, another session.
+  rig.complete(41, 11);
+  rig.complete(40, 12);
+  rt::post_info(rig.shell, "gesture_end 1 4 18 41 12");
+  s = read(rig.shell);
+  check(!s.awaiting && s.active && read(rig.host).requests == 1,
+        "stale completion released the gesture");
+  s = rig.complete(41, 12);
+  check(s.awaiting && read(rig.host).requests == 2 &&
+            read(rig.host).requested.binding_revision == 42 &&
+            read(rig.host).requested.mode == map,
+        "completion did not apply the deferred offer");
+  s = rig.complete(41, 12);  // duplicate
+  check(s.awaiting && s.grant.binding_revision == 42 &&
+            read(rig.host).requests == 2,
+        "duplicate completion");
   rig.turn(13);
   rig.apply(41, 13);
   rig.counts("awaiting", 2, 0);
@@ -202,6 +237,38 @@ void handoff(bool expire) {
             zoom.detents == 1,
         "zoom identity");
 }
+// Authority is lost while the gesture is held with a deferred offer: the hold
+// and the offer are cleared, and a later completion applies nothing.
+void held_revocation() {
+  std::puts("{\"case\":\"held_revocation\"}");
+  Rig rig;
+  rig.turn(11);
+  rig.deliver(select_binding(true, 42, 100));
+  auto s = rig.deliver(RadioInvalidated{4, 7, 2, 1, ok});
+  check(!s.active && !s.awaiting, "revocation kept the binding");
+  s = rig.complete(41, 11);
+  check(!s.awaiting && read(rig.host).requests == 1 &&
+            read(rig.host).requested.binding_revision == 41,
+        "revoked offer applied");
+  rig.turn(12);
+  rig.counts("revoked", 1, 0);
+}
+
+// The deferred offer expires while the gesture is held: the completion
+// revalidates it and applies nothing.
+void deferred_expiry() {
+  std::puts("{\"case\":\"deferred_expiry\"}");
+  Rig rig;
+  rig.turn(11);
+  rig.deliver(select_binding(true, 42, 100));
+  inspect(rig.shell, [](auto& state) { return state.now = 200; });
+  const auto s = rig.complete(41, 11);
+  check(!s.awaiting && !s.held && read(rig.host).requests == 1 &&
+            read(rig.host).requested.binding_revision == 41,
+        "expired deferred offer applied");
+  rig.counts("deferred_expired", 1, 0);
+}
+
 constexpr auto denied = system_ivxapi_Phase_Phase_DENIED;
 constexpr auto unconfirmed = system_ivxapi_Phase_Phase_UNCONFIRMED;
 constexpr auto stale = system_ivxapi_Reason_Reason_STALE;
@@ -477,6 +544,8 @@ void retry_while_pending() {
 int main() {
   handoff(false);
   handoff(true);
+  held_revocation();
+  deferred_expiry();
   withheld();
   stale_and_retry();
   retry_after_effect();

@@ -17,5 +17,9 @@ struct ShellState {
   int64_t expected_hz{};
   uint64_t now{100}, last{}, request{1000};
   bool awaiting{}, active{};
+  // L7 latch: a routed turn holds the gesture on its binding; a newer
+  // decision that arrives meanwhile waits here until the gesture ends.
+  bool held{};
+  system_ivxapi_BindingDecision deferred{};
 };
 }  // namespace system_ivxapi

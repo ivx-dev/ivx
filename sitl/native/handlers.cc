@@ -3,6 +3,8 @@
 #include "fixture.hh"
 #include "policy.hpp"
 
+#include <algorithm>
+#include <cstdio>
 #include <string_view>
 
 namespace system_ivxapi {
@@ -39,14 +41,17 @@ BindingDecision select_binding(bool navigation, uint64_t revision,
           3};
 }
 
-void Shell::handle_cast(const BindingDecision& d, ShellState& s) {
-  if (d.control != right || d.device_session != 5 || d.experience_epoch != 18 ||
-      d.profile_session != 2 || d.service_epoch != 4 ||
-      d.provider_session != 7 || d.permission_revision != 3 ||
-      d.catalog_revision != 1 || d.target != 1 || d.valid_until_ns <= s.now ||
-      d.binding_revision <= s.grant.binding_revision ||
-      (d.mode != fm && d.mode != map))
-    return;
+namespace {
+bool admissible(const BindingDecision& d, const ShellState& s) {
+  return d.control == right && d.device_session == 5 &&
+         d.experience_epoch == 18 && d.profile_session == 2 &&
+         d.service_epoch == 4 && d.provider_session == 7 &&
+         d.permission_revision == 3 && d.catalog_revision == 1 &&
+         d.target == 1 && d.valid_until_ns > s.now &&
+         (d.mode == fm || d.mode == map);
+}
+
+void apply_decision(const BindingDecision& d, ShellState& s) {
   s.active = false;
   s.awaiting = true;
   s.grant = d;
@@ -54,9 +59,46 @@ void Shell::handle_cast(const BindingDecision& d, ShellState& s) {
        FaceRequest{d.control, d.device_session, d.experience_epoch,
                    d.binding_revision, d.mode, d.state_revision});
 }
+}  // namespace
+
+// The shell owns application of the policy's decision (L7). While a gesture
+// is held, a newer decision is deferred, never applied mid-gesture.
+void Shell::handle_cast(const BindingDecision& d, ShellState& s) {
+  if (!admissible(d, s) ||
+      d.binding_revision <=
+          std::max(s.grant.binding_revision, s.deferred.binding_revision))
+    return;
+  if (s.held) {
+    s.deferred = d;
+    return;
+  }
+  apply_decision(d, s);
+}
+
+// End of gesture, a local input in mailbox order (M0 host profile; the device
+// mechanism is open, IVX-API §7, EXP §7.3). It must name the held control,
+// session, epoch and binding and the last turn; anything else is stale and
+// cannot release a later gesture. The deferred decision is revalidated.
+void Shell::handle_info(const char* info, ShellState& s) {
+  int control = 0;
+  unsigned long long session = 0, epoch = 0, binding = 0, through = 0;
+  if (std::sscanf(info, "gesture_end %d %llu %llu %llu %llu", &control,
+                  &session, &epoch, &binding, &through) != 5)
+    return;
+  const auto& g = s.grant;
+  if (!s.held || control != static_cast<int>(g.control) ||
+      session != g.device_session || epoch != g.experience_epoch ||
+      binding != g.binding_revision || through != s.last)
+    return;
+  s.held = false;
+  const auto d = s.deferred;
+  s.deferred = {};
+  if (d.binding_revision && admissible(d, s)) apply_decision(d, s);
+}
 
 void PeripheralHost::handle_cast(const FaceRequest& req,
                                  PeripheralHostState& s) {
+  ++s.requests;
   s.requested =
       req;  // Driver controls receipt delivery and the physical sequence cut.
 }
@@ -93,9 +135,11 @@ void Shell::handle_cast(const RawTurn& t, ShellState& s) {
   if (!s.active) return;
   if (gap || s.now >= d.valid_until_ns || !t.received_ns ||
       t.received_ns > s.now || !t.detents || t.detents < -8 || t.detents > 8) {
-    s.active = false;
+    s.active = s.held = false;
+    s.deferred = {};
     return;
   }
+  s.held = true;
   if (d.mode == map) {
     cast(s.peers->camera,
          ZoomStep{d.activity, d.target, d.device_session, d.control, t.sequence,
@@ -286,9 +330,10 @@ void Shell::handle_cast(const RadioChange& c, ShellState& s) {
 }
 
 void Shell::handle_cast(const RadioInvalidated& i, ShellState& s) {
-  if (in_scope(i, s.mirror)) {
+  if (in_scope(i, s.mirror)) {  // loss of authority overrides the hold
     s.mirror = {};
-    s.active = s.awaiting = false;
+    s.active = s.awaiting = s.held = false;
+    s.deferred = {};
   }
 }
 
@@ -335,7 +380,6 @@ void Shell::init(ShellState&) {}
 void Experience::init(ExperienceState&) {}
 void PeripheralHost::init(PeripheralHostState&) {}
 void MapCamera::init(MapCameraState&) {}
-void Shell::handle_info(const char*, ShellState&) {}
 void Experience::handle_info(const char*, ExperienceState&) {}
 void PeripheralHost::handle_info(const char*, PeripheralHostState&) {}
 void MapCamera::handle_info(const char*, MapCameraState&) {}
