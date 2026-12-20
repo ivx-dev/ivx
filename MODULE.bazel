@@ -10,6 +10,27 @@ module(name = "ivx", version = "0.0.0")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_python", version = "1.7.0")
+bazel_dep(name = "gcc_toolchain", version = "0.13.0")
+
+# Hermetic GCC and sysroot (glibc 2.26) for every C and C++ action, so the host
+# compiler and its libstdc++ never enter a build. GCC 15 is the major release the
+# pinned AGL Vimba / Yocto Wrynose image builds with (oe-core GCCVERSION 15.%).
+# libstdc++ and libgcc are linked statically: the toolchain links no C++ runtime
+# by default, and a dynamic one would load the host's older libstdc++ at run time.
+# Registered here, it outranks Bazel's auto-detected local toolchain.
+gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains")
+gcc_toolchains.toolchain(
+    name = "gcc_toolchain_x86_64",
+    extra_ldflags = [
+        "-l:libstdc++.a",
+        "-static-libgcc",
+    ],
+    gcc_version = "15.2.0",
+    target_arch = "x86_64",
+)
+use_repo(gcc_toolchains, "gcc_toolchain_x86_64")
+
+register_toolchains("@gcc_toolchain_x86_64//:all")
 
 # Hermetic CPython 3.10, the oldest interpreter the host suite supports.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
@@ -44,6 +65,28 @@ http_archive(
     build_file_content = 'exports_files(["bin/protoc"])',
     sha256 = "2594ff4fcae8cb57310d394d0961b236190ad9c5efbfdf1f597ea471d424fe79",
     url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-aarch_64.zip",
+)
+
+# Linux UAPI headers for the hermetic toolchain. Its sysroot carries Linux 4.9
+# headers; Theia's TIPC transport needs newer ones (TIPC_SERVICE_ADDR). 6.12 LTS,
+# sanitized by the musl kernel-headers project.
+http_archive(
+    name = "linux_uapi_headers",
+    build_file_content = """
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "x86_64",
+    hdrs = glob(["generic/include/**/*.h", "x86_64/include/**/*.h"]),
+    # System headers (-isystem), as the sysroot's own: warnings in them are not ours.
+    features = ["system_include_paths"],
+    includes = ["generic/include", "x86_64/include"],
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "da8bb4217eb5770dc74010a91c4d69490f8442dce83273bbea7ee24bc2d21bd2",
+    strip_prefix = "linux-headers-6.12.77-1",
+    url = "https://github.com/sabotage-linux/kernel-headers/releases/download/v6.12.77-1/linux-headers-6.12.77-1.tar.xz",
 )
 
 # Locked component sources. Remote and commit are read from the lock only.

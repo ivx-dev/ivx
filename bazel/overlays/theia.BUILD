@@ -24,5 +24,6 @@ cc_library(
     includes = [".", "runtime/include"],
     linkopts = ["-lpthread"],
     visibility = ["//visibility:public"],
-    deps = ["@nanopb//:runtime"],
+    # The hermetic sysroot's kernel headers predate the TIPC API the runtime uses.
+    deps = ["@linux_uapi_headers//:x86_64", "@nanopb//:runtime"],
 )

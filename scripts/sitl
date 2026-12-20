@@ -6,7 +6,8 @@ unset DISPLAY WAYLAND_DISPLAY
 # The checked-in module lock is authoritative: resolve the whole graph and
 # every extension against it before compiling, and never rewrite it here.
 scripts/bazel mod graph --extension_info=usages --lockfile_mode=error >/dev/null
-scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test
+# Build the native stack first and verify its toolchain before any test runs:
+# the toolchain extension is reproducible, so the lock does not record it.
 scripts/bazel build --lockfile_mode=error //sitl/native:stack
 out=reports/sitl
 mkdir -p "$out"
@@ -18,6 +19,17 @@ if grep -Ei 'NEEDED.*(libpython|libQt|pyside)' "$tmp/elf.txt"; then
     echo "SITL must run without a Python or Qt runtime" >&2
     exit 1
 fi
+# Every object must come from the pinned hermetic GCC (MODULE.bazel) or its
+# sysroot, never from a host compiler; the C++ runtime is linked in statically.
+readelf -p .comment "$tmp/stack" | grep -o 'GCC: .*' | sort -u > "$tmp/compilers.txt"
+if ! grep -qx 'GCC: (GNU) 15.2.0' "$tmp/compilers.txt" || grep -v '^GCC: (GNU) ' "$tmp/compilers.txt" ||
+    grep -E 'NEEDED.*libstdc\+\+' "$tmp/elf.txt"; then
+    echo "SITL must be built by the pinned GCC 15.2.0 toolchain" >&2
+    cat "$tmp/compilers.txt" >&2
+    exit 1
+fi
+cat "$tmp/compilers.txt" >> "$tmp/elf.txt"
+scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test
 # Run only the copied ELF with no runfiles, interpreter lookup or display.
 for n in 1 2; do
     (cd "$tmp" && timeout 15 env -i PATH=/nonexistent ./stack) > "$tmp/$n.jsonl"
