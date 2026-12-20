@@ -1,9 +1,33 @@
 #pragma once
+#include <array>
+#include <cstdint>
+
 #include "system/ivxapi/ivxapi.pb.h"
+
+namespace nativecontrols_routing {
+struct default_Refs;
+}
 namespace system_ivxapi {
+// M0 host-only radio provider. A fake tuner backend with its own state and
+// revision: the provider, not the driver, decides admission, applies the step
+// and publishes the change and the outcome. All access is serialized by the
+// radio mailbox.
 struct RadioState {
-  unsigned tunes{};
+  nativecontrols_routing::default_Refs* peers{};
+  unsigned tunes{};    // TuneStep messages received
+  unsigned applied{};  // tuner changes actually made
   system_ivxapi_TuneStep last{};
-  system_ivxapi_RadioSnapshot sample{};
+  system_ivxapi_RadioSnapshot sample{};  // the authoritative current state
+  // Outcomes kept for lookup (ReadOutcome) and duplicate suppression. A
+  // request that was dispatched without observed effect stays open until its
+  // deadline, then closes UNCONFIRMED.
+  struct Kept {
+    system_ivxapi_TuneOutcome outcome;
+    uint64_t valid_until_ns;
+  };
+  std::array<Kept, 16> outcomes{};
+  unsigned kept{};
+  uint64_t now{100};  // logical clock, set by the test driver
+  bool withhold{};    // fault: the tuner accepts the step and never applies it
 };
 }  // namespace system_ivxapi

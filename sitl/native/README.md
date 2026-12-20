@@ -58,7 +58,31 @@ session and zooms once for two deliveries of 15. A second run delays the
 receipt through expiry and recovers with a fresh grant. Acknowledgement
 keeps the previous frequency until fresh state and correlated evidence arrive.
 
+The radio node is an independent fake provider with its own tuner state. The
+driver never writes outcomes. For each TuneStep the provider:
+1. checks scope, the expected state revision, the deadline and the band;
+2. refuses with DENIED and a reason, or acknowledges and applies the step;
+3. publishes the RadioChange, then CONFIRMED with the resulting effect
+   revision and an evidence ID.
+
+After each tune the driver compares the shell's confirmation with an
+independent ReadRadio readback and a ReadOutcome lookup. Three further cases
+follow [IVX-INF §5](https://github.com/ivx-dev/ivx-docs/blob/41f4394/design/IVX-INF/IVX_Native_Infotainment_Architecture_v0.1.md):
+- **Withheld effect.** The tuner accepts the step and never applies it. At
+  its deadline the provider closes the request UNCONFIRMED. The shell
+  withdraws the station and stops tuning; nothing is replayed.
+- **Stale manual change.** Another actor retunes by exactly one step first.
+  The provider refuses the request as STALE. When that change arrives, the
+  shell shows the frequency it asked for but does not confirm. The next
+  detent, on the current revision, is confirmed.
+- **Retry.** A retried request ID gets the kept outcome, with no second
+  record and no second tune.
+
+The generated contract broadcasts the change and the outcome to group
+members over Theia pg. This host composition has no pg supervisor, so the
+provider casts them to its one local subscriber, the shell.
+
 These fixtures exercise local integration. They do not qualify the physical
-barrier, real-time scheduling, remote TIPC transport, authorization, the radio
-backend or AGL on Pi 4. The Python oracle remains a host test. The existing
+barrier, real-time scheduling, remote TIPC transport, pg broadcast,
+authorization, a real radio backend or AGL on Pi 4. The Python oracle remains a host test. The existing
 eight-scenario replay has its own entry point in `scripts/ci host`.

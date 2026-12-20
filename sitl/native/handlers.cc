@@ -3,8 +3,17 @@
 #include "fixture.hh"
 #include "policy.hpp"
 
+#include <string_view>
+
 namespace system_ivxapi {
 using theia::runtime::cast;
+
+template <class T>
+bool in_scope(const T& msg, const RadioSnapshot& m) {
+  return msg.service_epoch == m.service_epoch &&
+         msg.provider_session == m.provider_session && msg.target == m.target &&
+         msg.profile_session == m.profile_session;
+}
 
 BindingDecision select_binding(bool navigation, uint64_t revision,
                                uint64_t now) {
@@ -112,9 +121,87 @@ void MapCamera::handle_cast(const ZoomStep& z, MapCameraState& s) {
   ++s.zooms;
   s.last = z;
 }
+namespace {
+constexpr uint32_t fm_low_hz = 87500000, fm_high_hz = 108000000;
+constexpr int64_t fm_step_hz = 200000;
+constexpr auto unconfirmed = system_ivxapi_Phase_Phase_UNCONFIRMED;
+
+RadioState::Kept* kept_outcome(RadioState& s, uint64_t request) {
+  for (unsigned i = 0; i < s.kept; ++i)
+    if (s.outcomes[i].outcome.request_id == request) return &s.outcomes[i];
+  return nullptr;
+}
+}  // namespace
+
+// The provider owns admission and the effect (IVX-INF §5 steps 2-5). Every
+// request is answered once; a duplicate request ID gets the kept outcome
+// again and never a second tune.
 void Radio::handle_cast(const TuneStep& t, RadioState& s) {
   ++s.tunes;
   s.last = t;
+  auto& m = s.sample;
+  auto send = [&](const TuneOutcome& o) { cast(s.peers->shell, o); };
+  if (const auto* kept = kept_outcome(s, t.request_id)) {
+    send(kept->outcome);
+    return;
+  }
+  if (s.kept == s.outcomes.size()) {  // no capacity reserved: busy
+    send(TuneOutcome{t.request_id, t.service_epoch, t.provider_session,
+                     t.profile_session, t.target, 1,
+                     system_ivxapi_Phase_Phase_DENIED,
+                     system_ivxapi_Reason_Reason_BUSY, 0, 0});
+    return;
+  }
+  auto& k = s.outcomes[s.kept++];
+  auto& o = k.outcome;
+  k.valid_until_ns = t.deadline_ns;
+  o = {t.request_id, m.service_epoch, m.provider_session, m.profile_session,
+       m.target, 1, system_ivxapi_Phase_Phase_DENIED, ok, 0, 0};
+  const int64_t next = static_cast<int64_t>(m.frequency_hz) +
+                       static_cast<int64_t>(t.detents) * fm_step_hz;
+  if (!in_scope(t, m))
+    o.reason = system_ivxapi_Reason_Reason_FORBIDDEN;
+  else if (t.expected_state_revision != m.state_revision)
+    o.reason = system_ivxapi_Reason_Reason_STALE;
+  else if (s.now >= t.deadline_ns)
+    o.reason = system_ivxapi_Reason_Reason_EXPIRED;
+  else if (!t.detents || next < fm_low_hz || next > fm_high_hz)
+    o.reason = system_ivxapi_Reason_Reason_INVALID;
+  else
+    o.phase = acknowledged;
+  send(o);
+  if (o.phase != acknowledged || s.withhold) return;
+  // The tuner applied the step. Publish the observed state, then confirm the
+  // request against that observation.
+  const auto base = m.state_revision;
+  m.frequency_hz = static_cast<uint32_t>(next);
+  ++m.state_revision;
+  ++m.stream_sequence;
+  m.observed_ns = s.now;
+  m.valid_until_ns = s.now + 100;
+  ++s.applied;
+  cast(s.peers->shell,
+       RadioChange{m.service_epoch, m.provider_session, m.profile_session,
+                   m.target, base, m.state_revision, m.stream_sequence,
+                   m.frequency_hz, m.observed_ns, m.valid_until_ns});
+  o.outcome_revision = 2;
+  o.phase = confirmed;
+  o.effect_revision = m.state_revision;
+  o.evidence_id = m.stream_sequence;
+  send(o);
+}
+
+// Deadline timer on the provider's logical clock: a dispatched request with
+// no observed effect closes UNCONFIRMED. It is never replayed.
+void Radio::handle_info(const char* info, RadioState& s) {
+  if (std::string_view(info) != "deadline") return;
+  for (unsigned i = 0; i < s.kept; ++i) {
+    auto& k = s.outcomes[i];
+    if (k.outcome.phase != acknowledged || s.now < k.valid_until_ns) continue;
+    ++k.outcome.outcome_revision;
+    k.outcome.phase = unconfirmed;
+    cast(s.peers->shell, k.outcome);
+  }
 }
 
 // Only the synthetic snapshot endpoint is supported in this slice.
@@ -125,13 +212,14 @@ RadioSnapshot Radio::handle_call(const ReadRadio& q, RadioState& s) {
   return s.sample;
 }
 RadioOffer Radio::handle_call(const DescribeRadio&, RadioState&) { return {}; }
-TuneOutcome Radio::handle_call(const ReadOutcome&, RadioState&) { return {}; }
-
-template <class T>
-bool in_scope(const T& msg, const RadioSnapshot& m) {
-  return msg.service_epoch == m.service_epoch &&
-         msg.provider_session == m.provider_session && msg.target == m.target &&
-         msg.profile_session == m.profile_session;
+TuneOutcome Radio::handle_call(const ReadOutcome& q, RadioState& s) {
+  if (const auto* kept = kept_outcome(s, q.request_id);
+      kept && in_scope(q, s.sample))
+    return kept->outcome;
+  TuneOutcome missing{};
+  missing.request_id = q.request_id;
+  missing.reason = system_ivxapi_Reason_Reason_NOT_FOUND;
+  return missing;
 }
 
 void Shell::handle_cast(const RadioChange& c, ShellState& s) {
@@ -165,10 +253,26 @@ void Shell::handle_cast(const RadioInvalidated& i, ShellState& s) {
 
 void Shell::handle_cast(const TuneOutcome& o, ShellState& s) {
   if (!s.pending_revision || o.request_id != s.request ||
-      !in_scope(o, s.mirror) || o.reason != ok ||
-      s.now >= s.grant.valid_until_ns || s.now >= s.mirror.valid_until_ns ||
+      !in_scope(o, s.mirror) ||
       (o.request_id == s.outcome.request_id &&
        o.outcome_revision <= s.outcome.outcome_revision))
+    return;
+  // A refusal or an unproven outcome is terminal and only lowers trust, so it
+  // is taken even after the local deadline. After an uncertain retune the
+  // last confirmed station is withdrawn until a fresh snapshot (IVX-INF §5).
+  if (o.phase == system_ivxapi_Phase_Phase_DENIED ||
+      o.phase == system_ivxapi_Phase_Phase_REJECTED ||
+      o.phase == system_ivxapi_Phase_Phase_UNCONFIRMED) {
+    s.outcome = o;
+    s.pending_revision = 0;
+    if (o.phase == system_ivxapi_Phase_Phase_UNCONFIRMED) {
+      s.mirror = {};
+      s.active = false;
+    }
+    return;
+  }
+  if (o.reason != ok || s.now >= s.grant.valid_until_ns ||
+      s.now >= s.mirror.valid_until_ns)
     return;
   if (o.phase == acknowledged) {
     s.outcome = o;
@@ -192,5 +296,4 @@ void Shell::handle_info(const char*, ShellState&) {}
 void Experience::handle_info(const char*, ExperienceState&) {}
 void PeripheralHost::handle_info(const char*, PeripheralHostState&) {}
 void MapCamera::handle_info(const char*, MapCameraState&) {}
-void Radio::handle_info(const char*, RadioState&) {}
 }  // namespace system_ivxapi

@@ -63,6 +63,7 @@ struct Rig {
       rt::LocalRef(radio), rt::LocalRef(camera)};
 
   Rig() {
+    radio.state().peers = &refs;
     radio.start();
     const auto initial =
         rt::call<RadioSnapshot>(refs.radio, ReadRadio{4, 7, 2, 1}, 1, 3000);
@@ -86,10 +87,26 @@ struct Rig {
     policy.stop();
   }
 
+  // Shell mailbox, then the provider's (any tune it sent), then the shell's
+  // again (the provider's replies). FIFO order makes this a full settle.
   template <class M>
   ShellState deliver(const M& msg) {
     rt::cast(refs.shell, wire(msg));
+    read(shell);
+    read(radio);
     return read(shell);
+  }
+  RadioSnapshot readback() {
+    const auto r =
+        rt::call<RadioSnapshot>(refs.radio, ReadRadio{4, 7, 2, 1}, 1, 3000);
+    check(r.tag == rt::CallTag::Reply && r.reply.reason == ok, "readback");
+    return r.reply;
+  }
+  TuneOutcome lookup(uint64_t request) {
+    const auto r = rt::call<TuneOutcome>(
+        refs.radio, ReadOutcome{4, 7, 2, 1, request}, 1, 3000);
+    check(r.tag == rt::CallTag::Reply, "outcome lookup");
+    return r.reply;
   }
   void offer(const BindingDecision& d) {
     check(deliver(d).awaiting, "missing face request");
@@ -113,38 +130,29 @@ struct Rig {
   }
 };
 
-// Provider observations are synthetic. ACK and a correlated effect are
-// distinct.
+// The provider decides and observes; the driver only reads. The shell's
+// confirmation must agree with an independent readback of the provider.
 void effect(Rig& rig, uint64_t expected_sequence) {
   const auto t = read(rig.radio).last;
   check(t.sequence == expected_sequence && t.binding_revision == 41 &&
             t.detents == 1,
         "tune identity");
-  const auto before = read(rig.shell).mirror;
-  check(t.expected_state_revision == before.state_revision,
-        "wrong state revision");
-  TuneOutcome o{t.request_id, 4, 7, 2, 1, 2, acknowledged, ok, 0, 0};
-  const auto ack = rig.deliver(o);
-  check(ack.outcome.phase == acknowledged &&
-            ack.mirror.frequency_hz == before.frequency_hz,
-        "acknowledgement changed state");
-  o.phase = confirmed;
-  ++o.outcome_revision;
-  o.evidence_id = t.request_id + 10;
-  o.effect_revision = before.state_revision;
-  check(rig.deliver(o).outcome.phase == acknowledged, "confirmed old state");
-  ++o.effect_revision;
-  check(rig.deliver(o).outcome.phase == acknowledged, "premature confirmation");
-  const auto hz = before.frequency_hz + 200000u;
-  rig.deliver(RadioChange{4, 7, 2, 1, before.state_revision, o.effect_revision,
-                          before.stream_sequence + 1, hz, 100, 200});
-  const auto after = rig.deliver(o);
-  check(after.outcome.phase == confirmed && after.mirror.frequency_hz == hz,
-        "missing effect");
+  const auto s = read(rig.shell);
+  const auto actual = rig.readback();
+  check(s.outcome.request_id == t.request_id && s.outcome.phase == confirmed &&
+            s.outcome.evidence_id && !s.pending_revision,
+        "missing confirmation");
+  check(actual.state_revision == s.outcome.effect_revision &&
+            actual.frequency_hz == s.mirror.frequency_hz &&
+            actual.state_revision == s.mirror.state_revision,
+        "confirmation disagrees with provider state");
+  check(rig.lookup(t.request_id).phase == confirmed, "outcome lookup");
   std::printf(
-      "{\"stage\":\"effect\",\"request\":%llu,\"ack_hz\":%u,\"confirmed_hz\":%"
-      "u}\n",
-      static_cast<unsigned long long>(t.request_id), before.frequency_hz, hz);
+      "{\"stage\":\"effect\",\"request\":%llu,\"revision\":%llu,"
+      "\"confirmed_hz\":%u}\n",
+      static_cast<unsigned long long>(t.request_id),
+      static_cast<unsigned long long>(actual.state_revision),
+      actual.frequency_hz);
 }
 
 void handoff(bool expire) {
@@ -188,10 +196,106 @@ void handoff(bool expire) {
             zoom.detents == 1,
         "zoom identity");
 }
+constexpr auto denied = system_ivxapi_Phase_Phase_DENIED;
+constexpr auto unconfirmed = system_ivxapi_Phase_Phase_UNCONFIRMED;
+constexpr auto stale = system_ivxapi_Reason_Reason_STALE;
+
+// The tuner accepts the step and never applies it. The provider's deadline
+// closes the request UNCONFIRMED; the shell withdraws the station and the
+// request is not replayed.
+void withheld() {
+  std::puts("{\"case\":\"withheld_effect\"}");
+  Rig rig;
+  inspect(rig.radio, [](auto& state) { return state.withhold = true; });
+  const auto before = rig.readback();
+  rig.turn(11);
+  const auto request = read(rig.radio).last.request_id;
+  auto s = read(rig.shell);  // turn() already settled the provider reply
+  check(s.outcome.request_id == request && s.outcome.phase == acknowledged &&
+            s.pending_revision,
+        "acknowledged without effect");
+  inspect(rig.radio, [](auto& state) { return state.now = 200; });
+  rt::post_info(rig.radio, "deadline");
+  read(rig.radio);
+  s = read(rig.shell);
+  check(s.outcome.phase == unconfirmed && !s.pending_revision &&
+            s.mirror.reason != ok && !s.active,
+        "missing UNCONFIRMED");
+  const auto after = rig.readback();
+  check(after.state_revision == before.state_revision &&
+            after.frequency_hz == before.frequency_hz &&
+            !read(rig.radio).applied,
+        "withheld effect changed state");
+  check(rig.lookup(request).phase == unconfirmed, "outcome lookup");
+  rig.turn(12);
+  rt::post_info(rig.radio, "deadline");
+  const auto r = read(rig.radio);
+  check(r.tunes == 1 && r.outcomes[0].outcome.outcome_revision == 2,
+        "replayed or reopened");
+  std::printf(
+      "{\"stage\":\"unconfirmed\",\"request\":%llu,\"tunes\":%u,"
+      "\"provider_hz\":%u}\n",
+      static_cast<unsigned long long>(request), r.tunes, after.frequency_hz);
+}
+
+// Another actor retunes by exactly one step before the dial's request lands.
+// The provider refuses the stale request; when the manual change arrives the
+// shell sees the very frequency it asked for and still does not confirm.
+// The next detent, on the current revision, is confirmed. A retried request
+// ID gets the kept outcome and no second tune.
+void stale_and_retry() {
+  std::puts("{\"case\":\"stale_manual\"}");
+  Rig rig;
+  const auto manual = inspect(rig.radio, [](auto& state) {
+    auto& m = state.sample;
+    const auto base = m.state_revision;
+    m.frequency_hz += 200000;
+    ++m.state_revision;
+    ++m.stream_sequence;
+    return RadioChange{4, 7, 2, 1, base, m.state_revision, m.stream_sequence,
+                       m.frequency_hz, 100, 200};
+  });
+  rig.turn(11);
+  auto s = read(rig.shell);  // turn() already settled the provider reply
+  check(s.outcome.phase == denied && s.outcome.reason == stale &&
+            !s.pending_revision && !read(rig.radio).applied,
+        "stale request admitted");
+  s = rig.deliver(manual);
+  check(s.mirror.frequency_hz == manual.frequency_hz &&
+            static_cast<int64_t>(manual.frequency_hz) == s.expected_hz &&
+            s.outcome.phase == denied,
+        "coincident value confirmed");
+  std::printf(
+      "{\"stage\":\"stale\",\"reason\":%d,\"manual_hz\":%u}\n",
+      static_cast<int>(s.outcome.reason), manual.frequency_hz);
+  rig.turn(12);
+  const auto step = read(rig.radio).last;
+  s = read(rig.shell);
+  const auto actual = rig.readback();
+  check(s.outcome.request_id == step.request_id &&
+            s.outcome.phase == confirmed &&
+            actual.state_revision == s.outcome.effect_revision &&
+            actual.frequency_hz == manual.frequency_hz + 200000u,
+        "fresh request");
+  rt::cast(rig.refs.radio, wire(step));  // a retry of the same request ID
+  const auto r = read(rig.radio);
+  check(r.tunes == 3 && r.applied == 1 && r.kept == 2 &&
+            rig.lookup(step.request_id).phase == confirmed &&
+            rig.readback().state_revision == actual.state_revision &&
+            read(rig.shell).outcome.outcome_revision == 2,
+        "retried request applied twice");
+  std::printf(
+      "{\"stage\":\"retry\",\"request\":%llu,\"applied\":%u,"
+      "\"confirmed_hz\":%u}\n",
+      static_cast<unsigned long long>(step.request_id), r.applied,
+      actual.frequency_hz);
+}
 }  // namespace
 
 int main() {
   handoff(false);
   handoff(true);
+  withheld();
+  stale_and_retry();
   std::puts("{\"result\":\"PASS\",\"scope\":\"native-local\"}");
 }
