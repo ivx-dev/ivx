@@ -69,6 +69,11 @@ struct Rig {
         rt::call<RadioSnapshot>(refs.radio, ReadRadio{4, 7, 2, 1}, 1, 3000);
     check(initial.tag == rt::CallTag::Reply && initial.reply.reason == ok,
           "initial snapshot");
+    const auto foreign =
+        rt::call<RadioSnapshot>(refs.radio, ReadRadio{4, 7, 3, 1}, 1, 3000);
+    check(foreign.tag == rt::CallTag::Reply && foreign.reply.reason != ok &&
+              !foreign.reply.frequency_hz,
+          "wrong-scope snapshot");
     shell.state().mirror = initial.reply;
     shell.state().peers = &refs;
     host.start();

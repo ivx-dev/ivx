@@ -55,7 +55,7 @@ The missing integrated assertions above are split as follows:
 | S05 | rerun | M0 | Step 4b: provider readback; no false CONFIRMED; manual revision wins |
 | S06 | rerun | M0 (simulation=true) | Simulated VSS feed and gateway outage; zero write counter |
 | S07 | rerun | NOT_RUN · M3/M4 | Needs profile identity and contact scope (AI §10, IMP-WP13/15) |
-| S08 | rerun | NOT_RUN · M5 | Needs the Theia package journal (IMP-WP16). Theia's module path is also blocked upstream: s-5b7739c0 `steps/d-blocked.md`. |
+| S08 | rerun | NOT_RUN · M5 | Needs the Theia package journal (IMP-WP16). |
 
 ## Dependency-ordered work for review
 

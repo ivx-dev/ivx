@@ -1,0 +1,2 @@
+# MODULE.bazel is test data: //sitl:source_lock_test checks its Theia pin.
+exports_files(["MODULE.bazel"])

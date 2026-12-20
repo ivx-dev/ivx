@@ -54,7 +54,7 @@ cc_library(
     srcs = ["system/ivxapi/ivxapi.pb.c"],
     hdrs = HEADERS + STATES,
     includes = ["."],
-    deps = ["@nanopb//:runtime", "@theia//:runtime"],
+    deps = ["@nanopb//:runtime", "@pero_theia//platform/runtime"],
 )
 
 # Locked PgClient.hh:144 has an unused watcher_instance. Keep it visible.

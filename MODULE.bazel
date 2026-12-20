@@ -67,28 +67,6 @@ http_archive(
     url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-aarch_64.zip",
 )
 
-# Linux UAPI headers for the hermetic toolchain. Its sysroot carries Linux 4.9
-# headers; Theia's TIPC transport needs newer ones (TIPC_SERVICE_ADDR). 6.12 LTS,
-# sanitized by the musl kernel-headers project.
-http_archive(
-    name = "linux_uapi_headers",
-    build_file_content = """
-load("@rules_cc//cc:defs.bzl", "cc_library")
-
-cc_library(
-    name = "x86_64",
-    hdrs = glob(["generic/include/**/*.h", "x86_64/include/**/*.h"]),
-    # System headers (-isystem), as the sysroot's own: warnings in them are not ours.
-    features = ["system_include_paths"],
-    includes = ["generic/include", "x86_64/include"],
-    visibility = ["//visibility:public"],
-)
-""",
-    sha256 = "da8bb4217eb5770dc74010a91c4d69490f8442dce83273bbea7ee24bc2d21bd2",
-    strip_prefix = "linux-headers-6.12.77-1",
-    url = "https://github.com/sabotage-linux/kernel-headers/releases/download/v6.12.77-1/linux-headers-6.12.77-1.tar.xz",
-)
-
 # Locked component sources. Remote and commit are read from the lock only.
 sources = use_extension("//bazel:sources.bzl", "ivx_sources")
 sources.repo(
@@ -117,9 +95,11 @@ http_archive(
     url = "https://jpa.kapsi.fi/nanopb/download/nanopb-0.4.9.1.tar.gz",
 )
 
-sources.repo(
-    name = "theia",
-    build_file = "//bazel/overlays:theia.BUILD",
-    lock_key = "theia",
+# Theia through its own module API. The commit must equal the "theia" entry of
+# manifests/sources.lock.json; //sitl:source_lock_test enforces it.
+bazel_dep(name = "pero_theia", version = "0.1.0")
+git_override(
+    module_name = "pero_theia",
+    commit = "6f4c4d991d7e229252c1fc46a70fafd5f5419c7c",
+    remote = "https://github.com/perotheia/theia.git",
 )
-use_repo(sources, "theia")

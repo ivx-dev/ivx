@@ -42,11 +42,11 @@ py_test(
     name = "source_lock_test",
     srcs = ["tests/source_lock_test.py"],
     data = [
+        "//:MODULE.bazel",
         "//manifests:sources.lock.json",
         "@artheia//:LOCKED_SHA",
         "@ivx_docs//:LOCKED_SHA",
         "@ivx_experience//:LOCKED_SHA",
-        "@theia//:LOCKED_SHA",
     ],
     deps = [":host_oracle"],
 )

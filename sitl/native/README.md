@@ -37,8 +37,11 @@ needed. The generated lib headers and codec declarations are build outputs.
 The host fixture owns the write-once state and handler extension points in
 impl/ and handlers.cc. Bazel never regenerates files into the source tree.
 
-Theia's runtime and control protobuf are built from the locked source. The
-Bazel overlay substitutes the pinned nanopb tools for host-installed ones.
+Theia is the Bazel module `pero_theia`, pinned by `git_override` to the
+commit in the source lock (`//sitl:source_lock_test` checks that both agree).
+The nodes link `@pero_theia//platform/runtime` as Theia builds it, including
+its control codec, generated hermetically by Theia's own rules. The radio
+snapshot call checks scope: a profile other than the bound one gets no state.
 The native driver supplies local startup and shutdown. Artheia's deployment
 main expects supervisor services, so it remains a generated reference here.
 
