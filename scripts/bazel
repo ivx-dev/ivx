@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run the pinned Bazel release for this workspace. The binary is downloaded
+# once, checked against the SHA-256 below and kept in the IVX work area.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+version=$(cat "$root/.bazelversion")
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) arch=linux-x86_64
+    sha=a667454f3f4f8878df8199136b82c199f6ada8477b337fae3b1ef854f01e4e2f ;;
+  *) echo "ivx: Bazel $version is pinned for Linux x86-64 only" >&2; exit 2 ;;
+esac
+[ "$version" = 9.1.0 ] || { echo "ivx: .bazelversion and scripts/bazel disagree" >&2; exit 2; }
+work="${IVX_WORKSPACE:-$root/../.ivx-work}"
+mkdir -p "$work/tools"
+bin="$work/tools/bazel-$version-$arch"
+if [ ! -x "$bin" ]; then
+  tmp="$bin.part.$$"
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --retry 3 -o "$tmp" \
+    "https://github.com/bazelbuild/bazel/releases/download/$version/bazel-$version-$arch"
+  echo "$sha  $tmp" | sha256sum -c --quiet -
+  chmod +x "$tmp"
+  mv "$tmp" "$bin"
+fi
+# A personal ~/.bazelrc (for example a remote cache) is ignored unless
+# IVX_BAZEL_HOME_RC=1, so every host runs the checked-in configuration.
+if [ "${IVX_BAZEL_HOME_RC:-0}" = 1 ]; then
+  exec "$bin" "$@"
+fi
+exec "$bin" --nohome_rc --nosystem_rc "$@"

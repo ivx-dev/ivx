@@ -1,0 +1,6 @@
+# Checked-in configuration for the IVX SITL workspace. scripts/bazel ignores
+# personal and system rc files unless IVX_BAZEL_HOME_RC=1.
+build --incompatible_strict_action_env
+build --repo_env=PYTHONDONTWRITEBYTECODE=1
+test --test_output=errors
+test --test_env=PYTHONDONTWRITEBYTECODE=1

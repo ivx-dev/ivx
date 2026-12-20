@@ -1,0 +1,46 @@
+"""Generate the IVX-API contract artifacts the way ivx-docs check.sh does."""
+
+def _ivxapi_contract_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    package = [f for f in ctx.files.model if f.basename == "package.art"]
+    component = [f for f in ctx.files.model if f.basename == "component.art"]
+    if len(package) != 1 or len(component) != 1 or package[0].dirname != component[0].dirname:
+        fail("model needs sibling package.art and component.art")
+    artheia = ctx.attr._artheia[DefaultInfo].files_to_run
+    ctx.actions.run_shell(
+        inputs = ctx.files.model,
+        outputs = [out],
+        tools = [artheia, ctx.file._protoc],
+        command = """
+set -eu
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+root=$PWD
+out=$root/{out}
+artheia=$root/{artheia}
+protoc=$root/{protoc}
+mkdir -p "$out/schema"
+cd "{model}"
+"$artheia" proto emit package.art --out "$out/schema" > "$out/files.txt"
+"$artheia" gen-netgraph component.art --out "$out/graph.json" > /dev/null
+cd "$root"
+"$protoc" -I "$out/schema" --descriptor_set_out="$out/model.pb" "$out/schema/"*.proto
+""".format(
+            out = out.path,
+            artheia = artheia.executable.path,
+            protoc = ctx.file._protoc.path,
+            model = package[0].dirname,
+        ),
+        mnemonic = "ArtheiaContract",
+        progress_message = "Generating IVX-API contract %{label}",
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out]))]
+
+ivxapi_contract = rule(
+    implementation = _ivxapi_contract_impl,
+    doc = "Artheia proto emit + netgraph, then a protoc descriptor set (schema/, graph.json, model.pb).",
+    attrs = {
+        "model": attr.label(allow_files = [".art"], mandatory = True),
+        "_artheia": attr.label(default = "//bazel:artheia", executable = True, cfg = "exec"),
+        "_protoc": attr.label(default = "//bazel:protoc", allow_single_file = True, cfg = "exec"),
+    },
+)

@@ -1,0 +1,66 @@
+"""IVX integration workspace: M0 headless host SITL.
+
+Component sources come from manifests/sources.lock.json. Rule versions follow
+pero_theia 60e029e (rules_python 1.7.0, rules_cc 0.2.17); platforms
+resolves to 1.0.0 in this graph.
+"""
+
+module(name = "ivx", version = "0.0.0")
+
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+# Hermetic CPython 3.10, the oldest interpreter the host suite supports.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.10",
+)
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+
+# The same hash-locked wheels as scripts/bootstrap (Artheia, protobuf, schema checks).
+pip.parse(
+    download_only = True,
+    hub_name = "ivx_pip",
+    python_version = "3.10",
+    requirements_lock = "//scripts:requirements.lock",
+)
+use_repo(pip, "ivx_pip")
+
+# protoc from the protobuf release that matches the protobuf==5.29.6 wheel.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "protoc_linux_x86_64",
+    build_file_content = 'exports_files(["bin/protoc"])',
+    sha256 = "48785a926e73ffa3f68e2f22b14e7b849620c7a1d36809ac9249a5495e280323",
+    url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-x86_64.zip",
+)
+
+http_archive(
+    name = "protoc_linux_aarch64",
+    build_file_content = 'exports_files(["bin/protoc"])',
+    sha256 = "2594ff4fcae8cb57310d394d0961b236190ad9c5efbfdf1f597ea471d424fe79",
+    url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-aarch_64.zip",
+)
+
+# Locked component sources. Remote and commit are read from the lock only.
+sources = use_extension("//bazel:sources.bzl", "ivx_sources")
+sources.repo(
+    name = "ivx_docs",
+    build_file = "//bazel/overlays:ivx_docs.BUILD",
+    lock_key = "ivx-docs",
+)
+sources.repo(
+    name = "ivx_experience",
+    build_file = "//bazel/overlays:ivx_experience.BUILD",
+    lock_key = "ivx-experience",
+)
+sources.repo(
+    name = "artheia",
+    build_file = "//bazel/overlays:artheia.BUILD",
+    lock_key = "artheia",
+)
+use_repo(sources, "artheia", "ivx_docs", "ivx_experience")

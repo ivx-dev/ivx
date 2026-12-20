@@ -1,0 +1,61 @@
+load("@ivx_pip//:requirements.bzl", "requirement")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("//bazel:contract.bzl", "ivxapi_contract")
+
+# Generated from the locked ivx-docs package.art with the locked Artheia.
+ivxapi_contract(
+    name = "ivxapi_contract",
+    model = "@ivx_docs//:ivxapi_model",
+    visibility = ["//visibility:public"],
+)
+
+# Runfiles access to the generated contract and the pinned IVX-API oracle.
+py_library(
+    name = "ivx_sitl",
+    srcs = glob(["ivx_sitl/*.py"]),
+    data = [
+        ":ivxapi_contract",
+        "@ivx_experience//:libivx_policy.so",
+    ],
+    imports = ["."],
+    deps = [
+        "@ivx_docs//:ivxapi_oracle",
+        "@rules_python//python/runfiles",
+        requirement("protobuf"),
+    ],
+)
+
+py_test(
+    name = "contract_lock_test",
+    srcs = ["tests/contract_lock_test.py"],
+    data = ["@ivx_docs//:architecture/interfaces/v0.1/contract.lock"],
+    deps = [":ivx_sitl"],
+)
+
+py_test(
+    name = "oracle_test",
+    srcs = ["tests/oracle_test.py"],
+    deps = [":ivx_sitl"],
+)
+
+py_test(
+    name = "source_lock_test",
+    srcs = ["tests/source_lock_test.py"],
+    data = [
+        "//manifests:sources.lock.json",
+        "@artheia//:LOCKED_SHA",
+        "@ivx_docs//:LOCKED_SHA",
+        "@ivx_experience//:LOCKED_SHA",
+    ],
+    deps = [":ivx_sitl"],
+)
+
+test_suite(
+    name = "host",
+    tests = [
+        ":contract_lock_test",
+        ":oracle_test",
+        ":source_lock_test",
+        "@ivx_experience//:policy_test",
+    ],
+)

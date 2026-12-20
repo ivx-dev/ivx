@@ -1,0 +1,19 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
+# `python -m artheia.cli` as a Bazel tool, from the locked Artheia source.
+py_binary(
+    name = "artheia",
+    srcs = ["artheia_main.py"],
+    main = "artheia_main.py",
+    visibility = ["//visibility:public"],
+    deps = ["@artheia"],
+)
+
+alias(
+    name = "protoc",
+    actual = select({
+        "@platforms//cpu:aarch64": "@protoc_linux_aarch64//:bin/protoc",
+        "//conditions:default": "@protoc_linux_x86_64//:bin/protoc",
+    }),
+    visibility = ["//visibility:public"],
+)
