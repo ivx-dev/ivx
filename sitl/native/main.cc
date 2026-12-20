@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <future>
 #include <utility>
+#include <vector>
 
 #include "fixture.hh"
 
@@ -295,6 +296,182 @@ void stale_and_retry() {
       static_cast<unsigned long long>(step.request_id), r.applied,
       actual.frequency_hz);
 }
+constexpr auto conflict = system_ivxapi_Reason_Reason_CONFLICT;
+constexpr auto not_found = system_ivxapi_Reason_Reason_NOT_FOUND;
+
+bool same(const TuneOutcome& a, const TuneOutcome& b) {
+  return a.request_id == b.request_id && a.service_epoch == b.service_epoch &&
+         a.provider_session == b.provider_session &&
+         a.profile_session == b.profile_session && a.target == b.target &&
+         a.outcome_revision == b.outcome_revision && a.phase == b.phase &&
+         a.reason == b.reason && a.effect_revision == b.effect_revision &&
+         a.evidence_id == b.evidence_id;
+}
+
+// Casts one TuneStep through the wire codec straight into the provider's
+// mailbox and returns every TuneOutcome it answered with, from the provider's
+// response log: what was sent, whatever the shell then does with it.
+std::vector<TuneOutcome> submit(Rig& rig, const TuneStep& t) {
+  const unsigned before = read(rig.radio).sent_count;
+  rt::cast(rig.refs.radio, wire(t));
+  const auto r = read(rig.radio);
+  read(rig.shell);
+  check(r.sent_count - before <= r.sent.size(), "response log overflow");
+  std::vector<TuneOutcome> out;
+  for (unsigned i = before; i < r.sent_count; ++i)
+    out.push_back(r.sent[i % r.sent.size()]);
+  return out;
+}
+
+// A single refusal that carries no phase, evidence or effect of any record.
+void refused(const std::vector<TuneOutcome>& out, const TuneStep& t,
+             system_ivxapi_Reason reason, const char* stage) {
+  check(out.size() == 1 && out[0].request_id == t.request_id &&
+            out[0].phase == denied && out[0].reason == reason &&
+            !out[0].evidence_id && !out[0].effect_revision &&
+            out[0].outcome_revision == 1,
+        stage);
+}
+
+// The kept record, the provider's state and its effect count are untouched.
+void unchanged(Rig& rig, const TuneOutcome& kept, const RadioSnapshot& before,
+               unsigned applied, const char* stage) {
+  const auto now = rig.readback();
+  check(read(rig.radio).applied == applied &&
+            now.state_revision == before.state_revision &&
+            now.frequency_hz == before.frequency_hz &&
+            same(rig.lookup(kept.request_id), kept),
+        stage);
+}
+
+// Changed content under the same eligible ID: CONFLICT, and the first record,
+// state and effect count stay as they were.
+void conflicts(Rig& rig, const TuneStep& step, const TuneOutcome& kept,
+               const RadioSnapshot& before, unsigned applied) {
+  TuneStep v = step;
+  v.detents = -step.detents;
+  refused(submit(rig, v), v, conflict, "opposite detents not a conflict");
+  unchanged(rig, kept, before, applied, "opposite detents changed the record");
+  v = step;
+  v.deadline_ns += 50;
+  refused(submit(rig, v), v, conflict, "changed deadline not a conflict");
+  unchanged(rig, kept, before, applied, "changed deadline changed the record");
+  // After an effect the current revision, which a new request could use;
+  // while pending, the one after it.
+  v = step;
+  v.expected_state_revision = before.state_revision != step.expected_state_revision
+                                  ? before.state_revision
+                                  : before.state_revision + 1;
+  refused(submit(rig, v), v, conflict, "changed revision not a conflict");
+  unchanged(rig, kept, before, applied, "changed revision changed the record");
+}
+
+// A confirmed request is retried exactly, then reused with changed content,
+// then from outside the provider's scope. Only the exact retry gets the kept
+// outcome; nothing applies a second step.
+void retry_after_effect() {
+  std::puts("{\"case\":\"retry_after_effect\"}");
+  Rig rig;
+  rig.turn(11);
+  const auto step = read(rig.radio).last;
+  const auto kept = rig.lookup(step.request_id);
+  const auto before = rig.readback();
+  check(kept.phase == confirmed && kept.evidence_id &&
+            kept.effect_revision == before.state_revision,
+        "first confirmation");
+  // Its expected revision is now old; the record is found before that check.
+  auto out = submit(rig, step);
+  check(out.size() == 1 && same(out[0], kept), "exact retry answer");
+  unchanged(rig, kept, before, 1, "exact retry changed the record");
+  conflicts(rig, step, kept, before, 1);
+
+  // Scope or eligibility changed on a duplicate: refused on authority, and the
+  // refusal carries the request's own scope, not the record's.
+  const auto stale = system_ivxapi_Reason_Reason_STALE;
+  for (int field = 0; field < 5; ++field) {
+    TuneStep v = step;
+    if (field == 0) v.profile_session = 3;
+    if (field == 1) v.provider_session = 8;
+    if (field == 2) v.service_epoch = 5;
+    if (field == 3) v.permission_revision = 2;
+    if (field == 4) v.catalog_revision = 2;
+    out = submit(rig, v);
+    refused(out, v, stale, "out-of-scope duplicate answered from the record");
+    check(out[0].profile_session == v.profile_session &&
+              out[0].provider_session == v.provider_session &&
+              out[0].service_epoch == v.service_epoch,
+          "refusal disclosed the provider scope");
+    unchanged(rig, kept, before, 1, "out-of-scope duplicate changed the record");
+  }
+  const auto foreign = rt::call<TuneOutcome>(
+      rig.refs.radio, ReadOutcome{4, 7, 3, 1, step.request_id}, 1, 3000);
+  check(foreign.tag == rt::CallTag::Reply && foreign.reply.reason == not_found &&
+            !foreign.reply.phase && !foreign.reply.evidence_id &&
+            !foreign.reply.effect_revision,
+        "wrong-scope lookup read the record");
+
+  // A wrong-scope first submission reserves nothing: the shell's next request
+  // uses that ID within scope and is admitted and confirmed.
+  TuneStep first = step;
+  first.request_id = step.request_id + 1;
+  first.profile_session = 3;
+  refused(submit(rig, first), first, stale, "wrong-scope first submission");
+  check(read(rig.radio).kept == 1, "wrong-scope submission reserved the ID");
+  rig.turn(12);
+  const auto next = read(rig.radio).last;
+  const auto s = read(rig.shell);
+  check(next.request_id == first.request_id && next.profile_session == 2 &&
+            s.outcome.request_id == next.request_id &&
+            s.outcome.phase == confirmed && read(rig.radio).applied == 2 &&
+            rig.lookup(next.request_id).phase == confirmed,
+        "eligible request refused after a wrong-scope submission");
+  const auto r = read(rig.radio);
+  std::printf(
+      "{\"stage\":\"retries\",\"request\":%llu,\"tunes\":%u,"
+      "\"applied\":%u,\"kept\":%u,\"responses\":%u,\"revision\":%llu}\n",
+      static_cast<unsigned long long>(step.request_id), r.tunes, r.applied,
+      r.kept, r.sent_count,
+      static_cast<unsigned long long>(rig.readback().state_revision));
+}
+
+// The same while the first request is still open (acknowledged, effect
+// withheld): an exact retry gets the acknowledgement, a changed one CONFLICT,
+// and neither keeps the original from closing UNCONFIRMED on its own deadline.
+void retry_while_pending() {
+  std::puts("{\"case\":\"retry_while_pending\"}");
+  Rig rig;
+  inspect(rig.radio, [](auto& state) { return state.withhold = true; });
+  rig.turn(11);
+  const auto step = read(rig.radio).last;
+  const auto kept = rig.lookup(step.request_id);
+  const auto before = rig.readback();
+  check(kept.phase == acknowledged && kept.outcome_revision == 1,
+        "pending record");
+  auto out = submit(rig, step);
+  check(out.size() == 1 && same(out[0], kept), "pending exact retry answer");
+  unchanged(rig, kept, before, 0, "pending exact retry changed the record");
+  conflicts(rig, step, kept, before, 0);
+
+  inspect(rig.radio, [&](auto& state) { return state.now = step.deadline_ns; });
+  rt::post_info(rig.radio, "deadline");
+  read(rig.radio);
+  const auto closed = rig.lookup(step.request_id);
+  check(closed.phase == unconfirmed && closed.outcome_revision == 2 &&
+            !closed.evidence_id && read(rig.shell).outcome.phase == unconfirmed,
+        "original did not close on its own deadline");
+  out = submit(rig, step);
+  check(out.size() == 1 && same(out[0], closed), "closed exact retry answer");
+  TuneStep v = step;
+  v.detents = -step.detents;
+  refused(submit(rig, v), v, conflict, "closed record: changed content");
+  unchanged(rig, closed, before, 0, "closed record changed");
+  const auto r = read(rig.radio);
+  std::printf(
+      "{\"stage\":\"pending_retries\",\"request\":%llu,\"tunes\":%u,"
+      "\"applied\":%u,\"phase\":%d,\"responses\":%u}\n",
+      static_cast<unsigned long long>(step.request_id), r.tunes, r.applied,
+      static_cast<int>(closed.phase), r.sent_count);
+}
 }  // namespace
 
 int main() {
@@ -302,5 +479,7 @@ int main() {
   handoff(true);
   withheld();
   stale_and_retry();
+  retry_after_effect();
+  retry_while_pending();
   std::puts("{\"result\":\"PASS\",\"scope\":\"native-local\"}");
 }

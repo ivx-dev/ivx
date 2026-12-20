@@ -126,42 +126,83 @@ constexpr uint32_t fm_low_hz = 87500000, fm_high_hz = 108000000;
 constexpr int64_t fm_step_hz = 200000;
 constexpr auto unconfirmed = system_ivxapi_Phase_Phase_UNCONFIRMED;
 
+void reply(RadioState& s, const TuneOutcome& o) {
+  s.sent[s.sent_count++ % s.sent.size()] = o;
+  cast(s.peers->shell, o);
+}
+
 RadioState::Kept* kept_outcome(RadioState& s, uint64_t request) {
   for (unsigned i = 0; i < s.kept; ++i)
-    if (s.outcomes[i].outcome.request_id == request) return &s.outcomes[i];
+    if (s.outcomes[i].outcome.request_id == request &&
+        in_scope(s.outcomes[i].request, s.sample))
+      return &s.outcomes[i];
   return nullptr;
+}
+
+// Authority from the provider's own state: scope, permission and catalogue.
+bool eligible(const TuneStep& t, const RadioState& s) {
+  return in_scope(t, s.sample) &&
+         t.permission_revision == s.permission_revision &&
+         t.catalog_revision == s.catalog_revision;
+}
+
+// The whole operation, field by field (IVX-API §6): target, parameters,
+// sequence, binding, preconditions and deadline.
+static_assert(sizeof(TuneStep) == 112,
+              "TuneStep changed: compare the new fields in same_operation");
+bool same_operation(const TuneStep& a, const TuneStep& b) {
+  return a.request_id == b.request_id && a.service_epoch == b.service_epoch &&
+         a.provider_session == b.provider_session &&
+         a.profile_session == b.profile_session && a.target == b.target &&
+         a.expected_state_revision == b.expected_state_revision &&
+         a.deadline_ns == b.deadline_ns && a.detents == b.detents &&
+         a.control == b.control && a.device_session == b.device_session &&
+         a.sequence == b.sequence && a.experience_epoch == b.experience_epoch &&
+         a.binding_revision == b.binding_revision &&
+         a.catalog_revision == b.catalog_revision &&
+         a.permission_revision == b.permission_revision;
+}
+
+// An answer to this submission alone: the request's own scope, no record's
+// phase, evidence or effect.
+TuneOutcome refusal(const TuneStep& t, system_ivxapi_Reason reason) {
+  return {t.request_id, t.service_epoch, t.provider_session, t.profile_session,
+          t.target,     1, system_ivxapi_Phase_Phase_DENIED,  reason, 0, 0};
 }
 }  // namespace
 
-// The provider owns admission and the effect (IVX-INF §5 steps 2-5). Every
-// request is answered once; a duplicate request ID gets the kept outcome
-// again and never a second tune.
+// The provider owns admission and the effect (IVX-INF §5 steps 2-5, IVX-API §6
+// admission). Authority is checked before any record is read or reserved. An
+// exact retry of a recorded request gets its recorded outcome, before the
+// current revision is considered, and never a second tune; changed content
+// under the same key gets CONFLICT and leaves the record alone.
 void Radio::handle_cast(const TuneStep& t, RadioState& s) {
   ++s.tunes;
   s.last = t;
   auto& m = s.sample;
-  auto send = [&](const TuneOutcome& o) { cast(s.peers->shell, o); };
+  auto send = [&](const TuneOutcome& o) { reply(s, o); };
+  if (!eligible(t, s)) {
+    send(refusal(t, system_ivxapi_Reason_Reason_STALE));
+    return;
+  }
   if (const auto* kept = kept_outcome(s, t.request_id)) {
-    send(kept->outcome);
+    send(same_operation(kept->request, t)
+             ? kept->outcome
+             : refusal(t, system_ivxapi_Reason_Reason_CONFLICT));
     return;
   }
   if (s.kept == s.outcomes.size()) {  // no capacity reserved: busy
-    send(TuneOutcome{t.request_id, t.service_epoch, t.provider_session,
-                     t.profile_session, t.target, 1,
-                     system_ivxapi_Phase_Phase_DENIED,
-                     system_ivxapi_Reason_Reason_BUSY, 0, 0});
+    send(refusal(t, system_ivxapi_Reason_Reason_BUSY));
     return;
   }
   auto& k = s.outcomes[s.kept++];
+  k.request = t;
   auto& o = k.outcome;
-  k.valid_until_ns = t.deadline_ns;
   o = {t.request_id, m.service_epoch, m.provider_session, m.profile_session,
        m.target, 1, system_ivxapi_Phase_Phase_DENIED, ok, 0, 0};
   const int64_t next = static_cast<int64_t>(m.frequency_hz) +
                        static_cast<int64_t>(t.detents) * fm_step_hz;
-  if (!in_scope(t, m))
-    o.reason = system_ivxapi_Reason_Reason_FORBIDDEN;
-  else if (t.expected_state_revision != m.state_revision)
+  if (t.expected_state_revision != m.state_revision)
     o.reason = system_ivxapi_Reason_Reason_STALE;
   else if (s.now >= t.deadline_ns)
     o.reason = system_ivxapi_Reason_Reason_EXPIRED;
@@ -197,10 +238,11 @@ void Radio::handle_info(const char* info, RadioState& s) {
   if (std::string_view(info) != "deadline") return;
   for (unsigned i = 0; i < s.kept; ++i) {
     auto& k = s.outcomes[i];
-    if (k.outcome.phase != acknowledged || s.now < k.valid_until_ns) continue;
+    if (k.outcome.phase != acknowledged || s.now < k.request.deadline_ns)
+      continue;
     ++k.outcome.outcome_revision;
     k.outcome.phase = unconfirmed;
-    cast(s.peers->shell, k.outcome);
+    reply(s, k.outcome);
   }
 }
 
@@ -213,9 +255,8 @@ RadioSnapshot Radio::handle_call(const ReadRadio& q, RadioState& s) {
 }
 RadioOffer Radio::handle_call(const DescribeRadio&, RadioState&) { return {}; }
 TuneOutcome Radio::handle_call(const ReadOutcome& q, RadioState& s) {
-  if (const auto* kept = kept_outcome(s, q.request_id);
-      kept && in_scope(q, s.sample))
-    return kept->outcome;
+  if (in_scope(q, s.sample))
+    if (const auto* kept = kept_outcome(s, q.request_id)) return kept->outcome;
   TuneOutcome missing{};
   missing.request_id = q.request_id;
   missing.reason = system_ivxapi_Reason_Reason_NOT_FOUND;
@@ -287,6 +328,8 @@ void Shell::handle_cast(const TuneOutcome& o, ShellState& s) {
 
 void Radio::init(RadioState& s) {
   s.sample = {ok, 4, 7, 2, 1, 29, 70, 100900000, 100, 200};
+  s.permission_revision = 3;
+  s.catalog_revision = 1;
 }
 void Shell::init(ShellState&) {}
 void Experience::init(ExperienceState&) {}
