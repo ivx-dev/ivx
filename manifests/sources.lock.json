@@ -6,7 +6,7 @@
   },
   "ivx-docs": {
     "remote": "https://github.com/ivx-dev/ivx-docs.git",
-    "sha": "3efeb7bca8a8164ead4525912a0c242125ebd129",
+    "sha": "5c4b5b1b255eeca30c806bd0ab2e36e7649cd7be",
     "role": "architecture"
   },
   "ivx-device": {

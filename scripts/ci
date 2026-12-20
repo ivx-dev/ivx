@@ -3,13 +3,13 @@ set -eu
 cd "$(dirname "$0")/.."
 case "${1:-host}" in
   host)
-    scripts/bootstrap ci
-    scripts/run-host-tests ci
+    scripts/run-host-tests ci --bootstrap
     ;;
   image-plan)
-    scripts/bootstrap q6a
-    scripts/build-image pi4
-    scripts/build-image q6a
+    for target in pi4 q6a; do
+      scripts/bootstrap "$target"
+      scripts/build-image "$target"
+    done
     ;;
   *) exit 2 ;;
 esac

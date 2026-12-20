@@ -27,7 +27,13 @@ The [dev](manifests/dev.yaml) and [ci](manifests/ci.yaml) profiles share
 [one Git lock](manifests/sources.lock.json). The caller's own commit supplies
 the integration revision. The loader joins each profile with the lock, checks
 the [manifest schema](schemas/manifest.schema.json) and validates Theia gitlinks
-and workflow pins. Theia and rf-theia are inspected source references. Artheia
+and workflow pins. The workflow check reads job calls in both YAML extensions
+in ivx, ivx-device, meta-ivx, meta-ivx-bsp and ivx-experience. Its scope is the
+shared host workflow in those repositories. The integration checkout records
+its own SHA. Set `IVX_EXPECTED_SHA` to require a specific clean host checkout.
+On Actions the default expected SHA is `GITHUB_SHA`.
+
+Theia and rf-theia are inspected source references. Artheia
 is used directly. Only the native policy is compiled in M0. Host compiler,
 protoc and runner versions are reported, so binary identity across machines
 is outside this evidence.
@@ -48,7 +54,9 @@ scripts/build-image q6a
 ```
 
 By default these commands only check the locked release and print the target plan.
-The scheduled and manual image workflow runs this preflight. The Q6A profile
+Run `scripts/ci image-plan` with an empty `IVX_WORKSPACE` to reproduce the
+isolated pull request, scheduled and manual workflow. Each board bootstraps
+its own profile immediately before its preflight. The Q6A profile
 fetches the Radxa candidate, Qualcomm comparison and firmware mixin separately.
 Both candidate BSPs register `qcom`. Combining them or building Q6A is blocked.
 

@@ -1,4 +1,6 @@
 import json
+import subprocess as sp
+import shutil
 import unittest
 import sys
 from pathlib import Path
@@ -48,3 +50,50 @@ class Workspace(unittest.TestCase):
 
     def test_profile_parity(self):
         self.assertEqual(ws.sources(ws.manifest("dev")), ws.sources(ws.manifest("ci")))
+
+    def test_image_plan_bootstraps_each_target_before_preflight(self):
+        with TemporaryDirectory() as tmp:
+            scripts = Path(tmp) / "scripts"
+            scripts.mkdir()
+            shutil.copy(ws.ROOT / "scripts/ci", scripts)
+            for name in ("bootstrap", "build-image"):
+                command = scripts / name
+                command.write_text('#!/bin/sh\necho "${0##*/} $*"\n')
+                command.chmod(0o755)
+            calls = sp.check_output([scripts / "ci", "image-plan"], text=True).splitlines()
+            self.assertEqual(calls, ["bootstrap pi4", "build-image pi4",
+                                     "bootstrap q6a", "build-image q6a"])
+
+    def test_workflow_pins_in_both_extensions(self):
+        with TemporaryDirectory() as tmp:
+            owner = Path(tmp)
+            directory = owner / ".github/workflows"
+            directory.mkdir(parents=True)
+            pin = "a" * 40
+            workflow = "jobs:\n  test:\n    uses: ivx-dev/.github/.github/workflows/host.yml@"
+            (directory / "host.yml").write_text(workflow + pin)
+            ws.verify_callers(owner, pin)
+            (directory / "other.yaml").write_text(workflow + "main # " + workflow.split()[-1] + pin)
+            with self.assertRaisesRegex(ValueError, "lock mismatch"):
+                ws.verify_callers(owner, pin)
+
+    def test_failed_preflight_preserves_previous_run(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws.git(root, "init", "-q")
+            ws.git(root, "-c", "user.name=IVX", "-c", "user.email=test@example.invalid",
+                   "commit", "-qm", "test", "--allow-empty")
+            with ws.host_record(root, "ci") as (first, original):
+                first.update(result="PASS", trace_sha256="fixture")
+                first["checks"]["preflight"] = "PASS"
+                (original / "traces.jsonl").write_text("fixture")
+            with self.assertRaisesRegex(ValueError, "bad checkout"):
+                with ws.host_record(root, "ci"):
+                    raise ValueError("bad checkout")
+            latest = ws.read_json(root / "reports/host.json")
+            self.assertEqual(latest["workspace"], ws.git(root, "rev-parse", "HEAD"))
+            self.assertEqual(latest["checks"]["preflight"], "FAIL")
+            self.assertEqual(latest["result"], "FAIL")
+            self.assertFalse((root / "reports/traces.jsonl").exists())
+            self.assertEqual(ws.read_json(original / "host.json"), first)
+            self.assertEqual((original / "traces.jsonl").read_text(), "fixture")

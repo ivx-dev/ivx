@@ -26,17 +26,28 @@ service. New-epoch renegotiation and backend isolation remain separate tests.
 
 ## Reports
 
-`scripts/run-host-tests` produces `reports/host.json` with run ID, UTC interval,
-candidate SHA, modified flag, profile, source and wheel lock digests, pinned
-repositories, host tools, descriptors, trace digest and check results. The
-source map includes the three Q6A-only pins even in a host run. Only the
-selected sources are fetched. `reports/traces.jsonl` contains one synthetic
-V1 trace per case. Compare the trace SHA-256 across clean runs. Run IDs and
-timestamps vary. A failed preflight exits nonzero before a new host report.
-CI additionally retains logs and caller SHA for seven days.
+Each `scripts/run-host-tests` attempt records its own
+`reports/runs/<run_id>/host.json` under the integration checkout. The report
+identifies the run, UTC interval, candidate SHA, modified flag, profile,
+selected source revisions, tool versions, lock hashes and check results.
+`scripts/ci host` includes the source bootstrap inside the recorded attempt.
+A failed checkout or pin check records FAIL for preflight. If the Python
+environment cannot start, use the command exit status and log.
+
+A successful replay writes `traces.jsonl` in the same run directory with
+one synthetic V1 trace per case. The top-level `reports/host.json` and
+`reports/traces.jsonl` mirror the last completed attempt. A failed preflight
+clears the top-level trace while preserving previous run directories.
+CI retains logs and caller SHA for seven days. Archive each run before expiry.
+
+For a reproducibility check, use separate clean clones and work directories.
+Set `IVX_EXPECTED_SHA` to the same full reviewed commit and retain both run
+directories. Compare `workspace`, `source_lock`, `descriptor_sha256` and
+`trace_sha256`. Compare the trace bytes independently. Run IDs and timestamps
+will differ. GitHub pull request runs record the tested merge SHA separately.
 
 Only promote evidence from a clean checkout. Preserve the exact build, tier,
 authority, sanitized artifacts, reviewer and rerun trigger using the
-[VAL run form](https://github.com/ivx-dev/ivx-docs/blob/3efeb7bca8a8164ead4525912a0c242125ebd129/validation/run-record.md).
+[VAL run form](https://github.com/ivx-dev/ivx-docs/blob/5c4b5b1b255eeca30c806bd0ab2e36e7649cd7be/validation/run-record.md).
 A new source set starts NOT_RUN. Do not include real identities, contacts,
 locations, secrets or voice samples. A host pass does not close a board gate.

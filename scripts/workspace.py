@@ -8,7 +8,7 @@ import subprocess as sp
 import sys
 import tempfile
 
-from check_host import host
+from check_host import host, host_record
 from check_image import image
 
 import fastjsonschema
@@ -103,15 +103,56 @@ def sources(profile):
     return {k: v for k, v in lock.items() if k not in VENDOR or profile["target"] == "q6a"}
 
 
+def verify_callers(owner, workflow):
+    directory = owner / ".github/workflows"
+    found = set()
+    for file in sorted(directory.glob("*")):
+        if file.suffix not in {".yml", ".yaml"}:
+            continue
+        jobs = yaml.load(file.read_text(), Loader=Loader)["jobs"]
+        for job in jobs.values():
+            uses = job.get("uses", "")
+            if uses.startswith("ivx-dev/.github/.github/workflows/host.yml"):
+                if uses != f"ivx-dev/.github/.github/workflows/host.yml@{workflow}":
+                    raise ValueError(f"Workflow lock mismatch in {file}")
+                found.add(job.get("with", {}).get("mode", "host"))
+    required = {"host"}
+    if owner == ROOT:
+        required.add("image-plan")
+    elif owner.name == "ivx-experience":
+        required.add("stress")
+    if required - found:
+        raise ValueError(f"Missing workflow modes at {owner}: {sorted(required - found)}")
+
+
 def verify_pins(src, lock):
     for name in ("artheia", "rf-theia"):
         if git(src / "theia", "rev-parse", f"HEAD:{name}") != lock[name]["sha"]:
             raise ValueError(f"Theia gitlink mismatch for {name}")
-    workflow = lock[".github"]["sha"]
-    for owner in [ROOT, *(src / name for name in ("ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience"))]:
-        for file in (owner / ".github/workflows").glob("*.yml"):
-            if f"ivx-dev/.github/.github/workflows/host.yml@{workflow}" not in file.read_text():
-                raise ValueError(f"Workflow lock mismatch in {file}")
+    owners = ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience"]
+    for owner in [ROOT, *(src / name for name in owners)]:
+        verify_callers(owner, lock[".github"]["sha"])
+
+
+def prepare(args, evidence=None):
+    tools = doctor()
+    profile = manifest(args.profile)
+    if args.command == "doctor" and not args.check:
+        return
+    lock_hash = digest(MANIFESTS / profile["lock"])
+    src = WORK / lock_hash / "src"
+    selected = sources(profile)
+    if evidence is not None:
+        evidence.update(tools=tools, source_lock=lock_hash,
+                        sources={name: pin["sha"] for name, pin in selected.items()})
+    for name, item in selected.items():
+        if args.bootstrap or (args.command == "bootstrap" and not args.check):
+            fetch(src / name, item)
+        else:
+            verify(src / name, item)
+    verify_pins(src, profile["repositories"])
+    print("Verified", src, flush=True)
+    return src, profile
 
 
 def main():
@@ -121,30 +162,26 @@ def main():
     parser.add_argument("--check", action="store_true", help="verify existing checkouts without fetching")
     parser.add_argument("--build", action="store_true", help="explicitly request an image build")
     parser.add_argument("--fetch-layers", action="store_true", help="download locked Pi sources")
+    parser.add_argument("--bootstrap", action="store_true", help="fetch the host sources before testing")
     args = parser.parse_args()
+    if args.bootstrap and args.command != "run-host-tests":
+        parser.error("--bootstrap requires run-host-tests")
     if args.command != "build-image" and (args.fetch_layers or args.build):
         parser.error("image options require build-image")
     if args.check and args.command not in ("doctor", "bootstrap"):
         parser.error("--check applies to doctor or bootstrap")
     if args.command == "run-host-tests":
-        for file in ("host.json", "traces.jsonl"):
-            (ROOT / "reports" / file).unlink(missing_ok=True)
-    tools = doctor()
-    profile = manifest(args.profile)
-    if args.command == "doctor" and not args.check:
+        with host_record(ROOT, args.profile) as (record, run_dir):
+            expected = os.environ.get("IVX_EXPECTED_SHA") or os.environ.get("GITHUB_SHA")
+            if expected and (record["workspace"] != expected or record["modified"]):
+                raise ValueError("Expected a clean integration checkout at " + expected)
+            src, _ = prepare(args, record)
+            record["checks"]["preflight"] = "PASS"
+            host(ROOT, src, record, run_dir)
         return
-    lock_hash = digest(MANIFESTS / profile["lock"])
-    src = WORK / lock_hash / "src"
-    for name, item in sources(profile).items():
-        if args.command == "bootstrap" and not args.check:
-            fetch(src / name, item)
-        else:
-            verify(src / name, item)
-    verify_pins(src, profile["repositories"])
-    print("Verified", src, flush=True)
-    if args.command == "run-host-tests":
-        host(profile, src, tools, lock_hash)
+    prepared = prepare(args)
     if args.command == "build-image":
+        src, profile = prepared
         image(src, profile["target"], args.build, args.fetch_layers, fetch, verify)
 
 

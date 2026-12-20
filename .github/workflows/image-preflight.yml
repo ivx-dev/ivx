@@ -1,5 +1,6 @@
 name: IVX image-preflight
 on:
+  pull_request:
   schedule:
     - cron: '41 3 * * 1'
   workflow_dispatch:
