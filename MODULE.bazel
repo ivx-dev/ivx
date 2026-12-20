@@ -1,8 +1,8 @@
 """IVX integration workspace: M0 headless host SITL.
 
-Component sources come from manifests/sources.lock.json. Rule versions follow
-pero_theia 60e029e (rules_python 1.7.0, rules_cc 0.2.17); platforms
-resolves to 1.0.0 in this graph.
+Component sources come from manifests/sources.lock.json. Rule versions match
+the pero_theia module pinned below (rules_python 1.7.0, rules_cc 0.2.17);
+platforms resolves to 1.0.0 in this graph.
 """
 
 module(name = "ivx", version = "0.0.0")
