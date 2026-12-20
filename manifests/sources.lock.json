@@ -1,7 +1,7 @@
 {
   ".github": {
     "remote": "https://github.com/ivx-dev/.github.git",
-    "sha": "51fc06ff52a2a96b6f7f4e8cfa22a22690fe2e54",
+    "sha": "253514c98d8752c0caa91ed0b9d471e6fe4c9b17",
     "role": "workflow"
   },
   "ivx-docs": {
@@ -11,7 +11,7 @@
   },
   "ivx-device": {
     "remote": "https://github.com/ivx-dev/ivx-device.git",
-    "sha": "cfdac23146ea8f947451fa0b4e6d1c1fc2ffde83",
+    "sha": "e3a8dee191a629a8de08656d1d838b80f3a5a836",
     "role": "inventory"
   },
   "ivx-hmi": {
@@ -21,17 +21,17 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "50544fc59e6d0f3fac31258ec3243c2b2afb532e",
+    "sha": "4861c76bde0e33121c0b9eff47e513d68e42be50",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
-    "sha": "81b6b9f29e7a1a9bfa4d447641c5e90b744391b2",
+    "sha": "5885132237bbe8db6b697c3939fc4c22edca919a",
     "role": "board-layer"
   },
   "ivx-experience": {
     "remote": "https://github.com/ivx-dev/ivx-experience.git",
-    "sha": "fd8b1ecded1ba8d32475c755ac15576d9ac7365e",
+    "sha": "881b437029137744d69e8705d6d8e1880665cd3f",
     "role": "policy"
   },
   "theia": {

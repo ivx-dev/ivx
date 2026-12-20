@@ -8,6 +8,6 @@ permissions:
   contents: read
 jobs:
   image-plan:
-    uses: ivx-dev/.github/.github/workflows/host.yml@51fc06ff52a2a96b6f7f4e8cfa22a22690fe2e54
+    uses: ivx-dev/.github/.github/workflows/host.yml@253514c98d8752c0caa91ed0b9d471e6fe4c9b17
     with:
       mode: image-plan
