@@ -38,6 +38,25 @@ Keep both inventories. [Roadmap §7 scenarios](https://github.com/ivx-dev/ivx-do
 | S07 | 07 queued request denied after profile switch | Reject old cards, contacts, confirmation, rotary lease and stale rebind after fresh profile. |
 | S08 | 08 service restart and stale queue | Interrupt package activation and migration. Check compatible package/data recovery or isolation in a simulated journal. Keep service restart as an independent regression. |
 
+### M0 disposition of the integrated assertions
+
+Added 2026-12-20 by ivx (subject s-5b7739c0) for review. AC06 requires the existing S01–S08 to be retained and rerun through the integrated host path. All eight original traces stay in `scripts/ci host`, in CI and locally. The inventory is enforced: [replay.py](https://github.com/ivx-dev/ivx-experience/blob/881b437029137744d69e8705d6d8e1880665cd3f/simulator/replay.py#L155-L159) requires exactly the eight scenarios with matching expectations. Omitting S08 makes `scripts/ci host` exit 1 with "scenario inventory mismatch" and publishes no trace.
+
+The missing integrated assertions above are split as follows:
+- **M0:** an assertion needs only L8 policy, a fake provider, a Nina double or a simulated VSS feed.
+- **Owning milestone:** an assertion needs a service that does not exist before then. Building that service now would invent it. Until then it is NOT_RUN, not PASS.
+
+| ID | Original trace | Integrated assertion | Owner and reason |
+|---|---|---|---|
+| S01 | rerun | M0 | Step 4a/4b: offer during the gesture through shared binding logic |
+| S02 | rerun | M0 | Nina loss through her actual ports as mapped in [ivx-docs research/nina](https://github.com/ivx-dev/ivx-docs/blob/41f4394/research/nina/README.md), not an invented double |
+| S03 | rerun | NOT_RUN · M2/M4 | Needs the audio capture owner and phone call service (IMP-WP12/13) |
+| S04 | rerun | NOT_RUN · M2 | Needs the audio focus service (IMP-WP12) |
+| S05 | rerun | M0 | Step 4b: provider readback; no false CONFIRMED; manual revision wins |
+| S06 | rerun | M0 (simulation=true) | Simulated VSS feed and gateway outage; zero write counter |
+| S07 | rerun | NOT_RUN · M3/M4 | Needs profile identity and contact scope (AI §10, IMP-WP13/15) |
+| S08 | rerun | NOT_RUN · M5 | Needs the Theia package journal (IMP-WP16). Theia's module path is also blocked upstream: s-5b7739c0 `steps/d-blocked.md`. |
+
 ## Dependency-ordered work for review
 
 This is a proposed sequence. No agent has been assigned. Every new target below is a proposed acceptance command until implemented. Run Bazel commands via scripts/bazel. Record each command and both positive and negative outcomes with the owning PR, candidate and tier in [G0](g0.md). Do not begin graphical work before the build, contract and runtime evidence passes review.
@@ -52,6 +71,6 @@ This is a proposed sequence. No agent has been assigned. Every new target below 
 | 4a · ivx-experience | 3, IMP-WP04/06, EXP-T02–07 | Expose the same C++ binding policy to both hosts. Exclude rendering and device access. | V1 · test @ivx_experience//:policy_test and a new binding test. Offer during the gesture, drop stale sessions and late ACKs, verify fresh recovery. Retain ordered decision traces. |
 | 4b · ivx | 4a, IMP-WP17, AC05, VAL-IT01/04 | Wire shared policy to explicit input, radio provider and Nina doubles. Exclude real hardware and product services. | V1 · test //sitl/native:provider_test. A dial step changes provider state and independent snapshot exactly once. Withhold effect or inject stale evidence and require no confirmation. Record provider counts and revisions. |
 | 5 · ivx-hmi | 4b and reviewed steps 1–3, IMP-WP05/06, AC01/05 | Minimal C++ Qt Quick/QML host with the same typed path. No PySide, separate policy or full cockpit. | V2 · run //smoke:cockpit and test //smoke:dial_test in the HMI workspace via Bazel. Verify a visible confirmed tune, blocked late input and no optimistic display on ACK. Save launch log, graph and presentation evidence. |
-| 6 · ivx | 5, IMP-WP17, AC06/07, VAL-G0 | Retain the eight originals, close the scenario gaps above and publish the reviewed ledger. Exclude device or OTA qualification. | V0/V1/V2 · scripts/ci host, scripts/ci sitl and test //integration:roadmap on two clean clones. Compare all SHAs and normalized outcomes. Require failure on omitted S08, stale replay or trace drift. Link each artifact and reviewer decision. |
+| 6 · ivx | 5, IMP-WP17, AC06/07, VAL-G0 | Retain the eight originals, close the M0 integrated assertions (S01, S02, S05, S06) per the disposition above and publish the reviewed ledger. Exclude device or OTA qualification. | V0/V1/V2 · scripts/ci host, scripts/ci sitl and test //integration:roadmap on two clean clones. Compare all SHAs and normalized outcomes. Require failure on omitted S08, stale replay or trace drift. Link each artifact and reviewer decision. |
 
 In parallel, ivx-device owns IMP-WP07 inventory verification via scripts/ci host. Reconcile the BOM and reject a changed line total. Retain inventory evidence at V0. The ivx integration owner runs scripts/ci image-plan for the separate metadata profiles and verifies unapproved Q6A composition remains blocked. Preflight cannot claim board boot.
