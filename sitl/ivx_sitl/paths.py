@@ -15,5 +15,3 @@ def locate(path):
 
 
 CONTRACT = "_main/sitl/ivxapi_contract"
-ORACLE = "ivx_docs/architecture/interfaces/v0.1/test_protocol.py"
-POLICY = "ivx_experience/libivx_policy.so"

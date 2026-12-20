@@ -44,3 +44,33 @@ ivxapi_contract = rule(
         "_protoc": attr.label(default = "//bazel:protoc", allow_single_file = True, cfg = "exec"),
     },
 )
+
+def _fc_impl(ctx):
+    out = ctx.actions.declare_directory(ctx.label.name)
+    component = [f for f in ctx.files.model if f.basename == "component.art"][0]
+    tool = ctx.attr._artheia[DefaultInfo].files_to_run
+    ctx.actions.run_shell(
+        inputs = ctx.files.model,
+        outputs = [out],
+        tools = [tool],
+        arguments = [tool.executable.path, out.path, component.dirname, ctx.attr.composition],
+        command = """
+            set -eu
+            cli=$PWD/$1
+            out=$PWD/$2
+            cd "$3"
+            "$cli" gen-fc component.art --composition "$4" --out "$out/apps" --proto-out "$out/proto" >/dev/null
+            "$cli" gen-routing component.art --composition "$4" --out "$out/routing" >/dev/null
+        """,
+        mnemonic = "ArtheiaFC",
+    )
+    return DefaultInfo(files = depset([out]))
+
+artheia_fc = rule(
+    implementation = _fc_impl,
+    attrs = {
+        "model": attr.label(allow_files = [".art"], mandatory = True),
+        "composition": attr.string(mandatory = True),
+        "_artheia": attr.label(default = "//bazel:artheia", executable = True, cfg = "exec"),
+    },
+)

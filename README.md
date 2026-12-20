@@ -33,8 +33,8 @@ shared host workflow in those repositories. The integration checkout records
 its own SHA. Set `IVX_EXPECTED_SHA` to require a specific clean host checkout.
 On Actions the default expected SHA is `GITHUB_SHA`.
 
-Theia and rf-theia are inspected source references. Artheia
-is used directly. Only the native policy is compiled in M0. Host compiler,
+The original host suite compiles the L8 selector and inspects the pinned
+Theia sources. The native SITL below also compiles the Theia runtime. Host compiler,
 protoc and runner versions are reported, so binary identity across machines
 is outside this evidence.
 
@@ -43,6 +43,13 @@ The suite validates current documentation registers and source locks, regenerate
 the IVX-API composition, checks the descriptor lock, runs the FM and protocol
 fixtures, compiles the L8 policy, runs unit tests and compares eight replay traces.
 See [evidence output](integration/#reports).
+
+## Native stack prototype
+
+On x86-64 Linux run `scripts/ci sitl` for the [Bazel build and native
+SITL](sitl/native/README.md). It generates Artheia components, checks the
+wire contract, and starts five C++ nodes in one process. This separate
+local check requires neither a display nor a board.
 
 ## Platform preparation
 

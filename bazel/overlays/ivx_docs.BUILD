@@ -1,6 +1,6 @@
 # Integration overlay for ivx-dev/ivx-docs at the locked commit (ivx/bazel/overlays).
 load("@ivx_pip//:requirements.bzl", "requirement")
-load("@rules_python//python:defs.bzl", "py_library")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -19,5 +19,12 @@ py_library(
     name = "ivxapi_oracle",
     srcs = [API + "check_contract.py", API + "test_protocol.py"],
     imports = [API.rstrip("/")],
+    deps = [requirement("protobuf")],
+)
+
+py_binary(
+    name = "manifest",
+    srcs = [API + "check_contract.py"],
+    main = API + "check_contract.py",
     deps = [requirement("protobuf")],
 )

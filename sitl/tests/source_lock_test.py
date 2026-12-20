@@ -4,7 +4,7 @@ import unittest
 
 from ivx_sitl.paths import locate
 
-REPOS = {"ivx_docs": "ivx-docs", "ivx_experience": "ivx-experience", "artheia": "artheia"}
+REPOS = {"ivx_docs": "ivx-docs", "ivx_experience": "ivx-experience", "artheia": "artheia", "theia": "theia"}
 
 
 class SourceLock(unittest.TestCase):

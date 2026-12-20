@@ -5,6 +5,9 @@ case "${1:-host}" in
   host)
     scripts/run-host-tests ci --bootstrap
     ;;
+  sitl)
+    exec scripts/sitl
+    ;;
   image-plan)
     for target in pi4 q6a; do
       scripts/bootstrap "$target"

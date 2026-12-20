@@ -20,6 +20,10 @@ def _locked_source_impl(rctx):
         fail("{}: checkout is not clean".format(rctx.name))
     rctx.file("LOCKED_SHA", head + "\n")
     rctx.delete(".git")
+    if rctx.attr.build_file.name == "theia.BUILD":
+        # Expose the locked sources to our overlay without modifying upstream BUILD files.
+        for directory in ["include", "src", "proto"]:
+            rctx.symlink("platform/runtime/" + directory, "runtime/" + directory)
     rctx.file("BUILD.bazel", rctx.read(rctx.attr.build_file))
     rctx.file("REPO.bazel", "")
 

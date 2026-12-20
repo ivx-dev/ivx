@@ -1,0 +1,84 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//bazel:contract.bzl", "artheia_fc")
+
+NODES = ["PeripheralHost", "Experience", "Shell", "Radio", "MapCamera"]
+
+artheia_fc(
+    name = "scaffold",
+    model = "@ivx_docs//:ivxapi_model",
+    composition = "NativeControls",
+)
+
+HEADERS = ["lib/" + n + ".hh" for n in NODES] + [
+    "lib/Log.hh",
+    "lib/ivxapi_codecs.hh",
+    "NativeControls__default_refs.hh",
+    "system/ivxapi/ivxapi.pb.h",
+    "checked.hh",
+]
+
+STATES = ["impl/" + n + "_state.hh" for n in NODES]
+
+# Keep the entire generated tree available for inspection. Select C++ outputs
+# explicitly, since generated BUILD files assume an installed Theia workspace.
+genrule(
+    name = "compile_inputs",
+    srcs = [
+        ":scaffold",
+        "//sitl:ivxapi_contract",
+        "@ivx_docs//:architecture/interfaces/v0.1/contract.lock",
+    ],
+    outs = HEADERS + ["fc.pb", "system/ivxapi/ivxapi.pb.c"],
+    tools = ["//bazel:protoc", "@nanopb//:plugin", "@ivx_docs//:manifest", "//bazel:check_fc"],
+    cmd = """
+        set -eu
+        export NANOPB_PB2_NO_REBUILD=1 LC_ALL=C
+        model=$(location //sitl:ivxapi_contract)
+        lock=$(location @ivx_docs//:architecture/interfaces/v0.1/contract.lock)
+        $(location @ivx_docs//:manifest) "$$model" | diff -u "$$lock" -
+        tree=$(location :scaffold)
+        out=$(RULEDIR)
+        fc=$$tree/apps/NativeControls
+        pkg=$$tree/proto/system/ivxapi
+        cp "$$fc"/lib/[A-Z]*.hh "$$fc"/lib/ivxapi_codecs.hh "$$out/lib/"
+        cp "$$tree"/routing/NativeControls__default_refs.hh "$$out/"
+        $(location //bazel:protoc) --plugin=protoc-gen-nanopb=$(location @nanopb//:plugin) \\
+            -I "$$pkg" --nanopb_opt=-f$$pkg/ivxapi.options --nanopb_out=$$out/system/ivxapi \\
+            --descriptor_set_out=$$out/fc.pb "$$pkg/ivxapi.proto"
+        $(location //bazel:check_fc) "$$model/model.pb" "$$out/fc.pb" "$$lock" > "$$out/checked.hh"
+    """,
+)
+
+cc_library(
+    name = "nodes",
+    srcs = ["system/ivxapi/ivxapi.pb.c"],
+    hdrs = HEADERS + STATES,
+    includes = ["."],
+    deps = ["@nanopb//:runtime", "@theia//:runtime"],
+)
+
+# Locked PgClient.hh:144 has an unused watcher_instance. Keep it visible.
+CXX = ["-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wno-error=unused-parameter"]
+
+cc_library(
+    name = "fixture",
+    srcs = ["handlers.cc"],
+    hdrs = ["fixture.hh"],
+    copts = CXX,
+    deps = [":nodes", "@ivx_experience//:policy"],
+)
+
+cc_binary(
+    name = "stack",
+    srcs = ["main.cc"],
+    copts = CXX,
+    deps = [":fixture"],
+)
+
+cc_test(
+    name = "stack_test",
+    size = "small",
+    srcs = ["main.cc"],
+    copts = CXX,
+    deps = [":fixture"],
+)

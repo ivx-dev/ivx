@@ -1,3 +1,4 @@
+load("@ivx_pip//:requirements.bzl", "requirement")
 load("@rules_python//python:defs.bzl", "py_binary")
 
 # `python -m artheia.cli` as a Bazel tool, from the locked Artheia source.
@@ -16,4 +17,11 @@ alias(
         "//conditions:default": "@protoc_linux_x86_64//:bin/protoc",
     }),
     visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "check_fc",
+    srcs = ["check_fc.py"],
+    visibility = ["//sitl/native:__pkg__"],
+    deps = [requirement("protobuf")],
 )

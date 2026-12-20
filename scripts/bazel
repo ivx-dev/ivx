@@ -22,6 +22,7 @@ if [ ! -x "$bin" ]; then
   chmod +x "$tmp"
   mv "$tmp" "$bin"
 fi
+echo "$sha  $bin" | sha256sum -c --quiet -
 # A personal ~/.bazelrc (for example a remote cache) is ignored unless
 # IVX_BAZEL_HOME_RC=1, so every host runs the checked-in configuration.
 if [ "${IVX_BAZEL_HOME_RC:-0}" = 1 ]; then

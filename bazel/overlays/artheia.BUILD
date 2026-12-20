@@ -4,7 +4,7 @@ load("@rules_python//python:defs.bzl", "py_library")
 
 exports_files(["LOCKED_SHA"])
 
-# The CLI subset used by ivx-docs check.sh: parse, netgraph and proto emit.
+# Host build tools for the review profile, native composition and routing.
 # The LSP and MCP adapters (pygls, fastmcp) are not loaded by these commands.
 py_library(
     name = "artheia",

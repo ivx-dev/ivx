@@ -11,11 +11,11 @@ ivxapi_contract(
 
 # Runfiles access to the generated contract and the pinned IVX-API oracle.
 py_library(
-    name = "ivx_sitl",
+    name = "host_oracle",
+    testonly = True,
     srcs = glob(["ivx_sitl/*.py"]),
     data = [
         ":ivxapi_contract",
-        "@ivx_experience//:libivx_policy.so",
     ],
     imports = ["."],
     deps = [
@@ -29,13 +29,13 @@ py_test(
     name = "contract_lock_test",
     srcs = ["tests/contract_lock_test.py"],
     data = ["@ivx_docs//:architecture/interfaces/v0.1/contract.lock"],
-    deps = [":ivx_sitl"],
+    deps = [":host_oracle"],
 )
 
 py_test(
     name = "oracle_test",
     srcs = ["tests/oracle_test.py"],
-    deps = [":ivx_sitl"],
+    deps = [":host_oracle"],
 )
 
 py_test(
@@ -46,8 +46,9 @@ py_test(
         "@artheia//:LOCKED_SHA",
         "@ivx_docs//:LOCKED_SHA",
         "@ivx_experience//:LOCKED_SHA",
+        "@theia//:LOCKED_SHA",
     ],
-    deps = [":ivx_sitl"],
+    deps = [":host_oracle"],
 )
 
 test_suite(

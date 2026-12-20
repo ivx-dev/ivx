@@ -64,3 +64,19 @@ sources.repo(
     lock_key = "artheia",
 )
 use_repo(sources, "artheia", "ivx_docs", "ivx_experience")
+
+# Same release as the locked Theia build. Build codec and generator together.
+http_archive(
+    name = "nanopb",
+    build_file = "//bazel/overlays:nanopb.BUILD",
+    integrity = "sha256-iCzYRzrZMrJHh+Z2qAjk+ynBLghtILy/usxmwYMJS1w=",
+    strip_prefix = "nanopb",
+    url = "https://jpa.kapsi.fi/nanopb/download/nanopb-0.4.9.1.tar.gz",
+)
+
+sources.repo(
+    name = "theia",
+    build_file = "//bazel/overlays:theia.BUILD",
+    lock_key = "theia",
+)
+use_repo(sources, "theia")
