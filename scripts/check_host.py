@@ -10,7 +10,35 @@ import sys
 import tempfile
 import uuid
 
+import fastjsonschema
+
 from check_image import plan
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key}")
+        result[key] = value
+    return result
+
+
+def integration_inputs(root):
+    """Validate the replay inputs: schema per file, then one result per event."""
+    files = {"fixture": "fixtures/host.json", "scenarios": "scenarios/m0.json",
+             "expected": "expected/m0.json"}
+    data = {}
+    for kind, name in files.items():
+        data[kind] = json.loads((root / "integration" / name).read_text(),
+                                object_pairs_hook=_unique)
+        schema = json.loads((root / "schemas" / f"{kind}.schema.json").read_text())
+        fastjsonschema.validate(schema, data[kind])
+    for scenario, events in data["scenarios"].items():
+        if len(events) != len(data["expected"][scenario]):
+            raise ValueError(f"{scenario}: {len(events)} events but "
+                             f"{len(data['expected'][scenario])} expected results")
+    return data
 
 
 @contextmanager
@@ -79,6 +107,9 @@ def host(root, src, evidence, run_dir):
         run("descriptors", ["protoc", f"-I{proto}", f"--descriptor_set_out={out}/model.pb",
                             *sorted(proto.glob("*.proto"))])
         evidence["descriptor_sha256"] = hashlib.sha256((out / "model.pb").read_bytes()).hexdigest()
+        evidence["checks"]["inputs"] = "FAIL"
+        integration_inputs(root)
+        evidence["checks"]["inputs"] = "PASS"
         trace = run("replay", [sys.executable, engine / "simulator/replay.py",
                                api, out, root / "integration"], stdout=sp.PIPE)
         print(trace, end="")

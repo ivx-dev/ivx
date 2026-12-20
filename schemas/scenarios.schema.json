@@ -1,0 +1,2354 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "integration/scenarios/*.json: the replay events of the eight scenarios",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "01-held-gesture",
+  "02-nina-loss",
+  "03-call",
+  "04-manual-pause",
+  "05-ack-only",
+  "06-stale-vehicle",
+  "07-profile",
+  "08-service-restart"
+ ],
+ "properties": {
+  "01-held-gesture": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "02-nina-loss": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "03-call": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "04-manual-pause": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "05-ack-only": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "06-stale-vehicle": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "07-profile": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  },
+  "08-service-restart": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "oneOf": [
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ack"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "advance"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "apply"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "capture"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "confirm"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "deliver_queued"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "end_call"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "expire"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "interrupt"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "late_grant"
+       },
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "lose_nina"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "observe"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "offer"
+       },
+       {
+        "enum": [
+         "radio",
+         "map",
+         "nina",
+         "phone"
+        ]
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 3,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "pause"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "queue"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "read"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "release"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "restart"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "resume_eligible"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "ring"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "switch_profile"
+       }
+      ],
+      "minItems": 1,
+      "additionalItems": false
+     },
+     {
+      "type": "array",
+      "items": [
+       {
+        "const": "turn"
+       },
+       {
+        "type": "integer",
+        "minimum": 0
+       }
+      ],
+      "minItems": 2,
+      "additionalItems": false
+     }
+    ]
+   }
+  }
+ }
+}

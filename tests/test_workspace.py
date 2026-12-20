@@ -97,3 +97,37 @@ class Workspace(unittest.TestCase):
             self.assertFalse((root / "reports/traces.jsonl").exists())
             self.assertEqual(ws.read_json(original / "host.json"), first)
             self.assertEqual((original / "traces.jsonl").read_text(), "fixture")
+
+    def test_integration_inputs(self):
+        import check_host
+        root = ws.ROOT
+        data = check_host.integration_inputs(root)
+        self.assertEqual(len(data["scenarios"]), 8)
+
+        def broken(change):
+            with TemporaryDirectory() as tmp:
+                copy = Path(tmp)
+                shutil.copytree(root / "integration", copy / "integration")
+                shutil.copytree(root / "schemas", copy / "schemas")
+                change(copy / "integration")
+                with self.assertRaises((ValueError, fastjsonschema.JsonSchemaException)):
+                    check_host.integration_inputs(copy)
+
+        def edit(name, fn):
+            def change(directory):
+                path = directory / name
+                value = json.loads(path.read_text())
+                fn(value)
+                path.write_text(json.dumps(value))
+            return change
+
+        broken(edit("fixtures/host.json", lambda v: v.update(first_request=0)))
+        broken(edit("fixtures/host.json", lambda v: v.update(extra=1)))
+        broken(edit("scenarios/m0.json", lambda v: v.pop("08-service-restart")))
+        broken(edit("scenarios/m0.json", lambda v: v["01-held-gesture"].append(["teleport"])))
+        broken(edit("scenarios/m0.json", lambda v: v["01-held-gesture"].append(["turn", "11"])))
+        broken(edit("scenarios/m0.json", lambda v: v["05-ack-only"].append(["advance", -1])))
+        broken(edit("scenarios/m0.json", lambda v: v["02-nina-loss"].insert(0, ["offer", "cloud", 42])))
+        broken(edit("scenarios/m0.json", lambda v: v.update({"09-extra": [["ack"]]})))
+        broken(edit("expected/m0.json", lambda v: v["03-call"].pop()))
+        broken(lambda d: (d / "scenarios/m0.json").write_text('{"01-held-gesture": [], "01-held-gesture": []}'))
