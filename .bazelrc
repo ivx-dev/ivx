@@ -4,3 +4,7 @@ build --incompatible_strict_action_env
 build --repo_env=PYTHONDONTWRITEBYTECODE=1
 test --test_output=errors
 test --test_env=PYTHONDONTWRITEBYTECODE=1
+# Target binaries name the standard loader path, so they carry no output-base
+# path (build tools keep the SDK loader); tests run them with the SDK's loader.
+build --features=ivx_portable_interpreter
+test --run_under=@ivx_toolchain//toolchain:sdk_run
