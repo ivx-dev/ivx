@@ -3,8 +3,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 unset DISPLAY WAYLAND_DISPLAY
-scripts/bazel test //sitl:host //sitl/native:stack_test
-scripts/bazel build //sitl/native:stack
+# The checked-in module lock is authoritative: resolve the whole graph and
+# every extension against it before compiling, and never rewrite it here.
+scripts/bazel mod graph --extension_info=usages --lockfile_mode=error >/dev/null
+scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test
+scripts/bazel build --lockfile_mode=error //sitl/native:stack
 out=reports/sitl
 mkdir -p "$out"
 tmp=$(mktemp -d)
