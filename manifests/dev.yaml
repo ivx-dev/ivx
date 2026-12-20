@@ -1,0 +1,4 @@
+formatVersion: 1
+manifestId: dev
+target: host
+lock: sources.lock.json

@@ -1,0 +1,72 @@
+{
+  ".github": {
+    "remote": "https://github.com/ivx-dev/.github.git",
+    "sha": "51fc06ff52a2a96b6f7f4e8cfa22a22690fe2e54",
+    "role": "workflow"
+  },
+  "ivx-docs": {
+    "remote": "https://github.com/ivx-dev/ivx-docs.git",
+    "sha": "3efeb7bca8a8164ead4525912a0c242125ebd129",
+    "role": "architecture"
+  },
+  "ivx-device": {
+    "remote": "https://github.com/ivx-dev/ivx-device.git",
+    "sha": "cfdac23146ea8f947451fa0b4e6d1c1fc2ffde83",
+    "role": "inventory"
+  },
+  "ivx-hmi": {
+    "remote": "https://github.com/ivx-dev/ivx-hmi.git",
+    "sha": "ba3d4ee4c96430824ce5e56898a837f4067b888f",
+    "role": "presentation"
+  },
+  "meta-ivx": {
+    "remote": "https://github.com/ivx-dev/meta-ivx.git",
+    "sha": "50544fc59e6d0f3fac31258ec3243c2b2afb532e",
+    "role": "product-layer"
+  },
+  "meta-ivx-bsp": {
+    "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
+    "sha": "81b6b9f29e7a1a9bfa4d447641c5e90b744391b2",
+    "role": "board-layer"
+  },
+  "ivx-experience": {
+    "remote": "https://github.com/ivx-dev/ivx-experience.git",
+    "sha": "fd8b1ecded1ba8d32475c755ac15576d9ac7365e",
+    "role": "policy"
+  },
+  "theia": {
+    "remote": "https://github.com/perotheia/theia.git",
+    "sha": "60e029ec796c860c53fffa669fd1106943b3a189",
+    "role": "middleware-reference"
+  },
+  "artheia": {
+    "remote": "https://github.com/perotheia/artheia.git",
+    "sha": "d210760983964d32170952e872aa094625d49aa0",
+    "role": "contract-generator"
+  },
+  "rf-theia": {
+    "remote": "https://github.com/perotheia/rf-theia.git",
+    "sha": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
+    "role": "submodule-reference"
+  },
+  "agl": {
+    "remote": "https://gerrit.automotivelinux.org/gerrit/AGL/AGL-repo",
+    "sha": "afc93a6e9b028d3f59f48f1601c8e153f926517d",
+    "role": "vimba-22.0.1"
+  },
+  "radxa": {
+    "remote": "https://github.com/radxa/meta-radxa-dragon.git",
+    "sha": "bf84c2cc62a814eda9f03c1c2ccceb7c81fab127",
+    "role": "q6a-candidate"
+  },
+  "meta-qcom": {
+    "remote": "https://github.com/qualcomm-linux/meta-qcom.git",
+    "sha": "6495e805af873e408145db1538a67dcd950b1c55",
+    "role": "comparison-only"
+  },
+  "firmware-mixin": {
+    "remote": "https://git.yoctoproject.org/meta-lts-mixins",
+    "sha": "6ad95d00531b32ec01792ab496718943dc95277b",
+    "role": "vendor-reference"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "01-held-gesture": [
+    ["turn",11], ["offer","map",42], ["confirm",7,101100000],
+    ["turn",12], ["confirm",8,101300000], ["release"], ["turn",13],
+    ["apply",42,14], ["turn",14], ["turn",15], ["turn",15]
+  ],
+  "02-nina-loss": [
+    ["offer","nina",42], ["apply",42,10], ["turn",11], ["lose_nina"],
+    ["turn",12], ["offer","radio",43], ["apply",43,12], ["turn",13], ["confirm",9,101100000]
+  ],
+  "03-call": [
+    ["capture","nina","projection"], ["ring"], ["late_grant","projection",1], ["end_call"],
+    ["capture","projection","nina"], ["ring"], ["late_grant","nina",2]
+  ],
+  "04-manual-pause": [["resume_eligible"], ["interrupt"], ["pause"], ["resume_eligible"]],
+  "05-ack-only": [["turn",11], ["ack"], ["advance",100], ["expire"]],
+  "06-stale-vehicle": [["observe",22,10], ["advance",9], ["read"], ["advance",1], ["read"]],
+  "07-profile": [["queue",11], ["switch_profile"], ["deliver_queued"], ["turn",12]],
+  "08-service-restart": [["queue",11], ["restart"], ["deliver_queued"], ["turn",12]]
+}

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Called only after checking the complete reference tree.
+set -e
+layers=$1
+src=$2
+setup=$3
+machine=$4
+image=$5
+shift 5
+cd "$layers"
+out=$(mktemp -d "$layers/build-pi4.XXXXXX")
+echo "New build directory $out"
+source meta-agl/scripts/aglsetup.sh -m "$setup" -b "$out" "$@"
+bitbake-layers add-layer "$src/meta-ivx" "$src/meta-ivx-bsp"
+bitbake-layers show-layers
+bitbake -p
+bitbake -e "$image" > "$out/image.env"
+grep -Fx "MACHINE=\"$machine\"" "$out/image.env"
+grep -Fx 'DISTRO="agl"' "$out/image.env"
+bitbake "$image"

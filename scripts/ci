@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+case "${1:-host}" in
+  host)
+    scripts/bootstrap ci
+    scripts/run-host-tests ci
+    ;;
+  image-plan)
+    scripts/bootstrap q6a
+    scripts/build-image pi4
+    scripts/build-image q6a
+    ;;
+  *) exit 2 ;;
+esac

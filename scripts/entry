@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+unset PYTHONPATH PYTHONHOME
+cd "$(dirname "$0")/.."
+work="${IVX_WORKSPACE:-$PWD/../.ivx-work}"
+mkdir -p "$work"
+export IVX_WORKSPACE="$(cd "$work" && pwd -P)"
+hash=$(sha256sum scripts/requirements.lock | cut -d' ' -f1)
+venv="$IVX_WORKSPACE/env-${hash:0:16}-$(python3 -c 'import sys; print(sys.implementation.cache_tag)')"
+if [[ ! -f "$venv/.ready" ]]; then
+  python3 -m venv "$venv"
+  "$venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r scripts/requirements.lock
+  "$venv/bin/python" -m pip check
+  touch "$venv/.ready"
+fi
+export PATH="$venv/bin:$PATH"
+export PYTHONDONTWRITEBYTECODE=1 GIT_TERMINAL_PROMPT=0
+exec "$venv/bin/python" scripts/workspace.py "$@"

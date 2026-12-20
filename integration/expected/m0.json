@@ -1,0 +1,19 @@
+{
+  "01-held-gesture": [
+    ["tune",11,41,29], "map", [30,101100000], ["tune",12,41,30], [31,101300000],
+    "released", "blocked", 42, "blocked", ["zoom",15,42], "blocked"
+  ],
+  "02-nina-loss": [
+    "nina", 42, ["zoom",11,42], ["radio",true], "blocked", "radio", 43,
+    ["tune",13,43,29], [30,101100000]
+  ],
+  "03-call": [
+    ["nina","projection",1], ["phone",null,null], null, ["radio",null],
+    ["projection","nina",2], ["phone",null,null], null
+  ],
+  "04-manual-pause": ["playing","paused","paused","paused"],
+  "05-ack-only": [["tune",11,41,29], [false,29], 200, [true,true]],
+  "06-stale-vehicle": [22,109,22,110,null],
+  "07-profile": [["queued",1001], [false,true], [true,false,0], "blocked"],
+  "08-service-restart": [["queued",1001], [true,0], [false,true,0], "blocked"]
+}
