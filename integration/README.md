@@ -48,6 +48,6 @@ will differ. GitHub pull request runs record the tested merge SHA separately.
 
 Only promote evidence from a clean checkout. Preserve the exact build, tier,
 authority, sanitized artifacts, reviewer and rerun trigger using the
-[VAL run form](https://github.com/ivx-dev/ivx-docs/blob/5c4b5b1b255eeca30c806bd0ab2e36e7649cd7be/validation/run-record.md).
+[VAL run form](https://github.com/ivx-dev/ivx-docs/blob/41986b2d28d748f2f2ce4af285967f0c017b5223/validation/run-record.md).
 A new source set starts NOT_RUN. Do not include real identities, contacts,
 locations, secrets or voice samples. A host pass does not close a board gate.
