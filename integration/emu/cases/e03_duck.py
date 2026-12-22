@@ -1,12 +1,18 @@
 """E03 audio duck: aud-graph-check's 9 checks on the guest's real graph, and the duck read from outside it, from what
 the VM's sound card played (wav.py: the phases from the tool's own events, its clock aligned to the WAV and the
 alignment proven, each phase against the reference: own x0.5, ducked x0.125, restored x0.5, within 0.01, the prompt
-heard only while ducked)."""
+heard only while ducked). Two readings the rig makes itself (step 2 review), since a ratio against a reference that is
+itself ducked passes: AGL's role loopbacks in every pw-dump of the run (cases/roles.py), and the reference's own level
+against the one kept for the image (levels.json, within 10 %)."""
 import json
 import os
 
 import wav
-from cases import NOT_RUN, Outcome, check
+from cases import NOT_RUN, Outcome, check, roles
+
+LEVELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels.json")
+REF_TOL = 0.10                     # the reference radio within 10 % of the level kept for its image
+DUMPS = ("before", "during", "after")  # the tool's own pw-dumps, read here by the rig
 
 ID, TITLE = "E03", "audio duck: 9 of 9 checks, and the duck read from the recorded sound card (x0.125)"
 TARGETS = {"vm"}                   # the board's is E04 (no sound card recorded from outside)
@@ -31,8 +37,10 @@ def judge(ctx):
     # a fresh folder: the tool writes into it and does not make it (without it, it exits 0 having written nothing)
     rc, out, err = t.ssh(rec, f"rm -rf {OUT}; mkdir -p {OUT}; {ENV} {tool} --out {OUT}", timeout=120)
     duck = t.speaker_since(rec, mark, "host-duck.wav")
+    # the rig's own dump, straight after the tool, beside the tool's three
+    t.ssh(rec, f"{ENV} pw-dump > {OUT}/rig.json", timeout=30)
     got = {}
-    for f in ("summary.txt", "events.txt", "levels.csv"):
+    for f in ("summary.txt", "events.txt", "levels.csv") + tuple(f"{d}.json" for d in DUMPS + ("rig",)):
         local = rec.path(f"target-{f}")
         if t.get(rec, f"{OUT}/{f}", local) == 0:
             with open(local, encoding="utf-8", errors="replace") as fh:
@@ -62,9 +70,57 @@ def judge(ctx):
         if res["ratios"]:
             rec.note("host", "ratios against the reference: " + ", ".join(f"{p} x{r}" for p, r in res["ratios"].items())
                      + f"; offset {res['offset']} s")
+    checks.append(role_check(got))
+    checks.append(reference_check(t, rec))
     ratios = ""
     if os.path.exists(rec.path("host-duck.json")):
         with open(rec.path("host-duck.json")) as fh:
             r = json.load(fh).get("ratios", {})
         ratios = ", ".join(f"{p} x{v}" for p, v in r.items())
     return Outcome.of(checks, reason_ok=ratios)
+
+
+def role_check(got):
+    """AGL's role loopbacks neutral in every dump of the run: the tool's before, during and after, and the rig's."""
+    seen, bad, missing = {}, [], []
+    for d in DUMPS + ("rig",):
+        text = got.get(f"{d}.json")
+        if text is None:
+            missing.append(d)
+            continue
+        n, off = roles.problems(text)
+        seen[d] = n
+        bad += [f"{d}: {b}" for b in off]
+    detail = "; ".join(bad[:4]) + (f" (+{len(bad) - 4})" if len(bad) > 4 else "") if bad else \
+        "neutral in " + ", ".join(f"{d} {n}" for d, n in seen.items())
+    if missing:
+        detail += ("; " if detail else "") + "no dump " + ", ".join(missing)
+    return check("AGL's role loopbacks neutral (volume 1.0, action mix) in every dump", not bad and not missing,
+                 detail)
+
+
+def expected_reference(t):
+    """The level kept for the target's image, or (None, why)."""
+    image = (getattr(t, "image", None) or {}).get("name")
+    if not image:
+        return None, f"target {t.name} names no image: no reference level kept for it"
+    with open(LEVELS) as fh:
+        kept = json.load(fh).get(image)
+    if not kept:
+        return None, f"no reference level kept for {image} in levels.json"
+    return kept["reference_440"], image
+
+
+def reference_check(t, rec):
+    """The reference radio's own level, not only the ratios against it."""
+    want, image = expected_reference(t)
+    name = f"the reference radio's level within {int(REF_TOL * 100)} % of its image's"
+    if want is None:
+        return check(name, False, image)
+    try:
+        with open(rec.path("host-duck.json")) as fh:
+            got = json.load(fh)["phases"]["reference"]["radio"]
+    except (OSError, KeyError, ValueError):
+        return check(name, False, "no reference level measured")
+    return check(name, abs(got - want) <= REF_TOL * want,
+                 f"440 Hz {got:.4f}; kept {want:.4f} for {image} (x{got / want:.3f})")

@@ -1,0 +1,4 @@
+{
+ "_": "The reference radio's 440 Hz level on the recorded sound card, by image (s-223d3b6a step 2 review): it depends on the sink's own volume, so it is kept per image, measured on a passing run, and E03 judges within 10 %.",
+ "agl-ivi-demo-qt-ivx-emu-20261222152314": {"reference_440": 0.3129, "from": "20261222T163304Z, 3 boots 0.3129"}
+}
