@@ -8,6 +8,8 @@ orig = F.read_text()
 M = [
  ("D1 refusal not recorded", "    r = {t, refusal(t, reason)};\n    send(r.outcome);", "    (void)r;\n    send(refusal(t, reason));"),
  ("D2 changed content re-answered", "    send(same_operation(known->request, t)\n             ? known->outcome", "    send((same_operation(known->request, t) || true)\n             ? known->outcome"),
+ ("D2 retry compares no last_sequence", "         a.last_sequence == b.last_sequence &&\n", ""),
+ ("D2 retry compares no device_session", "a.control == b.control && a.device_session == b.device_session &&", "a.control == b.control &&"),
  ("D3 no high-water mark", "if (below_mark) return R::system_ivxapi_Reason_Reason_STALE;  // D3", "(void)below_mark;"),
  ("D4 grant not checked", "    return R::system_ivxapi_Reason_Reason_STALE;  // D4: against L8's grant", "    (void)0;  // D4 off"),
  ("D4 withdrawal ignored", "    s.grants[c] = {};\n}", "    (void)0;\n}"),
@@ -15,6 +17,8 @@ M = [
  ("D5 summed turns dropped", "  if (first && s.active && s.grant.mode == fm) send_step(s, detents, first, last);", "  (void)detents; (void)first; (void)last;"),
  ("D6 receipt without a cut activates", "  if (!r.through_sequence)\n    return report(s, d, system_ivxapi_Reason_Reason_INVALID);", ""),
  ("D6a stream sequence not checked", "  if (e.stream_sequence != s.stream + 1) {", "  if (false) {"),
+ ("D7 L7 ignores BindingWithdrawn", "  if (s.deferred.binding_revision == w.binding_revision) s.deferred = {};", "  return;"),
+ ("D7 L7 keeps a withdrawn active binding", "  s.awaiting = s.active = s.held = false;\n  s.carry = 0;\n  s.carry_first = s.carry_last = 0;\n}", "  s.awaiting = false;\n}"),
  ("D7 DEFERRED not reported", "    report(s, d, deferred_reason);\n", ""),
  ("D9 deadline is the lease", "t.deadline_ns = std::min(s.now + operation_budget_ns, d.valid_until_ns);", "t.deadline_ns = d.valid_until_ns;"),
 ]

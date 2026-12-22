@@ -188,6 +188,17 @@ struct Rig {
   void turn(uint64_t sequence, uint64_t session = 5) {
     deliver(turn_event(sequence, session, read(shell).now));
   }
+  // L8 withdraws a binding from L7 from its own mailbox (D7).
+  ShellState withdraw(uint64_t revision) {
+    inspect(policy, [revision](auto& state) {
+      rt::cast(state.peers->shell,
+               wire(BindingWithdrawn{right, 5, 18, revision,
+                                     system_ivxapi_Reason_Reason_EXPIRED}));
+      return 0;
+    });
+    read(shell);
+    return read(shell);
+  }
   // End of the physical gesture: a deterministic local input on the shell's
   // own mailbox, in order with its other traffic (like a clock callback),
   // naming the held control, session, epoch, binding and last turn. Not a
@@ -740,6 +751,89 @@ void refusals_recorded() {
       r.refused_count, r.kept, r.applied);
 }
 
+// D2: a retry that differs in any one field of TuneStep is not the recorded
+// operation. One row per field; a field without a row fails the count. A
+// changed request ID is a new operation (here STALE: its sequence was
+// consumed); a changed authority field is refused on authority, in the
+// request's own scope; every other field is CONFLICT.
+void retry_each_field() {
+  std::puts("{\"case\":\"retry_each_field\"}");
+  Rig rig;
+  rig.turn(11);
+  const auto step = read(rig.radio).last;
+  const auto kept = rig.lookup(step.request_id);
+  const auto before = rig.readback();
+  struct Row {
+    const char* field;
+    void (*change)(TuneStep&);
+    system_ivxapi_Reason expect;
+  };
+  const Row rows[] = {
+      {"request_id", [](TuneStep& t) { ++t.request_id; }, stale},
+      {"service_epoch", [](TuneStep& t) { ++t.service_epoch; }, stale},
+      {"provider_session", [](TuneStep& t) { ++t.provider_session; }, stale},
+      {"profile_session", [](TuneStep& t) { ++t.profile_session; }, stale},
+      {"target", [](TuneStep& t) { ++t.target; }, stale},
+      {"expected_state_revision", [](TuneStep& t) { ++t.expected_state_revision; }, conflict},
+      {"deadline_ns", [](TuneStep& t) { ++t.deadline_ns; }, conflict},
+      {"detents", [](TuneStep& t) { ++t.detents; }, conflict},
+      {"control", [](TuneStep& t) { t.control = system_ivxapi_Control_Control_LEFT; }, conflict},
+      {"device_session", [](TuneStep& t) { ++t.device_session; }, conflict},
+      {"first_sequence", [](TuneStep& t) { --t.first_sequence; }, conflict},
+      {"last_sequence", [](TuneStep& t) { ++t.last_sequence; }, conflict},
+      {"experience_epoch", [](TuneStep& t) { ++t.experience_epoch; }, conflict},
+      {"binding_revision", [](TuneStep& t) { ++t.binding_revision; }, conflict},
+      {"catalog_revision", [](TuneStep& t) { ++t.catalog_revision; }, stale},
+      {"permission_revision", [](TuneStep& t) { ++t.permission_revision; }, stale},
+  };
+  check(sizeof rows / sizeof rows[0] ==
+            system_ivxapi_TuneStep_msg.field_count,
+        "a TuneStep field without a row");
+  for (const auto& row : rows) {
+    TuneStep v = step;
+    row.change(v);
+    char stage[96];
+    std::snprintf(stage, sizeof stage, "retry with another %s", row.field);
+    refused(submit(rig, v), v, row.expect, stage);
+    unchanged(rig, kept, before, 1, stage);
+  }
+  std::printf("{\"stage\":\"fields\",\"rows\":%u}\n",
+              static_cast<unsigned>(sizeof rows / sizeof rows[0]));
+}
+
+// D7: L8 withdraws an offer awaiting its receipt, a deferred offer, and the
+// active binding; L7 drops each, and nothing withdrawn is applied or used.
+void l8_withdraws() {
+  std::puts("{\"case\":\"l8_withdraws\"}");
+  {
+    Rig rig;
+    rig.offer(select_binding(true, 42, 100));
+    const unsigned reports = read(rig.policy).report_count;
+    check(!rig.withdraw(42).awaiting, "withdrawn offer still awaited");
+    rig.apply(42, 10);
+    check(!read(rig.shell).active && read(rig.policy).report_count == reports,
+          "withdrawn offer applied");
+  }
+  {
+    Rig rig;
+    rig.turn(11);
+    rig.propose(select_binding(true, 43, 100));
+    check(read(rig.shell).deferred.binding_revision == 43, "no deferral");
+    auto s = rig.withdraw(43);
+    check(!s.deferred.binding_revision && s.active, "withdrawn deferral kept");
+    s = rig.complete(41, 11);
+    check(!s.awaiting && read(rig.host).requests == 1,
+          "withdrawn deferral applied at gesture end");
+  }
+  {
+    Rig rig;
+    rig.turn(11);
+    check(!rig.withdraw(41).active, "withdrawn binding still active");
+    rig.turn(12);
+    rig.counts("withdrawn_active", 1, 0);
+  }
+}
+
 // D6a: the host stamped an event that never arrived, then two arrive in the
 // wrong order. Each stops the binding as a missing turn would, although the
 // device's own sequence looks whole the first time; a fresh offer resumes.
@@ -781,5 +875,7 @@ int main() {
   grant_withdrawn();
   refusals_recorded();
   stream_gap();
+  retry_each_field();
+  l8_withdraws();
   std::puts("{\"result\":\"PASS\",\"scope\":\"native-local\"}");
 }

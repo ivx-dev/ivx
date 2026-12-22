@@ -85,7 +85,7 @@ follow [IVX-INF §5](https://github.com/ivx-dev/ivx-docs/blob/41f4394/design/IVX
 - **Retry.** A retried request ID gets the kept outcome, with no second
   record and no second tune.
 
-Profile v0.2 adds five cases, one per group of rulings:
+Profile v0.2 adds seven cases:
 - **fast_turns (D5).** Three detents are queued at the shell before the
   provider answers the first (the shell's mailbox is held while they are
   queued, so the order is fixed). The first goes out alone, the other two
@@ -105,6 +105,18 @@ Profile v0.2 adds five cases, one per group of rulings:
 - **refusals_recorded (D1–D3).** A refusal is looked up; an ID below the mark
   is STALE and recorded; a spent ID gets its record again, or CONFLICT;
   four more refusals evict refusals only, never the admitted record.
+- **retry_each_field (D2).** A confirmed request is retried sixteen times,
+  each time with one field of TuneStep changed, from a table with one row per
+  field; the table's length must equal the field count of the generated
+  TuneStep, so a new field without a row fails. A changed scope or
+  permission field is refused STALE on authority, unrecorded; a changed
+  request ID is a new operation, refused STALE because its sequence was
+  consumed; every other field is CONFLICT. The record, the state and the
+  effect count never change.
+- **l8_withdraws (D7).** L8 withdraws, from its own mailbox, an offer
+  awaiting its receipt, a deferred offer, and the active binding. L7 drops
+  each: the late receipt applies nothing, the gesture end applies no
+  deferral, and the next turn sends nothing.
 
 The existing cases also check the v0.2 rules on the way: L8 offers from its
 own mailbox and hears DEFERRED at once for the offer made mid-gesture (D7),
@@ -112,8 +124,15 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; 11 of 11 were killed on 22 December 2026.
-It is run by hand, not by `scripts/ci`.
+and expects the stack test to fail; 15 of 15 were killed on 22 December 2026.
+It builds the stack once per mutation, too slow for every push, so it is not
+part of `scripts/ci`: it is run before each M0 close step report, and the
+report gives its result.
+
+**D10 is shown only on the sender's side.** The shell sends ZoomStep fenced
+by binding revision and device session; the native MapCamera accepts any
+ZoomStep and only counts it. The receiver's check comes with the map's first
+real consumer.
 
 ## Transport per connection, today
 
@@ -128,7 +147,7 @@ choice per connection is M0 close step 4.
 | Connection | Messages | Native today |
 |---|---|---|
 | host.input → shell.input | PhysicalEvent | driver casts on a LocalRef, stamping the stream sequence |
-| policy.grant → shell.decision | BindingDescriptor, BindingWithdrawn | L8 casts on a LocalRef; BindingWithdrawn to L7 has a handler but no native case sends it (the oracle tests it) |
+| policy.grant → shell.decision | BindingDescriptor, BindingWithdrawn | L8 casts on a LocalRef; L8 sends BindingWithdrawn to L7 from its own mailbox (l8_withdraws) |
 | policy.service → radio.grant | ServiceGrant, GrantWithdrawn | L8 casts on a LocalRef |
 | shell.applied → policy.applied | BindingApplied | cast on a LocalRef |
 | shell.face → host.face | FaceRequest | cast on a LocalRef |
