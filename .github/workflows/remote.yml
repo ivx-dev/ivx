@@ -1,4 +1,4 @@
-name: IVX remote (PLT-COM-T01)
+name: IVX remote (PLT-COM-T01, T02, T04, T05)
 on:
   push:
     branches: [main]
@@ -16,7 +16,23 @@ jobs:
       - name: Install host prerequisites
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-venv protobuf-compiler rsync iproute2
+          sudo apt-get install -y --no-install-recommends python3-venv rsync iproute2
+          # What the locked Theia's own CI installs to build its supervisor
+          # and runtime (theia .github/workflows/selftest.yml), with its shim:
+          # 24.04's libnanopb-dev puts the headers under /usr/include/nanopb/.
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential cmake pkg-config \
+            nanopb libnanopb-dev \
+            libboost-system-dev libboost-thread-dev libboost-random-dev \
+            libssl-dev libprotobuf-dev protobuf-compiler \
+            libgrpc++-dev protobuf-compiler-grpc libabsl-dev \
+            libcpprest-dev libnftables-dev \
+            libmnl-dev libnl-3-dev libnl-route-3-dev
+          if [ -f /usr/include/nanopb/pb.h ] && [ ! -e /usr/include/pb.h ]; then
+            for h in pb.h pb_common.h pb_decode.h pb_encode.h; do
+              sudo ln -sfn nanopb/"$h" /usr/include/"$h"
+            done
+          fi
       - name: Load TIPC (without it the run is BLOCKED, never replaced)
         run: sudo modprobe tipc
       - name: Two processes, one supervisor, AF_TIPC
@@ -25,6 +41,16 @@ jobs:
           mkdir -p reports
           git rev-parse HEAD > reports/revision.txt
           scripts/ci remote 2>&1 | tee reports/remote-checks.log
+      - name: A gRPC endpoint of a pinned upstream schema (PLT-COM-T02)
+        if: always()
+        run: |
+          set -euo pipefail
+          scripts/ci grpc 2>&1 | tee reports/grpc-checks.log
+      - name: The SOME/IP and ara::com dependency audit (PLT-COM-T05)
+        if: always()
+        run: |
+          set -euo pipefail
+          scripts/ci audit 2>&1 | tee reports/audit-checks.log
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

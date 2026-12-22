@@ -67,6 +67,13 @@ void Shell::handle_cast(const PhysicalEvent& e, ShellState& s) {
         trace("shell", "recv_read_reply", "\"session\":%llu,\"revision\":%llu,\"hz\":%u",
               (unsigned long long)m.provider_session, (unsigned long long)m.state_revision,
               (unsigned)m.frequency_hz);
+        if (s.pending_request && m.provider_session != s.pending_session) {
+            // The generation that took the request is gone and never answered:
+            // its outcome is unknown, never taken as done, and not sent again.
+            trace("shell", "outcome_unknown", "\"request\":%llu,\"session\":%llu",
+                  (unsigned long long)s.pending_request, (unsigned long long)s.pending_session);
+            s.pending_request = s.pending_session = 0;
+        }
         TuneStep t{};
         t.request_id = ++s.next_request;
         t.provider_session = m.provider_session;
@@ -80,6 +87,10 @@ void Shell::handle_cast(const PhysicalEvent& e, ShellState& s) {
         const bool written = r->cast_(t);
         trace("shell", "sent_tune", "\"request\":%llu,\"written\":%s",
               (unsigned long long)t.request_id, written ? "true" : "false");
+        if (written) {
+            s.pending_request = t.request_id;
+            s.pending_session = t.provider_session;
+        }
         return;
     }
 }
@@ -115,7 +126,8 @@ void Shell::handle_cast(const RadioInvalidated& /*msg*/,
                  kNodeName);
 }
 
-void Shell::handle_cast(const TuneOutcome& o, ShellState& /*s*/) {
+void Shell::handle_cast(const TuneOutcome& o, ShellState& s) {
+    if (o.request_id == s.pending_request) s.pending_request = s.pending_session = 0;
     trace("shell", "recv_outcome", "\"request\":%llu,\"session\":%llu,\"phase\":%d,\"reason\":%d,\"revision\":%llu",
           (unsigned long long)o.request_id, (unsigned long long)o.provider_session, (int)o.phase,
           (int)o.reason, (unsigned long long)o.outcome_revision);

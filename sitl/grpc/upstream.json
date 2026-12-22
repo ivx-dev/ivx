@@ -1,0 +1,15 @@
+{
+ "schema": "automotivegradelinux.Radio",
+ "repository": "https://git.automotivelinux.org/apps/agl-service-radio",
+ "revision": "3720c2c4888b75ed7ca4c01bf6cf1903b551c4eb",
+ "path": "protos/radio.proto",
+ "sha256": "b1d281be7a076c2cc5b79367ece66b5a02461e635ca82ab7017f981b41ddcbb6",
+ "license": "Apache-2.0",
+ "pinned_by": {
+  "agl_release": "vimba-22.0.1 (manifests/sources.lock.json: agl)",
+  "layer": "https://git.automotivelinux.org/AGL/meta-agl-demo",
+  "tag": "vimba/22.0.1",
+  "recipe": "recipes-demo/agl-service-radio/agl-service-radio_git.bb",
+  "srcrev": "3720c2c4888b75ed7ca4c01bf6cf1903b551c4eb"
+ }
+}

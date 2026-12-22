@@ -1,0 +1,31 @@
+#!/bin/bash
+# PLT-COM-T05: the SOME/IP and ara::com dependency audit of the M0 candidate
+# (sitl/audit/com_deps.py). Run after scripts/ci remote and grpc, which build
+# the binaries it reads; the native stack's binaries are read when built.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=$root/reports/audit
+mkdir -p "$out"
+scripts/bootstrap >/dev/null
+work="${IVX_WORKSPACE:-$root/../.ivx-work}"
+work=$(cd "$work" && pwd)
+src="$work/$(sha256sum manifests/sources.lock.json | cut -d' ' -f1)/src"
+venv=$(scripts/remote-env)
+# --keep_going: a package Bazel cannot load is listed in bazel-query.log and
+# reported, not dropped from the question.
+set +e
+scripts/bazel query --lockfile_mode=error --keep_going 'deps(//...)' --output=label \
+  > "$out/bazel-deps.txt" 2> "$out/bazel-query.log"
+qrc=$?
+set -e
+[ "$qrc" -eq 0 ] || [ "$qrc" -eq 3 ] || { cat "$out/bazel-query.log" >&2; exit 1; }
+bins=()
+for b in "$work"/remote-ws/install/central/current/bin/* "$work/remote-ws/install/central/supervisor" \
+         "$work/t02-build/t02-client" \
+         bazel-bin/sitl/native/stack bazel-bin/sitl/native/scenarios; do
+  [ -f "$b" ] && [ -x "$b" ] && bins+=("$b")
+done
+"$venv/bin/python" sitl/audit/com_deps.py "$out" "$src" "$root" "$out/bazel-deps.txt" \
+  "$work/remote-ws/dist/manifest/central" "${bins[@]}" | tee "$out/t05-checks.txt"
+exit "${PIPESTATUS[0]}"

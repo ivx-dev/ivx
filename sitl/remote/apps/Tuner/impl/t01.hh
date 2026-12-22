@@ -15,6 +15,10 @@ namespace ivx_t01 {
 // A peer on THIS machine: the generated route's instance plus the machine's
 // (the supervisor shifts its children by THEIA_MACHINE_INSTANCE; the
 // generated route does not, so an isolated stack would reach stack 0).
+// PLT-COM-T04's fault injection: a TuneStep of this many detents kills the
+// Radio after it has received the request and before it answers.
+constexpr int kCrashAfterDispatch = 5;
+
 inline uint32_t here(uint32_t compiled_instance) {
     return compiled_instance + ::theia::runtime::machine_instance_offset();
 }

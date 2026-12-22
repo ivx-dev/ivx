@@ -50,14 +50,44 @@ again. The generator then writes no route from the Shell to the Radio, and the S
 own pid, an answer while the tuner is stopped, a missing outcome, a stale request accepted, a restart of both
 children, Shell lines from the tuner's pid, a Shell that builds without the route): every copy must fail.
 
+## PLT-COM-T04 on the same stack
+
+[t04-steps.sh](t04-steps.sh) then runs on the stack T01 leaves, and [check_t04.py](check_t04.py) judges it and writes
+`reports/remote/inventory.json` and `t04.json`.
+
+- **The inventory:** for each process, its executable and arguments, pid and state, its supervisor (strategy and
+  intensity), restart policy, the endpoints it owns (TIPC type and instance, and how often each is published), and
+  the routes it sends on (the cluster's connects). It is built from the generated `executor.json`, the model, the
+  supervisor's `tdb ps`, the processes' command lines and `tipc nametable show`. Theia has no readiness signal of its
+  own (a child is "running" once forked), so here *ready* means running with every endpoint it owns published once.
+- **A crash after a hold:** T01 leaves the tuner started again after `tdb terminate` and `tdb restart`. It is killed;
+  the supervisor should restart it.
+- **The stack started afresh,** then **a crash after dispatch:** a TuneStep of 5 detents makes the Radio die after it
+  has received the request and before it answers (`kCrashAfterDispatch` in `t01.hh`). Only the tuner is restarted;
+  no outcome arrives for that request; the Shell's next turn reads the new generation before it tunes, records the
+  lost request as *outcome unknown* (never done, never sent again), and the new generation confirms the next one.
+  Fencing of an old generation is T01's step 3.
+- **A second owner:** a second `tuner` with the supervisor child's executable, arguments and environment, started
+  beside it. The requirement is that it is refused.
+
+Two of these are not met by the locked Theia, and the run reports them as EXPECTED_FAIL with the reason; T04 is FAIL
+until they are fixed, and a check that starts to pass is reported as UNEXPECTED_PASS:
+
+- A child held and started again stays held: its next crash is logged `stopped (held path)` and not restarted.
+- Nothing refuses a second owner. `artheia check-addresses` counts node types, not prototypes, so a model with the
+  Radio prototyped twice passes; the runtime binds a name already published; the supervisor does not see a process it
+  did not start. TIPC then gives a caller either owner. The inventory does see it (the endpoint published twice).
+
+Both are reported to Theia on s-e6ae0573.
+
 ## Running it
 
     IVX_WORKSPACE=<work dir> nice scripts/ci remote
 
 It needs AF_TIPC: without the `tipc` module the run reports BLOCKED (exit 3); nothing stands in for it. It takes a
 free supervisor instance (`IVX_REMOTE_INSTANCE`, default the first free of 7–15), so it does not touch another stack
-on the host. The Python it uses is `scripts/requirements.lock` plus [requirements.lock](requirements.lock),
-hash-checked. `theia install` would `sudo setcap` the supervisor; the run gives it a `sudo` that refuses, so the
+on the host. The Python it uses is `scripts/remote-env`: `scripts/requirements.lock` plus
+[requirements.lock](requirements.lock), hash-checked. `theia install` would `sudo setcap` the supervisor; the run gives it a `sudo` that refuses, so the
 supervisor runs without realtime priority, which T01 does not need.
 
 ## What it does not show

@@ -1,0 +1,19 @@
+#!/bin/bash
+# The Python for the host-side PLT-COM rigs (scripts/sitl-remote, sitl-grpc):
+# scripts/requirements.lock plus sitl/remote/requirements.lock, hash-checked,
+# wheels only. Prints the venv's path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work="${IVX_WORKSPACE:-$PWD/../.ivx-work}"
+mkdir -p "$work"
+work=$(cd "$work" && pwd)
+req=sitl/remote/requirements.lock
+venv="$work/remote-env-$(cat scripts/requirements.lock "$req" | sha256sum | cut -c1-16)"
+if [ ! -e "$venv/.complete" ]; then  # a venv cannot move: built in place, marked when whole
+  python3 -m venv --clear "$venv" >&2
+  "$venv/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: \
+    --no-deps --require-hashes -r scripts/requirements.lock -r "$req" >&2
+  "$venv/bin/python" -m pip check >&2
+  touch "$venv/.complete"
+fi
+echo "$venv"

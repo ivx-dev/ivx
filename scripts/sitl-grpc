@@ -1,0 +1,46 @@
+#!/bin/bash
+# PLT-COM-T02 on one host: a native gRPC client against a simulated endpoint
+# of AGL's pinned automotivegradelinux.Radio schema (sitl/grpc/upstream.json),
+# on a unix socket. sitl/grpc/README.md says what each step shows.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=$root/reports/grpc
+mkdir -p "$out"
+scripts/bootstrap >/dev/null
+work="${IVX_WORKSPACE:-$root/../.ivx-work}"
+work=$(cd "$work" && pwd)
+venv=$(scripts/remote-env)
+
+# The schema: fetched at its pinned revision, checked against its hash, and
+# its pin checked against the recipe of the locked AGL release.
+lock=sitl/grpc/upstream.json
+field() { "$venv/bin/python" -c "import json,sys; d=json.load(open('$lock')); print(eval('d' + sys.argv[1]))" "$1"; }
+sha=$(field "['sha256']")
+proto_dir="$work/t02-proto-$sha"
+if [ ! -s "$proto_dir/radio.proto" ]; then
+  mkdir -p "$proto_dir"
+  curl -sSf "$(field "['repository']")/plain/$(field "['path']")?id=$(field "['revision']")" -o "$proto_dir/radio.proto.part"
+  echo "$sha  $proto_dir/radio.proto.part" | sha256sum -c --quiet
+  mv "$proto_dir/radio.proto.part" "$proto_dir/radio.proto"
+fi
+echo "$sha  $proto_dir/radio.proto" | sha256sum -c --quiet
+srcrev=$(curl -sSf "$(field "['pinned_by']['layer']")/plain/$(field "['pinned_by']['recipe']")?id=$(field "['pinned_by']['tag']")" |
+  sed -n 's/^SRCREV *= *"\([0-9a-f]*\)".*/\1/p')
+[ "$srcrev" = "$(field "['revision']")" ] ||
+  { echo "the AGL recipe at $(field "['pinned_by']['tag']") pins $srcrev, not the locked revision" >&2; exit 1; }
+
+# The endpoint's Python stubs and the client, from that file.
+stubs="$work/t02-stubs-$sha"
+if [ ! -s "$stubs/radio_pb2_grpc.py" ]; then
+  mkdir -p "$stubs"
+  "$venv/bin/python" -m grpc_tools.protoc -I "$proto_dir" --python_out="$stubs" --grpc_python_out="$stubs" "$proto_dir/radio.proto"
+fi
+build="$work/t02-build"
+cmake -S sitl/grpc -B "$build" -DRADIO_PROTO="$proto_dir/radio.proto" -DCMAKE_BUILD_TYPE=Release > "$out/cmake.log"
+nice cmake --build "$build" -j 4 >> "$out/cmake.log"
+
+run="$work/t02-run"
+mkdir -p "$run"
+"$venv/bin/python" sitl/grpc/run_t02.py "$build/t02-client" "$stubs" "$run" "$out" "$lock" | tee "$out/t02-checks.txt"
+exit "${PIPESTATUS[0]}"

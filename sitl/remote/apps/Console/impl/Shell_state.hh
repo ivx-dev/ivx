@@ -11,6 +11,9 @@ namespace system_ivxapi {
 struct ShellState {
     std::unique_ptr<netgraph::RadioRef> radio;
     uint64_t next_request = 1000;
+    // The tune sent and not yet answered, and the Radio generation it went to.
+    uint64_t pending_request = 0;
+    uint64_t pending_session = 0;
 };
 
 }  // namespace system_ivxapi

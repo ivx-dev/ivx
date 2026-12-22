@@ -30,15 +30,7 @@ theia="$src/theia"
 [ -x "$theia/theia" ] || { echo "no Theia checkout at $theia" >&2; exit 1; }
 
 # Python: the integration lock plus what Theia's CLI and probe need, hashed.
-req=sitl/remote/requirements.lock
-venv="$work/remote-env-$(cat scripts/requirements.lock "$req" | sha256sum | cut -c1-16)"
-if [ ! -e "$venv/.complete" ]; then  # a venv cannot move: built in place, marked when whole
-  python3 -m venv --clear "$venv"
-  "$venv/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: \
-    --no-deps --require-hashes -r scripts/requirements.lock -r "$req"
-  "$venv/bin/python" -m pip check
-  touch "$venv/.complete"
-fi
+venv=$(scripts/remote-env)
 
 # Tools on PATH: Theia's own launchers, Artheia from the lock (the same commit
 # as Theia's gitlink, which the preflight checks), the pinned Bazel without a
@@ -92,7 +84,9 @@ trace="$ws/install/central/ivx-t01.jsonl"
 stop() { theia stop --instance "$instance" >/dev/null 2>&1 || true; }
 trap stop EXIT
 theia start -d --instance "$instance" > "$out/start.log" 2>&1
+export PIDFILE="$ws/install/central/supervisor.pid"
 N=$instance TRACE="$trace" bash "$root/sitl/remote/t01-steps.sh" > "$out/steps.log" 2>&1
+N=$instance TRACE="$trace" OUT="$out" WS="$ws" bash "$root/sitl/remote/t04-steps.sh" > "$out/t04-steps.log" 2>&1
 stop
 cp "$trace" "$out/t01-trace.jsonl"
 cp "$ws/install/central/supervisor.log" "$out/supervisor.log" 2>/dev/null || true
@@ -117,4 +111,8 @@ set +e
 rc=${PIPESTATUS[0]}
 set -e
 [ "$rc" -eq 0 ] && "$venv/bin/python" sitl/remote/check_t01_test.py "$out" | tee -a "$out/t01-checks.txt"
-exit "$rc"
+set +e
+"$venv/bin/python" sitl/remote/check_t04.py "$out" sitl/remote/system/ivxapi/component.art | tee "$out/t04-checks.txt"
+rc4=${PIPESTATUS[0]}
+set -e
+[ "$rc" -eq 0 ] && [ "$rc4" -eq 0 ]

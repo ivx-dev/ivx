@@ -4,6 +4,7 @@
 #include "lib/Radio.hh"
 #include "impl/t01.hh"
 
+#include <csignal>
 #include <unistd.h>
 
 namespace system_ivxapi {
@@ -55,6 +56,12 @@ void Radio::handle_cast(const TuneStep& t, RadioState& s) {
         send(s, o);
         trace("radio", "refused_stale", "\"request\":%llu", (unsigned long long)t.request_id);
         return;
+    }
+    if (t.detents == ivx_t01::kCrashAfterDispatch) {
+        // PLT-COM-T04's fault: the request was dispatched and received, and
+        // the process dies before it answers or applies anything.
+        trace("radio", "crash_after_dispatch", "\"request\":%llu", (unsigned long long)t.request_id);
+        std::raise(SIGKILL);
     }
     const uint64_t base = s.revision;
     s.hz = uint32_t(int64_t(s.hz) + int64_t(t.detents) * 200000);

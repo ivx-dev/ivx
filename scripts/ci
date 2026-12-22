@@ -11,6 +11,12 @@ case "${1:-host}" in
   remote)
     exec scripts/sitl-remote
     ;;
+  grpc)
+    exec scripts/sitl-grpc
+    ;;
+  audit)
+    exec scripts/audit-com
+    ;;
   emu) shift; exec python3 integration/emu/run.py "$@" ;;
   image-plan)
     for target in pi4 q6a emu; do
