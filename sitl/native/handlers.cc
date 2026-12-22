@@ -128,9 +128,38 @@ void PeripheralHost::handle_cast(const FaceRequest& req,
       req;  // Driver controls receipt delivery and the physical sequence cut.
 }
 
+namespace {
+// As for a missing turn: the binding stops until a fresh receipt.
+void drop(ShellState& s) {
+  s.active = s.held = false;
+  s.deferred = {};
+  s.carry = 0;
+  s.carry_first = s.carry_last = 0;
+}
+void receipt(const PhysicalEvent& r, ShellState& s);
+void turn(const PhysicalEvent& t, ShellState& s);
+}  // namespace
+
+// D6, D6a: the one input stream, turns and receipts in one type. A gap or a
+// reorder in the host's stream sequence for this device session is a missing
+// turn; the device's own event sequence is checked as before.
+void Shell::handle_cast(const PhysicalEvent& e, ShellState& s) {
+  if (e.control != s.grant.control || e.device_session != s.grant.device_session)
+    return;
+  if (e.stream_sequence != s.stream + 1) {
+    s.stream = std::max(s.stream, e.stream_sequence);
+    drop(s);
+    return;
+  }
+  s.stream = e.stream_sequence;
+  if (e.kind == system_ivxapi_EventKind_EventKind_RECEIPT) receipt(e, s);
+  if (e.kind == system_ivxapi_EventKind_EventKind_TURN) turn(e, s);
+}
+
+namespace {
 // The receipt arrives on the same ordered stream as the turns (D6), so the
 // cut is checked against the turns already seen. Every outcome is reported.
-void Shell::handle_cast(const FaceReceipt& r, ShellState& s) {
+void receipt(const PhysicalEvent& r, ShellState& s) {
   const auto d = s.grant;
   if (!s.awaiting || r.control != d.control ||
       r.device_session != d.device_session ||
@@ -149,6 +178,7 @@ void Shell::handle_cast(const FaceReceipt& r, ShellState& s) {
   s.active = true;
   report(s, d, ok);
 }
+}  // namespace
 
 // L8 (D4): an applied FM binding becomes the Radio's grant; the binding it
 // replaces is withdrawn from the Radio first.
@@ -165,9 +195,9 @@ void Experience::handle_cast(const BindingApplied& a, ExperienceState& s) {
   auto& g = s.granted;
   if (g.binding_revision && g.control == d->control) {
     cast(s.peers->radio,
-         BindingWithdrawn{g.control, g.device_session, g.experience_epoch,
-                          g.binding_revision,
-                          system_ivxapi_Reason_Reason_CANCELED_BY_OWNER});
+         GrantWithdrawn{g.control, g.device_session, g.experience_epoch,
+                        g.binding_revision, g.target,
+                        system_ivxapi_Reason_Reason_CANCELED_BY_OWNER});
     g = {};
   }
   if (d->mode != fm) return;
@@ -217,9 +247,8 @@ void flush(ShellState& s) {
   s.carry_first = s.carry_last = 0;
   if (first && s.active && s.grant.mode == fm) send_step(s, detents, first, last);
 }
-}  // namespace
 
-void Shell::handle_cast(const RawTurn& t, ShellState& s) {
+void turn(const PhysicalEvent& t, ShellState& s) {
   const auto& d = s.grant;
   if (t.control != d.control || t.device_session != d.device_session ||
       t.sequence <= s.last)
@@ -229,10 +258,7 @@ void Shell::handle_cast(const RawTurn& t, ShellState& s) {
   if (!s.active) return;
   if (gap || s.now >= d.valid_until_ns || !t.received_ns ||
       t.received_ns > s.now || !t.detents || t.detents < -8 || t.detents > 8) {
-    s.active = s.held = false;
-    s.deferred = {};
-    s.carry = 0;
-    s.carry_first = s.carry_last = 0;
+    drop(s);
     return;
   }
   s.held = true;
@@ -250,6 +276,7 @@ void Shell::handle_cast(const RawTurn& t, ShellState& s) {
     send_step(s, t.detents, t.sequence, t.sequence);
   }
 }
+}  // namespace
 
 void MapCamera::handle_cast(const ZoomStep& z, MapCameraState& s) {
   ++s.zooms;
@@ -422,9 +449,10 @@ void Radio::handle_cast(const ServiceGrant& g, RadioState& s) {
   s.grants[c] = g;
 }
 
-void Radio::handle_cast(const BindingWithdrawn& w, RadioState& s) {
+void Radio::handle_cast(const GrantWithdrawn& w, RadioState& s) {
   const unsigned c = static_cast<unsigned>(w.control);
-  if (c < s.grants.size() && s.grants[c].binding_revision &&
+  if (c < s.grants.size() && w.target == s.sample.target &&
+      s.grants[c].binding_revision &&
       s.grants[c].binding_revision <= w.binding_revision)
     s.grants[c] = {};
 }

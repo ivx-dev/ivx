@@ -1,6 +1,7 @@
 // One-process host composition. Only the test driver synchronizes mailboxes.
 #include <pb_decode.h>
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -77,6 +78,8 @@ struct Rig {
   nativecontrols_routing::default_Refs refs{
       rt::LocalRef(host), rt::LocalRef(policy), rt::LocalRef(shell),
       rt::LocalRef(radio), rt::LocalRef(camera)};
+  // D6a: the host's stream sequence per device session (sessions 4 and 5).
+  std::array<uint64_t, 8> streams{};
 
   Rig() {
     radio.state().peers = &refs;
@@ -150,14 +153,40 @@ struct Rig {
               request.mode == d.mode,
           "wrong face");
   }
+  // The host stamps every event of a device session's stream (D6a).
+  PhysicalEvent stamp(PhysicalEvent e) {
+    e.stream_sequence = ++streams[e.device_session];
+    return e;
+  }
+  PhysicalEvent turn_event(uint64_t sequence, uint64_t session, uint64_t now) {
+    PhysicalEvent e{};
+    e.control = right;
+    e.device_session = session;
+    e.kind = system_ivxapi_EventKind_EventKind_TURN;
+    e.sequence = sequence;
+    e.detents = 1;
+    e.received_ns = now;
+    return stamp(e);
+  }
+  PhysicalEvent receipt_event(uint64_t revision, uint64_t cut) {
+    PhysicalEvent e{};
+    e.control = right;
+    e.device_session = 5;
+    e.kind = system_ivxapi_EventKind_EventKind_RECEIPT;
+    e.experience_epoch = 18;
+    e.binding_revision = revision;
+    e.through_sequence = cut;
+    e.reason = ok;
+    return stamp(e);
+  }
   // The receipt, then L8's report handling, then any grant it sent the Radio.
   void apply(uint64_t revision, uint64_t cut) {
-    deliver(FaceReceipt{right, 5, 18, revision, cut, ok});
+    deliver(receipt_event(revision, cut));
     read(policy);
     read(radio);
   }
   void turn(uint64_t sequence, uint64_t session = 5) {
-    deliver(RawTurn{right, session, sequence, 1, read(shell).now});
+    deliver(turn_event(sequence, session, read(shell).now));
   }
   // End of the physical gesture: a deterministic local input on the shell's
   // own mailbox, in order with its other traffic (like a clock callback),
@@ -590,7 +619,7 @@ void fast_turns() {
   const auto now = read(rig.shell).now;
   auto gate = hold(rig.shell);
   for (uint64_t sequence = 11; sequence <= 13; ++sequence)
-    rt::cast(rig.refs.shell, wire(RawTurn{right, 5, sequence, 1, now}));
+    rt::cast(rig.refs.shell, wire(rig.turn_event(sequence, 5, now)));
   gate->set_value();
   for (int i = 0; i < 3; ++i) {
     read(rig.shell);
@@ -625,7 +654,7 @@ void receipt_cut() {
   std::puts("{\"case\":\"receipt_cut\"}");
   Rig rig;
   rig.offer(select_binding(true, 42, 100));
-  rig.deliver(FaceReceipt{right, 5, 18, 42, 0, ok});
+  rig.deliver(rig.receipt_event(42, 0));
   auto told = last_report(read(rig.policy));
   check(!read(rig.shell).active && told.binding_revision == 42 &&
             told.reason == invalid,
@@ -710,6 +739,32 @@ void refusals_recorded() {
       "{\"stage\":\"refusals\",\"refused\":%u,\"kept\":%u,\"applied\":%u}\n",
       r.refused_count, r.kept, r.applied);
 }
+
+// D6a: the host stamped an event that never arrived, then two arrive in the
+// wrong order. Each stops the binding as a missing turn would, although the
+// device's own sequence looks whole the first time; a fresh offer resumes.
+void stream_gap() {
+  std::puts("{\"case\":\"stream_gap\"}");
+  Rig rig;
+  rig.turn(11);
+  ++rig.streams[5];  // stamped by the host, lost on the way
+  rig.turn(12);
+  check(!read(rig.shell).active && read(rig.radio).tunes == 1,
+        "stream gap kept the binding");
+  rig.turn(13);
+  rig.counts("gap", 1, 0);
+  rig.offer(select_binding(false, 43, 100));
+  rig.apply(43, 13);
+  rig.turn(14);
+  rig.counts("resumed", 2, 0);
+  const auto now = read(rig.shell).now;
+  const auto fifteen = rig.turn_event(15, 5, now);
+  const auto sixteen = rig.turn_event(16, 5, now);
+  rig.deliver(sixteen);
+  rig.deliver(fifteen);
+  check(!read(rig.shell).active, "stream reorder kept the binding");
+  rig.counts("reordered", 2, 0);
+}
 }  // namespace
 
 int main() {
@@ -725,5 +780,6 @@ int main() {
   receipt_cut();
   grant_withdrawn();
   refusals_recorded();
+  stream_gap();
   std::puts("{\"result\":\"PASS\",\"scope\":\"native-local\"}");
 }

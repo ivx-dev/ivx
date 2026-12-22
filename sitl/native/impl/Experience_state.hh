@@ -10,7 +10,7 @@ struct default_Refs;
 namespace system_ivxapi {
 // M0 host-only L8. The fixture's selection (select_binding) runs in the test
 // driver; L8 itself sends each offer to L7, hears what L7 applied, and
-// delivers the grant and its withdrawal to the Radio (IVX-API-001 v0.2, D4).
+// delivers the grant and its withdrawal to the Radio (IVX-API-001 v0.2, D4, D4a).
 // All access is serialized by the policy mailbox.
 struct ExperienceState {
   nativecontrols_routing::default_Refs* peers{};

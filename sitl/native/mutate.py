@@ -14,6 +14,7 @@ M = [
  ("D5 sent while in flight", "  } else if (s.pending_revision) {  // D5: in flight, so sum", "  } else if (false) {"),
  ("D5 summed turns dropped", "  if (first && s.active && s.grant.mode == fm) send_step(s, detents, first, last);", "  (void)detents; (void)first; (void)last;"),
  ("D6 receipt without a cut activates", "  if (!r.through_sequence)\n    return report(s, d, system_ivxapi_Reason_Reason_INVALID);", ""),
+ ("D6a stream sequence not checked", "  if (e.stream_sequence != s.stream + 1) {", "  if (false) {"),
  ("D7 DEFERRED not reported", "    report(s, d, deferred_reason);\n", ""),
  ("D9 deadline is the lease", "t.deadline_ns = std::min(s.now + operation_budget_ns, d.valid_until_ns);", "t.deadline_ns = d.valid_until_ns;"),
 ]

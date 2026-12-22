@@ -21,7 +21,7 @@ The second command runs the native scenario once. Each invocation starts fresh.
 ## Generated boundary
 
 The source lock selects ivx-docs, Artheia, Theia and ivx-hmi (for L8 attention selection in `experience/attention`).
-The input is architecture/interfaces/v0.2 (IVX-API-001 profile v0.2, rulings D1–D10) in the locked ivx-docs repository.
+The input is architecture/interfaces/v0.2 (IVX-API-001 profile v0.2, rulings D1–D10 with the amendments D4a and D6a) in the locked ivx-docs repository.
 
 | Build step | Output and check |
 |---|---|
@@ -29,7 +29,7 @@ The input is architecture/interfaces/v0.2 (IVX-API-001 profile v0.2, rulings D1�
 | Artheia gen-fc for NativeControls | C++ declarations, shared codec registrations, nanopb schema and options, initial handler and state templates, deployment main |
 | Artheia gen-routing | Typed LocalRef fields for the five nodes in this composition |
 | Host descriptor comparison | Account for the flattened system_ivxapi package and prefixed enum values, then compare the messages and enums against the review profile |
-| Native compilation | Assert 17 actual Theia dispatch IDs against the lock and bound every encoded message to 4096 bytes. Ports that carry two message types (`Physical`: RawTurn and FaceReceipt; `Decisions`: BindingDescriptor and BindingWithdrawn; `Grants`: ServiceGrant and BindingWithdrawn) get one generated handler per type |
+| Native compilation | Assert 17 actual Theia dispatch IDs against the lock and bound every encoded message to 4096 bytes. Ports that carry two message types (`Decisions`: BindingDescriptor and BindingWithdrawn; `Grants`: ServiceGrant and GrantWithdrawn) get one generated handler per type; the input stream is one type, PhysicalEvent |
 
 Inspect the full generated tree with `scripts/bazel build //sitl/native:scaffold`
 under bazel-bin/sitl/native/scaffold. Use gen-fc-lib when only the library is
@@ -85,7 +85,7 @@ follow [IVX-INF §5](https://github.com/ivx-dev/ivx-docs/blob/41f4394/design/IVX
 - **Retry.** A retried request ID gets the kept outcome, with no second
   record and no second tune.
 
-Profile v0.2 adds four cases, one per group of rulings:
+Profile v0.2 adds five cases, one per group of rulings:
 - **fast_turns (D5).** Three detents are queued at the shell before the
   provider answers the first (the shell's mailbox is held while they are
   queued, so the order is fixed). The first goes out alone, the other two
@@ -94,8 +94,13 @@ Profile v0.2 adds four cases, one per group of rulings:
   nothing refused.
 - **receipt_cut (D6).** A receipt with no cut is reported INVALID; a cut
   before a turn already seen is reported STALE. Neither activates.
-- **grant_withdrawn (D4).** When L8 replaces the FM binding with a map
-  binding it withdraws the Radio's grant, and the Radio refuses a request for
+- **stream_gap (D6a).** Turns and receipts arrive as one type, PhysicalEvent,
+  with a stream sequence the driver stamps per device session as the host
+  would. A stamped event that never arrives, and later two events in the wrong
+  order, each stop the binding as a missing turn does, although the device's
+  own sequence looks whole the first time; a fresh offer resumes.
+- **grant_withdrawn (D4, D4a).** When L8 replaces the FM binding with a map
+  binding it withdraws the Radio's grant with GrantWithdrawn, and the Radio refuses a request for
   the old binding on its own, recorded STALE.
 - **refusals_recorded (D1–D3).** A refusal is looked up; an ID below the mark
   is STALE and recorded; a spent ID gets its record again, or CONFLICT;
@@ -107,12 +112,34 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; 10 of 10 were killed on 22 December 2026.
+and expects the stack test to fail; 11 of 11 were killed on 22 December 2026.
 It is run by hand, not by `scripts/ci`.
 
-The generated contract broadcasts the change and the outcome to group
-members over Theia pg. This host composition has no pg supervisor, so the
-provider casts them to its one local subscriber, the shell.
+## Transport per connection, today
+
+Every connection runs over an in-process `LocalRef`: a cast or a call into the
+receiver's mailbox, in order and never lost. The generated `broadcast_*`
+helpers (Theia pg) are not called, and no node calls `pg_join`, so the
+generated broadcast path would deliver nothing (IVX-API §2). The native
+stack shows the protocol's logic over an ordered, lossless channel; it shows
+nothing about broadcast, TIPC or a connected reference between processes. The
+choice per connection is M0 close step 4.
+
+| Connection | Messages | Native today |
+|---|---|---|
+| host.input → shell.input | PhysicalEvent | driver casts on a LocalRef, stamping the stream sequence |
+| policy.grant → shell.decision | BindingDescriptor, BindingWithdrawn | L8 casts on a LocalRef; BindingWithdrawn to L7 has a handler but no native case sends it (the oracle tests it) |
+| policy.service → radio.grant | ServiceGrant, GrantWithdrawn | L8 casts on a LocalRef |
+| shell.applied → policy.applied | BindingApplied | cast on a LocalRef |
+| shell.face → host.face | FaceRequest | cast on a LocalRef |
+| shell.tune → radio.tune | TuneStep | cast on a LocalRef |
+| shell.zoom → camera.zoom | ZoomStep | cast on a LocalRef |
+| radio.change → shell.change | RadioChange | cast on a LocalRef (the contract's broadcast is not used) |
+| radio.outcome → shell.outcome | TuneOutcome | cast on a LocalRef (the contract's broadcast is not used) |
+| radio.lost → shell.lost | RadioInvalidated | the driver casts it to the shell |
+| shell.read → radio.read | ReadRadio → RadioSnapshot | call on a LocalRef, by the driver at start and for readbacks |
+| shell.lookup → radio.lookup | ReadOutcome → TuneOutcome | call on a LocalRef, by the driver |
+| shell.describe → radio.describe | DescribeRadio → RadioOffer | handler returns an empty offer; not called |
 
 These fixtures exercise local integration. They do not qualify the physical
 barrier, real-time scheduling, remote TIPC transport, pg broadcast,

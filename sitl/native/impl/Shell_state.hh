@@ -26,5 +26,8 @@ struct ShellState {
   // sent as one request when its terminal outcome comes.
   int64_t carry{};
   uint64_t carry_first{}, carry_last{};
+  // D6a: the last stream sequence the host stamped on this device session's
+  // input stream; a gap or a reorder is a missing turn.
+  uint64_t stream{};
 };
 }  // namespace system_ivxapi

@@ -11,4 +11,4 @@ if __name__ == "__main__":
     suite = unittest.TestSuite([loader.loadTestsFromTestCase(api.Protocol),
                                 loader.loadTestsFromTestCase(api.Rulings)])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
-    sys.exit(0 if result.wasSuccessful() and result.testsRun == 28 else 1)
+    sys.exit(0 if result.wasSuccessful() and result.testsRun == 31 else 1)
