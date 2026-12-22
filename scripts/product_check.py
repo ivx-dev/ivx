@@ -21,8 +21,9 @@ PYTHON = re.compile(r"^(lib)?python3")
 # AGL's and the distribution's packages that bring Python along when a recipe asks for them.
 BRINGS_PYTHON = {"agl-vss-helper", "dnf", "kuksa-can-provider", "kuksa-client", "rpm-build",
                  "packagegroup-agl-kuksa-val-databroker", "udisks2"}
-# To be replaced by a compiled program; take the line out with it. Nothing else may be added.
-PYTHON_UNTIL_REPLACED = {"meta-ivx-emu/recipes-ivx/ivx-flexgw-sim"}
+# Theia's parts that run Python, or are for a build machine; a device gets apps as theia-swp.
+THEIA_PYTHON = re.compile(r"^theia-(app|framework)$")
+THEIA_PYTHON_FILE = re.compile(r"^/usr/share/mender/modules/v3/theia-app$|/seed_defaults\.json$")
 
 
 def python_users(layers):
@@ -31,8 +32,6 @@ def python_users(layers):
     for layer in layers:
         for path in sorted(p for p in layer.glob("**/recipes-*/**/*") if p.is_file()):
             name = str(path.relative_to(layer.parent))
-            if any(name.startswith(known + "/") for known in PYTHON_UNTIL_REPLACED):
-                continue
             text = path.read_bytes().decode(errors="replace")
             if path.suffix in (".bb", ".bbappend", ".inc", ".bbclass"):
                 text = re.sub(r"^\s*#.*$", "", text, flags=re.M).replace("\\\n", " ")
@@ -69,6 +68,9 @@ def findings(packages, features, files, read):
             found.append(f"{package}: AGL's public KUKSA development certificates and keys")
         else:
             found += [f"{package}: credential {path}" for path in paths if SECRET.match(path)]
+        if THEIA_PYTHON.match(package) or re.match(r"theia-.*-dev$", package):
+            found.append(f"{package}: not for a device")
+        found += [f"{package}: {path} needs Python" for path in paths if THEIA_PYTHON_FILE.search(path)]
         if package == "mpd":
             for path in paths:
                 if path == "/etc/mpd.conf" or path.endswith("/mpd.socket"):

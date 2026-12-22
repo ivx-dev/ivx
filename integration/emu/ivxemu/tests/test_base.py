@@ -35,7 +35,7 @@ def test_base_packages(emu):
     assert sh(emu, "systemctl is-active etcd") == "active"
     assert sh(emu, "readlink /opt/theia/current").startswith("releases/runtime-")
     # Mender's own (directory, single-file, rootfs-image) and ours.
-    assert {"rpm", "theia-app", "theia-release", "theia-swp"} <= \
+    assert {"rpm", "theia-release", "theia-swp"} <= \
         set(sh(emu, "ls /usr/share/mender/modules/v3").split())
 
 

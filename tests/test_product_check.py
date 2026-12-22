@@ -27,6 +27,10 @@ class ProductCheck(unittest.TestCase):
             "credential /etc/x/x.token": {"x": {"/etc/x/x.token": ""}},
             "listens on 6600": {"mpd": {"/usr/lib/systemd/system/mpd.socket": SOCKET + "ListenStream=6600\n"}},
             "listens on any": {"mpd": {"/etc/mpd.conf": 'bind_to_address "any"\n'}},
+            "theia-framework: not for a device": {"theia-framework": {}},
+            "theia-services-dev: not for a device": {"theia-services-dev": {}},
+            "theia-app needs Python": {"theia-rig": {"/usr/share/mender/modules/v3/theia-app": ""}},
+            "seed_defaults.json needs Python": {"x": {"/opt/theia/config/seed_defaults.json": ""}},
             "mpd's default": {"mpd": {"/etc/mpd.conf": '# bind_to_address "/run/x"\n'}},
         }
         for expected, packages in cases.items():
