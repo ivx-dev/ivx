@@ -11,5 +11,9 @@
  "agl-ivi-demo-qt-ivx-emu-20261222192532": {
   "reference_440": 0.3129,
   "from": "20261222T194829Z, 3 boots 0.31285, ivx-audiod stopped for the tool (ivx-image measured 0.3129, s-63459f43 step 3)"
+ },
+ "agl-ivi-demo-qt-ivx-emu-20261222205916": {
+  "reference_440": 0.3129,
+  "from": "ivx-image, 3 boots 0.3129 with the machine quieter (s-63459f43, 2026-12-22); not yet re-measured here: pascal's load was above the new limit"
  }
 }

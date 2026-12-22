@@ -50,10 +50,16 @@ this public repository. Set `IVX_DEPLOY` and `IVX_ARTIFACTS` in the environment,
 | PASS | every one of `--boots` boots in a row passed (default 3) |
 | FAIL | some boot failed; the result gives the counts and the first reason |
 | BLOCKED | every boot found what the case needs absent from the target. The absence is checked, never assumed, and the result says what was looked for |
-| NOT_RUN | the case couldn't run on some boot (target not up, artifact missing, the rig's own error). Never a PASS |
+| NOT_RUN | the case couldn't run on some boot (target not up, artifact missing, the rig's own error, the build machine too busy for a sound case). Never a PASS |
 
 The exit code is 0 only when every case is PASS or BLOCKED. When a boot has a FAIL, its disk overlay is kept in
 `reports/emu/last-failed-overlay/` (the last failing boot only; `FROM` names the run), and the result names its path.
+
+**The build machine's load.** A sound case on the VM is timed against the machine's own clock and sound card, so it
+is not judged when the machine is too busy: above a 1-minute load of `IVX_EMU_MAX_LOAD` (default twice the cores)
+before the case it is NOT_RUN, and a FAIL is not kept when the load rose past it during the case (a PASS is kept).
+Every case's `commands.jsonl` records the load before and after (ivx-image, s-63459f43: E03 failed 4 of 6 boots at
+load 85-98 on 32 cores, on an image that passes when the machine is quieter).
 
 ## Evidence
 

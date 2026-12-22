@@ -109,8 +109,27 @@ def evidence(target, rec, mod, mark):
         target.screen(rec, "host-screen")
 
 
-def run_case(target, case_id, mod, boot, out, arts, placed):
+def max_load(env):
+    """Above this 1-minute load of the build machine a sound case on the VM is not judged: its timing is the machine's,
+    not the image's (ivx-image, s-63459f43: E03 failed 4 of 6 boots at load 85-98 on 32 cores, on an image that passes
+    when the machine is quieter). IVX_EMU_MAX_LOAD, else twice the cores."""
+    v = env.get("IVX_EMU_MAX_LOAD", "")
+    return float(v) if v else 2.0 * (os.cpu_count() or 1)
+
+
+def judged_load(target, mod, rec, limit, when):
+    """The machine's load, recorded; for a sound case on the VM, the reason it is not judged, or None."""
+    load = os.getloadavg()[0]
+    rec.note("host", f"load {when}: {load:.1f} (1 min), limit {limit:g} for a sound case on the VM")
+    if target.kind == "vm" and mod.SOUND and load > limit:
+        return (f"the build machine's load {when} the case, {load:.1f} (1 min), is above {limit:g}: "
+                f"a sound case's timing is not judged above it (IVX_EMU_MAX_LOAD)")
+    return None
+
+
+def run_case(target, case_id, mod, boot, out, arts, placed, limit=None):
     rec = Recorder(os.path.join(out, case_id, f"boot-{boot}"))
+    limit = max_load(os.environ) if limit is None else limit
     try:
         if mod is None:
             return C.Outcome(C.NOT_RUN, "case not written yet"), rec
@@ -121,6 +140,9 @@ def run_case(target, case_id, mod, boot, out, arts, placed):
             why = "; ".join(arts[n].get("missing") or getattr(target, "unplaced", {}).get(n)
                             or "not installed in the target" for n in missing)
             return C.Outcome(C.NOT_RUN, f"needs {', '.join(missing)}: {why}"), rec
+        busy = judged_load(target, mod, rec, limit, "before")
+        if busy:
+            return C.Outcome(C.NOT_RUN, busy), rec
         mark = target.speaker_mark(rec) if mod.SOUND else None
         ctx = C.Context(target=target, rec=rec, artifacts=placed, boot=boot, case_id=case_id)
         try:
@@ -128,6 +150,9 @@ def run_case(target, case_id, mod, boot, out, arts, placed):
         except Exception:           # noqa: BLE001 (the rig's own error: the case did not run, it did not fail)
             rec.write("rig-error.txt", traceback.format_exc())
             outcome = C.Outcome(C.NOT_RUN, "rig error: " + traceback.format_exc().strip().splitlines()[-1])
+        busy = judged_load(target, mod, rec, limit, "after")
+        if busy and outcome.status == C.FAIL:  # a FAIL under that load says nothing of the image; a PASS still holds
+            outcome = C.Outcome(C.NOT_RUN, busy + f" (it had failed: {outcome.reason})", outcome.checks)
         try:
             evidence(target, rec, mod, mark)
         except Exception:           # noqa: BLE001
@@ -206,7 +231,7 @@ def main():
                 target.ssh(brec, args.prepare, timeout=120)
             placed = install(target, brec, arts)
             for c in case_ids:
-                outcome, rec = run_case(target, c, mods[c], boot, out, arts, placed)
+                outcome, rec = run_case(target, c, mods[c], boot, out, arts, placed, max_load(env))
                 per_boot[c].append((outcome.status, outcome.reason))
                 failed_here |= outcome.status == C.FAIL
                 with open(os.path.join(rec.dir, "outcome.json"), "w") as f:
