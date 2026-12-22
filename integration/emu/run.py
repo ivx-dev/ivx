@@ -53,11 +53,21 @@ def find_artifact(name, given, artifacts_dir):
 
 
 def install(target, rec, arts):
-    """Each artifact into the target, checked by its sha256 there. Returns {name: guest path} of those installed."""
+    """Each artifact into the target, checked by its sha256 there, and, for a program, by its machine against the
+    target's (an x86-64 build is not installed on the aarch64 board: the cases that need it are NOT_RUN, saying so).
+    Returns {name: guest path} of those installed; target.unplaced says why the others are not."""
     placed = {}
+    target.unplaced = {}
     rc, _, _ = target.ssh(rec, f"mkdir -p {GUEST_DIR}")
+    rc_m, machine, _ = target.ssh(rec, "uname -m")
+    machine = machine.strip() if rc_m == 0 else ""
     for a in arts.values():
         if "missing" in a:
+            continue
+        built = T.elf_machine(a["path"])
+        if built and machine and built != machine:
+            target.unplaced[a["name"]] = f"{a['name']} is an {built} build, the target is {machine}"
+            rec.note("target", target.unplaced[a["name"]] + ": not installed")
             continue
         dest = f"{GUEST_DIR}/{a['name']}"
         rc, _, err = target.put(rec, a["path"], dest)
@@ -90,9 +100,10 @@ def run_case(target, case_id, mod, boot, out, arts, placed):
             return C.Outcome(C.NOT_RUN, f"the case does not run on a {target.kind}"), rec
         missing = [n for n in mod.NEEDS if n not in placed]
         if missing:
-            why = "; ".join(arts[n].get("missing", "not installed in the target") for n in missing)
+            why = "; ".join(arts[n].get("missing") or getattr(target, "unplaced", {}).get(n)
+                            or "not installed in the target" for n in missing)
             return C.Outcome(C.NOT_RUN, f"needs {', '.join(missing)}: {why}"), rec
-        mark = target.speaker_mark() if mod.SOUND else None
+        mark = target.speaker_mark(rec) if mod.SOUND else None
         ctx = C.Context(target=target, rec=rec, artifacts=placed, boot=boot, case_id=case_id)
         try:
             outcome = mod.run(ctx)

@@ -41,6 +41,22 @@ def git_rev(path, own=None):
         return "unknown"
 
 
+ELF_MACHINES = {0x3E: "x86_64", 0xB7: "aarch64", 0x28: "arm", 0x03: "i686"}
+
+
+def elf_machine(path):
+    """The machine an ELF program is built for, in uname -m's words; None for anything else (a script, data)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(20)
+    except OSError:
+        return None
+    if len(head) < 20 or head[:4] != b"\x7fELF":
+        return None
+    order = "little" if head[5] == 1 else "big"
+    return ELF_MACHINES.get(int.from_bytes(head[18:20], order), f"machine 0x{int.from_bytes(head[18:20], order):x}")
+
+
 class NotRunnable(Exception):
     """The target could not be brought up: every case it would run is NOT_RUN with this reason."""
 
@@ -70,8 +86,10 @@ class Target:
     def screen(self, rec, name):
         return None
 
-    def speaker_mark(self):
-        """None: this target records no sound card from outside."""
+    unplaced = {}
+
+    def speaker_mark(self, rec=None):
+        """None: this target records no sound card."""
         return None
 
     def describe(self):
@@ -96,6 +114,44 @@ class BoardTarget(Target):
 
     def finish(self, rec, keep_to=None):
         return None
+
+    # The board's sound: what its default sink plays, recorded from that sink's monitor in the target (pw-record,
+    # a passive tap: no null sink, nothing changed on the board). The level there is before the sink's own volume;
+    # the ratios a case judges are the same.
+    REC = ("export PIPEWIRE_RUNTIME_DIR=/run/pipewire; "
+           "S=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/.*node.name = \"\\(.*\\)\"/\\1/p'); "
+           "F=$(mktemp /tmp/ivx-sitl-rec-XXXXXX.wav); "
+           "nohup pw-record --target \"$S\" -P '{ stream.capture.sink = true }' --rate 44100 --channels 2 "
+           "--format s16 \"$F\" >/dev/null 2>&1 & P=$!; sleep 0.5; "
+           "kill -0 $P && echo \"$P $F $S\"")
+
+    def speaker_mark(self, rec=None):
+        """A recording of the default sink's monitor, started now: {pid, file, sink}, or None if it did not start."""
+        if rec is None:
+            return None
+        rc, out, err = self.ssh(rec, self.REC, timeout=20)
+        parts = out.split()
+        if rc != 0 or len(parts) < 3:
+            rec.note("target", f"no recording of the sink's monitor (exit {rc}): {err.strip()[:200]}")
+            return None
+        rec.note("target", f"recording {parts[2]}'s monitor into {parts[1]} (pid {parts[0]})")
+        return {"pid": parts[0], "file": parts[1], "sink": parts[2]}
+
+    def speaker_since(self, rec, mark, name="speaker.wav"):
+        """Stop the recording MARK started and bring its WAV here as NAME."""
+        if not mark:
+            return None
+        pid, f = mark["pid"], mark["file"]
+        self.ssh(rec, f"kill -INT {pid}; for i in $(seq 50); do kill -0 {pid} 2>/dev/null || break; sleep 0.1; done",
+                 timeout=20)
+        out = rec.path(name)
+        rc = self.get(rec, f, out)
+        self.ssh(rec, f"rm -f {f}", timeout=20)
+        if rc != 0:
+            rec.note("target", f"the recording {f} could not be fetched (exit {rc})")
+            return None
+        rec.note("target", f"{name}: the board's {mark['sink']} monitor")
+        return out
 
 
 def resolve_image(name, deploy=DEPLOY):
@@ -199,7 +255,7 @@ class VmTarget(Target):
         rc, out, _ = self.ssh(rec, "systemctl is-system-running --wait", timeout=180)
         rec.note("target", f"system state: {out.strip()} (exit {rc})")
 
-    def speaker_mark(self):
+    def speaker_mark(self, rec=None):
         """Where the recorded sound card stands now (bytes); QEMU writes only while the guest's card plays."""
         p = self.vm.cfg.speaker_wav
         return os.path.getsize(p) if os.path.exists(p) else 0

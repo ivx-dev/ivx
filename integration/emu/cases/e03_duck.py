@@ -18,10 +18,16 @@ CHECKS = 9
 
 
 def run(ctx):
+    return judge(ctx)
+
+
+def judge(ctx):
+    """The tool's run and the duck read from the target's recorded sound (E03 on the VM's card, E04 on the board's
+    sink monitor): one judgement for both."""
     tool, t, rec = ctx.artifacts["aud-graph-check"], ctx.target, ctx.rec
-    mark = t.speaker_mark()
+    mark = t.speaker_mark(rec)
     if mark is None:
-        return Outcome(NOT_RUN, f"target {t.name} records no sound card from outside")
+        return Outcome(NOT_RUN, f"target {t.name} gave no recording of its sound")
     # a fresh folder: the tool writes into it and does not make it (without it, it exits 0 having written nothing)
     rc, out, err = t.ssh(rec, f"rm -rf {OUT}; mkdir -p {OUT}; {ENV} {tool} --out {OUT}", timeout=120)
     duck = t.speaker_since(rec, mark, "host-duck.wav")
