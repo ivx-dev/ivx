@@ -2,8 +2,8 @@
   "source": {
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "target/agl",
-    "commit": "8271ecea38ddaa606f493be5bfa7485da3bec986",
-    "state": "pushed as a branch on 2026-12-22, not merged; Theia's own tests not run on it (s-e6ae0573)"
+    "commit": "075a4025fc06de5f633c9544338bffada7906863",
+    "state": "target/agl with Theia's main e99e18e0 merged in (2026-12-22); Theia's tests run by its maintainer: C++ 17/17, tools 116, OTA modules 184/0 (s-e6ae0573)"
   },
   "origin": {
     "rpm": "bazel build --config=agl //packaging/theia:rpms, against the emulator image's SDK",
@@ -37,10 +37,10 @@
     "manifest/master/service.json": "844c28124889f360fd781efd2a2d950a8c1780c687521da2a68994dd4628ca96",
     "ota/modules/theia-app": "ad9ff06f3e1405d01b81514777d1d6b5d8e9407d3de6af7cef411e2e00067034",
     "ota/modules/theia-release": "48b3b85711165cb1253878b25720199cba9e06feac6d987b369eb0e99c447a9d",
-    "ota/modules/theia-swp": "aec4c1fa765ad13324262c0696bfdce5a7386258d4e0a984a600726691c42630",
+    "ota/modules/theia-swp": "b0fe24917fdff9d5d3a96e5ad393fb6ef6c68786b8a9d3329b1cd0af4a0826c2",
     "ota/state-scripts/ArtifactInstall_Leave_01_ucm-request": "f0c82bc63da26b9950071aea3c577f9382fab13780249c0a0756a6aa09475672",
     "ota/theia-run.sh": "6b5cfb9e6226cee98dfbb433df47ff18d7697e4fb9b14afb08d3ce3ee17715fd",
-    "rpm/theia-runtime-0.3.2-1.x86_64.rpm": "47cd8a04958a5a3faf1d17ef04854db90d562d6796efc320a71c32bc418a56a6",
-    "rpm/theia-services-0.3.2-1.x86_64.rpm": "e165693f90bccfcadf128b553bf2c4fed8a7555be4ceb44fd563bfaab31209f4"
+    "rpm/theia-runtime-0.3.2-1.x86_64.rpm": "b09c2b9ba3a6d05dbcfa26816c605bb4e9481366ffc6e43450bdd059ceee6228",
+    "rpm/theia-services-0.3.2-1.x86_64.rpm": "0f552d14aa2573bd24a09e873b47ce69ffdc17b41a5e2dc11127fa285faacbd7"
   }
 }
