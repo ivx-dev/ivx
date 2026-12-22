@@ -8,7 +8,7 @@ from ivx_sitl.paths import CONTRACT, locate
 class ContractLock(unittest.TestCase):
     def test_lock(self):
         generated = manifest(locate(CONTRACT)) + "\n"
-        lock = locate("ivx_docs/architecture/interfaces/v0.1/contract.lock").read_text()
+        lock = locate("ivx_docs/architecture/interfaces/v0.2/contract.lock").read_text()
         self.assertEqual(generated, lock)
 
 

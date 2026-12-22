@@ -16,6 +16,11 @@ constexpr auto map = system_ivxapi_Mode_Mode_MAP_ZOOM;
 constexpr auto ok = system_ivxapi_Reason_Reason_OK;
 constexpr auto acknowledged = system_ivxapi_Phase_Phase_ACKNOWLEDGED;
 constexpr auto confirmed = system_ivxapi_Phase_Phase_CONFIRMED;
-BindingDecision select_binding(bool navigation, uint64_t revision,
+constexpr auto deferred_reason = system_ivxapi_Reason_Reason_DEFERRED;
+// D9: an operation's deadline is at most send time plus this budget, on the
+// fixture's logical clock (CLOCK_BOOTTIME in a running system). A named
+// configuration value; 30 is a value of these traces only.
+constexpr uint64_t operation_budget_ns = 30;
+BindingDescriptor select_binding(bool navigation, uint64_t revision,
                                uint64_t now);
 }  // namespace system_ivxapi

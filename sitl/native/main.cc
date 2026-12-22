@@ -41,6 +41,21 @@ auto read(T& node) {
   return inspect(node, [](const auto& state) { return state; });
 }
 
+// Blocks a node's mailbox until the returned gate is opened, so messages
+// queued meanwhile are taken in one known order.
+template <class T>
+std::shared_ptr<std::promise<void>> hold(T& node) {
+  auto gate = std::make_shared<std::promise<void>>();
+  auto open = gate->get_future().share();
+  node.enqueue([open](rt::GenServerBase*) { open.wait(); });
+  return gate;
+}
+
+BindingApplied last_report(const ExperienceState& p) {
+  return p.report_count ? p.reports[(p.report_count - 1) % p.reports.size()]
+                        : BindingApplied{};
+}
+
 template <class M>
 M wire(const M& original) {
   uint8_t bytes[4096];
@@ -77,6 +92,7 @@ struct Rig {
           "wrong-scope snapshot");
     shell.state().mirror = initial.reply;
     shell.state().peers = &refs;
+    policy.state().peers = &refs;
     host.start();
     policy.start();
     camera.start();
@@ -84,6 +100,7 @@ struct Rig {
     offer(select_binding(false, 41, 100));
     apply(41, 10);
     check(read(policy).applied.binding_revision == 41, "initial face");
+    check(read(radio).grants[right].binding_revision == 41, "grant from L8");
   }
   ~Rig() {
     shell.stop();
@@ -114,15 +131,30 @@ struct Rig {
     check(r.tag == rt::CallTag::Reply, "outcome lookup");
     return r.reply;
   }
-  void offer(const BindingDecision& d) {
-    check(deliver(d).awaiting, "missing face request");
+  // L8 sends the offer from its own mailbox (D4: it knows what it offered).
+  ShellState propose(const BindingDescriptor& d) {
+    inspect(policy, [d](auto& state) {
+      state.offers[state.offer_count++ % state.offers.size()] = d;
+      rt::cast(state.peers->shell, wire(d));
+      return 0;
+    });
+    read(shell);
+    read(policy);
+    read(host);
+    return read(shell);
+  }
+  void offer(const BindingDescriptor& d) {
+    check(propose(d).awaiting, "missing face request");
     const auto request = read(host).requested;
     check(request.binding_revision == d.binding_revision &&
               request.mode == d.mode,
           "wrong face");
   }
+  // The receipt, then L8's report handling, then any grant it sent the Radio.
   void apply(uint64_t revision, uint64_t cut) {
     deliver(FaceReceipt{right, 5, 18, revision, cut, ok});
+    read(policy);
+    read(radio);
   }
   void turn(uint64_t sequence, uint64_t session = 5) {
     deliver(RawTurn{right, session, sequence, 1, read(shell).now});
@@ -155,9 +187,11 @@ struct Rig {
 // confirmation must agree with an independent readback of the provider.
 void effect(Rig& rig, uint64_t expected_sequence) {
   const auto t = read(rig.radio).last;
-  check(t.sequence == expected_sequence && t.binding_revision == 41 &&
+  check(t.first_sequence == expected_sequence &&
+            t.last_sequence == expected_sequence && t.binding_revision == 41 &&
             t.detents == 1,
         "tune identity");
+  check(t.deadline_ns == 100 + operation_budget_ns, "deadline is not the budget");
   const auto s = read(rig.shell);
   const auto actual = rig.readback();
   check(s.outcome.request_id == t.request_id && s.outcome.phase == confirmed &&
@@ -185,10 +219,13 @@ void handoff(bool expire) {
   // sent now. The shell holds the dial on 41 until the gesture ends.
   const auto nav = select_binding(true, 42, 100);
   check(nav.mode == map, "foreground selection");
-  auto s = rig.deliver(nav);
+  auto s = rig.propose(nav);
   check(!s.awaiting && s.active && read(rig.host).requests == 1 &&
             read(rig.host).requested.binding_revision == 41,
         "offer applied mid-gesture");
+  const auto told = last_report(read(rig.policy));
+  check(told.binding_revision == 42 && told.reason == deferred_reason,
+        "deferral not reported to L8");
   rig.turn(12);
   effect(rig, 12);
   rig.counts("held", 2, 0);
@@ -243,7 +280,7 @@ void held_revocation() {
   std::puts("{\"case\":\"held_revocation\"}");
   Rig rig;
   rig.turn(11);
-  rig.deliver(select_binding(true, 42, 100));
+  rig.propose(select_binding(true, 42, 100));
   auto s = rig.deliver(RadioInvalidated{4, 7, 2, 1, ok});
   check(!s.active && !s.awaiting, "revocation kept the binding");
   s = rig.complete(41, 11);
@@ -260,7 +297,7 @@ void deferred_expiry() {
   std::puts("{\"case\":\"deferred_expiry\"}");
   Rig rig;
   rig.turn(11);
-  rig.deliver(select_binding(true, 42, 100));
+  rig.propose(select_binding(true, 42, 100));
   inspect(rig.shell, [](auto& state) { return state.now = 200; });
   const auto s = rig.complete(41, 11);
   check(!s.awaiting && !s.held && read(rig.host).requests == 1 &&
@@ -352,7 +389,7 @@ void stale_and_retry() {
         "fresh request");
   rt::cast(rig.refs.radio, wire(step));  // a retry of the same request ID
   const auto r = read(rig.radio);
-  check(r.tunes == 3 && r.applied == 1 && r.kept == 2 &&
+  check(r.tunes == 3 && r.applied == 1 && r.kept == 1 && r.refused_count == 1 &&
             rig.lookup(step.request_id).phase == confirmed &&
             rig.readback().state_revision == actual.state_revision &&
             read(rig.shell).outcome.outcome_revision == 2,
@@ -539,6 +576,140 @@ void retry_while_pending() {
       static_cast<unsigned long long>(step.request_id), r.tunes, r.applied,
       static_cast<int>(closed.phase), r.sent_count);
 }
+
+constexpr auto invalid = system_ivxapi_Reason_Reason_INVALID;
+constexpr auto busy = system_ivxapi_Reason_Reason_BUSY;
+
+// D5: three detents queued at the shell before the provider answers the first.
+// The first goes out alone; the other two are summed and sent as one request
+// when the first is confirmed. Two requests, three steps, nothing refused.
+void fast_turns() {
+  std::puts("{\"case\":\"fast_turns\"}");
+  Rig rig;
+  const auto before = rig.readback();
+  const auto now = read(rig.shell).now;
+  auto gate = hold(rig.shell);
+  for (uint64_t sequence = 11; sequence <= 13; ++sequence)
+    rt::cast(rig.refs.shell, wire(RawTurn{right, 5, sequence, 1, now}));
+  gate->set_value();
+  for (int i = 0; i < 3; ++i) {
+    read(rig.shell);
+    read(rig.radio);
+  }
+  const auto s = read(rig.shell);
+  const auto r = read(rig.radio);
+  check(r.tunes == 2 && r.applied == 2, "fast turns: two requests, two effects");
+  check(r.last.detents == 2 && r.last.first_sequence == 12 &&
+            r.last.last_sequence == 13 &&
+            r.last.expected_state_revision == before.state_revision + 1,
+        "fast turns: the summed request");
+  for (unsigned i = 0; i < r.sent_count; ++i)
+    check(r.sent[i].phase != denied && r.sent[i].reason != busy,
+          "fast turns: a request refused");
+  const auto after = rig.readback();
+  check(after.frequency_hz == before.frequency_hz + 3 * 200000 &&
+            s.outcome.phase == confirmed && !s.pending_revision &&
+            !s.carry_first,
+        "fast turns: three detents applied");
+  std::printf(
+      "{\"stage\":\"summed\",\"tunes\":%u,\"applied\":%u,\"detents\":%d,"
+      "\"first\":%llu,\"last\":%llu,\"confirmed_hz\":%u}\n",
+      r.tunes, r.applied, static_cast<int>(r.last.detents),
+      static_cast<unsigned long long>(r.last.first_sequence),
+      static_cast<unsigned long long>(r.last.last_sequence), after.frequency_hz);
+}
+
+// D6: the receipt is checked in the order of the one stream. No cut: INVALID.
+// A cut before a turn already seen: STALE. Neither activates; L8 hears both.
+void receipt_cut() {
+  std::puts("{\"case\":\"receipt_cut\"}");
+  Rig rig;
+  rig.offer(select_binding(true, 42, 100));
+  rig.deliver(FaceReceipt{right, 5, 18, 42, 0, ok});
+  auto told = last_report(read(rig.policy));
+  check(!read(rig.shell).active && told.binding_revision == 42 &&
+            told.reason == invalid,
+        "receipt without a cut");
+  rig.turn(11);
+  rig.counts("no_cut", 0, 0);
+  rig.offer(select_binding(true, 43, 100));
+  rig.apply(43, 10);
+  told = last_report(read(rig.policy));
+  check(!read(rig.shell).active && told.binding_revision == 43 &&
+            told.reason == stale,
+        "cut before a seen turn");
+  rig.turn(12);
+  rig.counts("old_cut", 0, 0);
+}
+
+// D4: when L8 replaces the FM binding it withdraws the Radio's grant, and the
+// Radio refuses a request for it on its own, without the shell's memory.
+void grant_withdrawn() {
+  std::puts("{\"case\":\"grant_withdrawn\"}");
+  Rig rig;
+  rig.turn(11);
+  effect(rig, 11);
+  const auto step = read(rig.radio).last;
+  rig.complete(41, 11);
+  rig.offer(select_binding(true, 42, 100));
+  rig.apply(42, 11);
+  check(!read(rig.radio).grants[right].binding_revision,
+        "replaced binding still granted");
+  TuneStep forged = step;
+  forged.request_id = step.request_id + 1;
+  forged.first_sequence = forged.last_sequence = 12;
+  forged.expected_state_revision = rig.readback().state_revision;
+  refused(submit(rig, forged), forged, stale, "request without a grant");
+  check(rig.lookup(forged.request_id).reason == stale &&
+            read(rig.radio).applied == 1,
+        "grant refusal not recorded");
+  std::printf("{\"stage\":\"withdrawn\",\"request\":%llu,\"reason\":%d}\n",
+              static_cast<unsigned long long>(forged.request_id),
+              static_cast<int>(stale));
+}
+
+// D1, D2, D3: refusals after the authority check are recorded and looked up;
+// an ID below the mark is STALE and recorded; a spent ID answers its record or
+// CONFLICT; refusals evict only refusals.
+void refusals_recorded() {
+  std::puts("{\"case\":\"refusals_recorded\"}");
+  Rig rig;
+  rig.turn(11);
+  const auto step = read(rig.radio).last;
+  const auto kept = rig.lookup(step.request_id);
+  TuneStep bad = step;
+  bad.request_id = step.request_id + 2;
+  bad.first_sequence = bad.last_sequence = 12;
+  bad.expected_state_revision = rig.readback().state_revision;
+  bad.detents = 9;
+  refused(submit(rig, bad), bad, invalid, "out-of-range detents");
+  check(rig.lookup(bad.request_id).phase == denied &&
+            rig.lookup(bad.request_id).reason == invalid,
+        "refusal not recorded");
+  TuneStep low = bad;
+  low.request_id = step.request_id + 1;
+  low.detents = 1;
+  refused(submit(rig, low), low, stale, "ID below the mark");
+  check(rig.lookup(low.request_id).reason == stale, "below-mark refusal not recorded");
+  auto out = submit(rig, bad);
+  check(out.size() == 1 && same(out[0], rig.lookup(bad.request_id)),
+        "spent ID: not its record");
+  TuneStep changed = bad;
+  changed.detents = 1;
+  refused(submit(rig, changed), changed, conflict, "spent ID with other content");
+  for (uint64_t i = 0; i < 4; ++i) {
+    TuneStep flood = bad;
+    flood.request_id = step.request_id + 3 + i;
+    submit(rig, flood);
+  }
+  check(rig.lookup(low.request_id).reason == not_found &&
+            same(rig.lookup(step.request_id), kept) && read(rig.radio).applied == 1,
+        "refusals evicted an admitted record");
+  const auto r = read(rig.radio);
+  std::printf(
+      "{\"stage\":\"refusals\",\"refused\":%u,\"kept\":%u,\"applied\":%u}\n",
+      r.refused_count, r.kept, r.applied);
+}
 }  // namespace
 
 int main() {
@@ -550,5 +721,9 @@ int main() {
   stale_and_retry();
   retry_after_effect();
   retry_while_pending();
+  fast_turns();
+  receipt_cut();
+  grant_withdrawn();
+  refusals_recorded();
   std::puts("{\"result\":\"PASS\",\"scope\":\"native-local\"}");
 }

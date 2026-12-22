@@ -1,0 +1,35 @@
+"""Mutation check for the native stack (run by hand, not by CI): reverts one
+IVX-API-001 v0.2 ruling at a time in sitl/native/handlers.cc, runs
+//sitl/native:stack_test and expects it to fail; the file is restored after.
+Run from the ivx root with IVX_WORKSPACE set: python3 sitl/native/mutate.py"""
+import subprocess, sys, pathlib
+F = pathlib.Path("sitl/native/handlers.cc")
+orig = F.read_text()
+M = [
+ ("D1 refusal not recorded", "    r = {t, refusal(t, reason)};\n    send(r.outcome);", "    (void)r;\n    send(refusal(t, reason));"),
+ ("D2 changed content re-answered", "    send(same_operation(known->request, t)\n             ? known->outcome", "    send((same_operation(known->request, t) || true)\n             ? known->outcome"),
+ ("D3 no high-water mark", "if (below_mark) return R::system_ivxapi_Reason_Reason_STALE;  // D3", "(void)below_mark;"),
+ ("D4 grant not checked", "    return R::system_ivxapi_Reason_Reason_STALE;  // D4: against L8's grant", "    (void)0;  // D4 off"),
+ ("D4 withdrawal ignored", "    s.grants[c] = {};\n}", "    (void)0;\n}"),
+ ("D5 sent while in flight", "  } else if (s.pending_revision) {  // D5: in flight, so sum", "  } else if (false) {"),
+ ("D5 summed turns dropped", "  if (first && s.active && s.grant.mode == fm) send_step(s, detents, first, last);", "  (void)detents; (void)first; (void)last;"),
+ ("D6 receipt without a cut activates", "  if (!r.through_sequence)\n    return report(s, d, system_ivxapi_Reason_Reason_INVALID);", ""),
+ ("D7 DEFERRED not reported", "    report(s, d, deferred_reason);\n", ""),
+ ("D9 deadline is the lease", "t.deadline_ns = std::min(s.now + operation_budget_ns, d.valid_until_ns);", "t.deadline_ns = d.valid_until_ns;"),
+]
+survivors = []
+try:
+    for name, old, new in M:
+        assert orig.count(old) == 1, name
+        F.write_text(orig.replace(old, new))
+        r = subprocess.run(["nice", "scripts/bazel", "test", "--lockfile_mode=error", "--jobs=12",
+                            "//sitl/native:stack_test"], capture_output=True, text=True)
+        log = pathlib.Path("bazel-testlogs/sitl/native/stack_test/test.log")
+        why = [l for l in log.read_text().splitlines() if "SITL failure" in l] if log.exists() else []
+        killed = r.returncode != 0
+        print(("killed  " if killed else "SURVIVED"), name, "|", (why[0] if why else ("build failed" if "FAILED TO BUILD" in r.stdout + r.stderr else "")), flush=True)
+        if not killed: survivors.append(name)
+finally:
+    F.write_text(orig)
+print(f"{len(M)-len(survivors)} of {len(M)} native mutations killed")
+sys.exit(1 if survivors else 0)

@@ -26,7 +26,7 @@ genrule(
     srcs = [
         ":scaffold",
         "//sitl:ivxapi_contract",
-        "@ivx_docs//:architecture/interfaces/v0.1/contract.lock",
+        "@ivx_docs//:architecture/interfaces/v0.2/contract.lock",
     ],
     outs = HEADERS + ["fc.pb", "system/ivxapi/ivxapi.pb.c"],
     tools = ["//bazel:protoc", "@nanopb//:plugin", "@ivx_docs//:manifest", "//bazel:check_fc"],
@@ -34,7 +34,7 @@ genrule(
         set -eu
         export NANOPB_PB2_NO_REBUILD=1 LC_ALL=C
         model=$(location //sitl:ivxapi_contract)
-        lock=$(location @ivx_docs//:architecture/interfaces/v0.1/contract.lock)
+        lock=$(location @ivx_docs//:architecture/interfaces/v0.2/contract.lock)
         $(location @ivx_docs//:manifest) "$$model" | diff -u "$$lock" -
         tree=$(location :scaffold)
         out=$(RULEDIR)

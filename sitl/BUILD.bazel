@@ -28,7 +28,7 @@ py_library(
 py_test(
     name = "contract_lock_test",
     srcs = ["tests/contract_lock_test.py"],
-    data = ["@ivx_docs//:architecture/interfaces/v0.1/contract.lock"],
+    data = ["@ivx_docs//:architecture/interfaces/v0.2/contract.lock"],
     deps = [":host_oracle"],
 )
 

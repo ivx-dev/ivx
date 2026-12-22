@@ -76,7 +76,10 @@ def host_record(root, profile):
 
 def host(root, src, evidence, run_dir):
     docs = src / "ivx-docs"
+    # The replay of the eight M0 traces drives the v0.1 oracle, so they stay
+    # byte-identical; the current profile v0.2 is checked beside it.
     api = docs / "architecture/interfaces/v0.1"
+    api2 = docs / "architecture/interfaces/v0.2"
     engine = src / "ivx-hmi/experience/attention"
     traces = run_dir / "traces.jsonl"
     evidence["requirements_sha256"] = hashlib.sha256(
@@ -99,6 +102,7 @@ def host(root, src, evidence, run_dir):
         run(repo, ["scripts/ci", "host"], src / repo)
     env = dict(os.environ, PYTHONPATH=str(src / "artheia"))
     run("protocol", ["sh", "check.sh"], api, env=env)
+    run("protocol-v0.2", ["sh", "check.sh"], api2, env=env)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         # L8 attention selection from the pinned ivx-hmi, with the flags of its

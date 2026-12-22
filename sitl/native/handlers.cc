@@ -1,5 +1,5 @@
-// Fixed IVX-API-001 host fixture. No sockets, physical devices or vehicle
-// commands.
+// Fixed IVX-API-001 profile v0.2 host fixture. No sockets, physical devices or
+// vehicle commands. D1-D10 are the rulings in ivx-docs architecture/interfaces.
 #include "fixture.hh"
 #include "experience/attention/policy.hpp"
 
@@ -17,7 +17,7 @@ bool in_scope(const T& msg, const RadioSnapshot& m) {
          msg.profile_session == m.profile_session;
 }
 
-BindingDecision select_binding(bool navigation, uint64_t revision,
+BindingDescriptor select_binding(bool navigation, uint64_t revision,
                                uint64_t now) {
   // Fixture input is an already reconciled cut. The real selector owns rank.
   const ivx::Claim claims[] = {{1, 1, 1, ivx::Foreground, 300, 1},
@@ -42,7 +42,7 @@ BindingDecision select_binding(bool navigation, uint64_t revision,
 }
 
 namespace {
-bool admissible(const BindingDecision& d, const ShellState& s) {
+bool admissible(const BindingDescriptor& d, const ShellState& s) {
   return d.control == right && d.device_session == 5 &&
          d.experience_epoch == 18 && d.profile_session == 2 &&
          d.service_epoch == 4 && d.provider_session == 7 &&
@@ -51,8 +51,17 @@ bool admissible(const BindingDecision& d, const ShellState& s) {
          (d.mode == fm || d.mode == map);
 }
 
-void apply_decision(const BindingDecision& d, ShellState& s) {
+void report(ShellState& s, const BindingDescriptor& d,
+            system_ivxapi_Reason reason) {
+  cast(s.peers->policy, BindingApplied{d.control, d.device_session,
+                                       d.experience_epoch, d.binding_revision,
+                                       reason});
+}
+
+void apply_decision(const BindingDescriptor& d, ShellState& s) {
   s.active = false;
+  s.carry = 0;
+  s.carry_first = s.carry_last = 0;
   s.awaiting = true;
   s.grant = d;
   cast(s.peers->host,
@@ -62,17 +71,33 @@ void apply_decision(const BindingDecision& d, ShellState& s) {
 }  // namespace
 
 // The shell owns application of the policy's decision (L7). While a gesture
-// is held, a newer decision is deferred, never applied mid-gesture.
-void Shell::handle_cast(const BindingDecision& d, ShellState& s) {
+// is held, a newer descriptor is deferred, never applied mid-gesture, and L8
+// hears DEFERRED at once so it can tell deferred from lost (D7).
+void Shell::handle_cast(const BindingDescriptor& d, ShellState& s) {
   if (!admissible(d, s) ||
       d.binding_revision <=
           std::max(s.grant.binding_revision, s.deferred.binding_revision))
     return;
   if (s.held) {
     s.deferred = d;
+    report(s, d, deferred_reason);
     return;
   }
   apply_decision(d, s);
+}
+
+// L8 withdraws an offer, a deferral or the active binding (D7: its apply
+// timeout or gesture limit passed; D4: replaced or revoked).
+void Shell::handle_cast(const BindingWithdrawn& w, ShellState& s) {
+  const auto& g = s.grant;
+  if (w.control != g.control || w.device_session != g.device_session ||
+      w.experience_epoch != g.experience_epoch)
+    return;
+  if (s.deferred.binding_revision == w.binding_revision) s.deferred = {};
+  if (g.binding_revision != w.binding_revision) return;
+  s.awaiting = s.active = s.held = false;
+  s.carry = 0;
+  s.carry_first = s.carry_last = 0;
 }
 
 // End of gesture, a local input in mailbox order (M0 host profile; the device
@@ -103,27 +128,96 @@ void PeripheralHost::handle_cast(const FaceRequest& req,
       req;  // Driver controls receipt delivery and the physical sequence cut.
 }
 
+// The receipt arrives on the same ordered stream as the turns (D6), so the
+// cut is checked against the turns already seen. Every outcome is reported.
 void Shell::handle_cast(const FaceReceipt& r, ShellState& s) {
-  const auto& d = s.grant;
+  const auto d = s.grant;
   if (!s.awaiting || r.control != d.control ||
       r.device_session != d.device_session ||
       r.experience_epoch != d.experience_epoch ||
       r.binding_revision != d.binding_revision)
     return;
   s.awaiting = false;
-  if (r.reason != ok || r.through_sequence < s.last ||
-      s.now >= d.valid_until_ns)
-    return;
+  if (!r.through_sequence)
+    return report(s, d, system_ivxapi_Reason_Reason_INVALID);
+  if (r.reason != ok) return report(s, d, r.reason);
+  if (s.now >= d.valid_until_ns)
+    return report(s, d, system_ivxapi_Reason_Reason_EXPIRED);
+  if (r.through_sequence < s.last)
+    return report(s, d, system_ivxapi_Reason_Reason_STALE);
   s.last = r.through_sequence;
   s.active = true;
-  cast(s.peers->policy,
-       BindingApplied{r.control, r.device_session, r.experience_epoch,
-                      r.binding_revision, ok});
+  report(s, d, ok);
 }
 
+// L8 (D4): an applied FM binding becomes the Radio's grant; the binding it
+// replaces is withdrawn from the Radio first.
 void Experience::handle_cast(const BindingApplied& a, ExperienceState& s) {
+  s.reports[s.report_count++ % s.reports.size()] = a;
+  if (a.reason != ok) return;
   s.applied = a;
+  const BindingDescriptor* d = nullptr;
+  for (unsigned i = 0; i < std::min<unsigned>(s.offer_count, s.offers.size()); ++i)
+    if (s.offers[i].binding_revision == a.binding_revision &&
+        s.offers[i].control == a.control)
+      d = &s.offers[i];
+  if (!d) return;
+  auto& g = s.granted;
+  if (g.binding_revision && g.control == d->control) {
+    cast(s.peers->radio,
+         BindingWithdrawn{g.control, g.device_session, g.experience_epoch,
+                          g.binding_revision,
+                          system_ivxapi_Reason_Reason_CANCELED_BY_OWNER});
+    g = {};
+  }
+  if (d->mode != fm) return;
+  g = *d;
+  cast(s.peers->radio, ServiceGrant{d->control, d->device_session,
+                                    d->experience_epoch, d->binding_revision,
+                                    d->target, d->valid_until_ns});
 }
+
+namespace {
+// D5, D9: one request for the detents [first, last], with the expected
+// revision read now and a deadline of the budget or the lease, the earlier.
+void send_step(ShellState& s, int64_t detents, uint64_t first, uint64_t last) {
+  const auto& d = s.grant;
+  if (!detents || s.mirror.reason != ok || s.now >= s.mirror.valid_until_ns ||
+      s.mirror.state_revision < d.state_revision)
+    return;
+  s.pending_revision = s.mirror.state_revision;
+  s.expected_hz =
+      static_cast<int64_t>(s.mirror.frequency_hz) + detents * 200000;
+  s.outcome = {};
+  TuneStep t{};
+  t.request_id = ++s.request;
+  t.service_epoch = d.service_epoch;
+  t.provider_session = d.provider_session;
+  t.profile_session = d.profile_session;
+  t.target = d.target;
+  t.expected_state_revision = s.mirror.state_revision;
+  t.deadline_ns = std::min(s.now + operation_budget_ns, d.valid_until_ns);
+  t.detents = static_cast<int32_t>(detents);
+  t.control = d.control;
+  t.device_session = d.device_session;
+  t.first_sequence = first;
+  t.last_sequence = last;
+  t.experience_epoch = d.experience_epoch;
+  t.binding_revision = d.binding_revision;
+  t.catalog_revision = d.catalog_revision;
+  t.permission_revision = d.permission_revision;
+  cast(s.peers->radio, t);
+}
+
+// The request in flight ended: what was summed meanwhile goes out as one.
+void flush(ShellState& s) {
+  const auto detents = s.carry;
+  const auto first = s.carry_first, last = s.carry_last;
+  s.carry = 0;
+  s.carry_first = s.carry_last = 0;
+  if (first && s.active && s.grant.mode == fm) send_step(s, detents, first, last);
+}
+}  // namespace
 
 void Shell::handle_cast(const RawTurn& t, ShellState& s) {
   const auto& d = s.grant;
@@ -137,27 +231,23 @@ void Shell::handle_cast(const RawTurn& t, ShellState& s) {
       t.received_ns > s.now || !t.detents || t.detents < -8 || t.detents > 8) {
     s.active = s.held = false;
     s.deferred = {};
+    s.carry = 0;
+    s.carry_first = s.carry_last = 0;
     return;
   }
   s.held = true;
   if (d.mode == map) {
+    // D10: fenced by binding revision and device session, not the radio's scope.
     cast(s.peers->camera,
          ZoomStep{d.activity, d.target, d.device_session, d.control, t.sequence,
                   t.detents, d.experience_epoch, d.binding_revision,
-                  d.profile_session, d.valid_until_ns, d.permission_revision,
-                  d.service_epoch, d.provider_session, d.catalog_revision});
-  } else if (s.mirror.reason == ok && s.now < s.mirror.valid_until_ns &&
-             s.mirror.state_revision >= d.state_revision) {
-    s.pending_revision = s.mirror.state_revision;
-    s.expected_hz =
-        static_cast<int64_t>(s.mirror.frequency_hz) + t.detents * 200000;
-    s.outcome = {};
-    cast(s.peers->radio,
-         TuneStep{++s.request, d.service_epoch, d.provider_session,
-                  d.profile_session, d.target, s.mirror.state_revision,
-                  d.valid_until_ns, t.detents, d.control, d.device_session,
-                  t.sequence, d.experience_epoch, d.binding_revision,
-                  d.catalog_revision, d.permission_revision});
+                  d.profile_session, d.valid_until_ns, d.permission_revision});
+  } else if (s.pending_revision) {  // D5: in flight, so sum
+    if (!s.carry_first) s.carry_first = t.sequence;
+    s.carry += t.detents;
+    s.carry_last = t.sequence;
+  } else {
+    send_step(s, t.detents, t.sequence, t.sequence);
   }
 }
 
@@ -190,9 +280,17 @@ bool eligible(const TuneStep& t, const RadioState& s) {
          t.catalog_revision == s.catalog_revision;
 }
 
+RadioState::Kept* refused_outcome(RadioState& s, uint64_t request) {
+  for (unsigned i = 0; i < std::min<unsigned>(s.refused_count, s.refused.size()); ++i)
+    if (s.refused[i].outcome.request_id == request &&
+        in_scope(s.refused[i].request, s.sample))
+      return &s.refused[i];
+  return nullptr;
+}
+
 // The whole operation, field by field (IVX-API §6): target, parameters,
-// sequence, binding, preconditions and deadline.
-static_assert(sizeof(TuneStep) == 112,
+// sequence range, binding, preconditions and deadline.
+static_assert(sizeof(TuneStep) == 120,
               "TuneStep changed: compare the new fields in same_operation");
 bool same_operation(const TuneStep& a, const TuneStep& b) {
   return a.request_id == b.request_id && a.service_epoch == b.service_epoch &&
@@ -201,7 +299,9 @@ bool same_operation(const TuneStep& a, const TuneStep& b) {
          a.expected_state_revision == b.expected_state_revision &&
          a.deadline_ns == b.deadline_ns && a.detents == b.detents &&
          a.control == b.control && a.device_session == b.device_session &&
-         a.sequence == b.sequence && a.experience_epoch == b.experience_epoch &&
+         a.first_sequence == b.first_sequence &&
+         a.last_sequence == b.last_sequence &&
+         a.experience_epoch == b.experience_epoch &&
          a.binding_revision == b.binding_revision &&
          a.catalog_revision == b.catalog_revision &&
          a.permission_revision == b.permission_revision;
@@ -213,13 +313,48 @@ TuneOutcome refusal(const TuneStep& t, system_ivxapi_Reason reason) {
   return {t.request_id, t.service_epoch, t.provider_session, t.profile_session,
           t.target,     1, system_ivxapi_Phase_Phase_DENIED,  reason, 0, 0};
 }
+
+// The reason a request that passed the authority check is refused, in the
+// order of the v0.2 oracle; OK when it is admitted.
+system_ivxapi_Reason admission(const TuneStep& t, const RadioState& s,
+                               bool below_mark) {
+  using R = system_ivxapi_Reason;
+  const auto& m = s.sample;
+  if (below_mark) return R::system_ivxapi_Reason_Reason_STALE;  // D3
+  if (s.now >= t.deadline_ns) return R::system_ivxapi_Reason_Reason_EXPIRED;
+  const unsigned c = static_cast<unsigned>(t.control);
+  if (c >= s.grants.size()) return R::system_ivxapi_Reason_Reason_INVALID;
+  const auto& g = s.grants[c];
+  const uint64_t floor =
+      t.device_session == s.consumed_session[c] ? s.consumed_sequence[c] : 0;
+  if (!g.binding_revision || t.binding_revision != g.binding_revision ||
+      t.device_session != g.device_session ||
+      t.experience_epoch != g.experience_epoch || s.now >= g.valid_until_ns ||
+      t.deadline_ns > g.valid_until_ns || t.first_sequence <= floor)
+    return R::system_ivxapi_Reason_Reason_STALE;  // D4: against L8's grant
+  const uint64_t span = t.last_sequence - t.first_sequence + 1;
+  const int64_t magnitude = t.detents < 0 ? -int64_t{t.detents} : t.detents;
+  if (!t.first_sequence || t.last_sequence < t.first_sequence || !t.detents ||
+      static_cast<uint64_t>(magnitude) > 8 * span)
+    return R::system_ivxapi_Reason_Reason_INVALID;
+  if (t.expected_state_revision != m.state_revision)
+    return R::system_ivxapi_Reason_Reason_STALE;
+  const int64_t next = static_cast<int64_t>(m.frequency_hz) +
+                       static_cast<int64_t>(t.detents) * fm_step_hz;
+  if (next < fm_low_hz || next > fm_high_hz)
+    return R::system_ivxapi_Reason_Reason_INVALID;
+  if (s.kept == s.outcomes.size()) return R::system_ivxapi_Reason_Reason_BUSY;
+  return ok;
+}
 }  // namespace
 
 // The provider owns admission and the effect (IVX-INF §5 steps 2-5, IVX-API §6
-// admission). Authority is checked before any record is read or reserved. An
-// exact retry of a recorded request gets its recorded outcome, before the
-// current revision is considered, and never a second tune; changed content
-// under the same key gets CONFLICT and leaves the record alone.
+// admission). Authority is checked before any record is read or reserved: a
+// sender without it is answered in its own scope and neither spends nor reads
+// an ID. An exact retry of a recorded request (admitted or refused) gets its
+// recorded outcome and never a second tune; changed content under the same key
+// gets CONFLICT and leaves the record alone. Every other refusal is recorded
+// and sent (D1); every new ID raises the high-water mark (D3).
 void Radio::handle_cast(const TuneStep& t, RadioState& s) {
   ++s.tunes;
   s.last = t;
@@ -229,33 +364,35 @@ void Radio::handle_cast(const TuneStep& t, RadioState& s) {
     send(refusal(t, system_ivxapi_Reason_Reason_STALE));
     return;
   }
-  if (const auto* kept = kept_outcome(s, t.request_id)) {
-    send(same_operation(kept->request, t)
-             ? kept->outcome
+  const RadioState::Kept* known = kept_outcome(s, t.request_id);
+  if (!known) known = refused_outcome(s, t.request_id);
+  if (known) {
+    send(same_operation(known->request, t)
+             ? known->outcome
              : refusal(t, system_ivxapi_Reason_Reason_CONFLICT));
     return;
   }
-  if (s.kept == s.outcomes.size()) {  // no capacity reserved: busy
-    send(refusal(t, system_ivxapi_Reason_Reason_BUSY));
+  const bool below_mark = t.request_id <= s.highest;
+  s.highest = std::max(s.highest, t.request_id);
+  const auto reason = admission(t, s, below_mark);
+  if (reason != ok) {
+    auto& r = s.refused[s.refused_count++ % s.refused.size()];
+    r = {t, refusal(t, reason)};
+    send(r.outcome);
     return;
   }
+  const unsigned c = static_cast<unsigned>(t.control);
+  s.consumed_session[c] = t.device_session;
+  s.consumed_sequence[c] = t.last_sequence;
   auto& k = s.outcomes[s.kept++];
   k.request = t;
   auto& o = k.outcome;
   o = {t.request_id, m.service_epoch, m.provider_session, m.profile_session,
-       m.target, 1, system_ivxapi_Phase_Phase_DENIED, ok, 0, 0};
+       m.target, 1, acknowledged, ok, 0, 0};
   const int64_t next = static_cast<int64_t>(m.frequency_hz) +
                        static_cast<int64_t>(t.detents) * fm_step_hz;
-  if (t.expected_state_revision != m.state_revision)
-    o.reason = system_ivxapi_Reason_Reason_STALE;
-  else if (s.now >= t.deadline_ns)
-    o.reason = system_ivxapi_Reason_Reason_EXPIRED;
-  else if (!t.detents || next < fm_low_hz || next > fm_high_hz)
-    o.reason = system_ivxapi_Reason_Reason_INVALID;
-  else
-    o.phase = acknowledged;
   send(o);
-  if (o.phase != acknowledged || s.withhold) return;
+  if (s.withhold) return;
   // The tuner applied the step. Publish the observed state, then confirm the
   // request against that observation.
   const auto base = m.state_revision;
@@ -274,6 +411,22 @@ void Radio::handle_cast(const TuneStep& t, RadioState& s) {
   o.effect_revision = m.state_revision;
   o.evidence_id = m.stream_sequence;
   send(o);
+}
+
+// D4: the grants come from L8 only, for this provider's target.
+void Radio::handle_cast(const ServiceGrant& g, RadioState& s) {
+  const unsigned c = static_cast<unsigned>(g.control);
+  if (c >= s.grants.size() || g.target != s.sample.target ||
+      g.binding_revision <= s.grants[c].binding_revision)
+    return;
+  s.grants[c] = g;
+}
+
+void Radio::handle_cast(const BindingWithdrawn& w, RadioState& s) {
+  const unsigned c = static_cast<unsigned>(w.control);
+  if (c < s.grants.size() && s.grants[c].binding_revision &&
+      s.grants[c].binding_revision <= w.binding_revision)
+    s.grants[c] = {};
 }
 
 // Deadline timer on the provider's logical clock: a dispatched request with
@@ -299,8 +452,10 @@ RadioSnapshot Radio::handle_call(const ReadRadio& q, RadioState& s) {
 }
 RadioOffer Radio::handle_call(const DescribeRadio&, RadioState&) { return {}; }
 TuneOutcome Radio::handle_call(const ReadOutcome& q, RadioState& s) {
-  if (in_scope(q, s.sample))
+  if (in_scope(q, s.sample)) {
     if (const auto* kept = kept_outcome(s, q.request_id)) return kept->outcome;
+    if (const auto* r = refused_outcome(s, q.request_id)) return r->outcome;
+  }
   TuneOutcome missing{};
   missing.request_id = q.request_id;
   missing.reason = system_ivxapi_Reason_Reason_NOT_FOUND;
@@ -334,6 +489,8 @@ void Shell::handle_cast(const RadioInvalidated& i, ShellState& s) {
     s.mirror = {};
     s.active = s.awaiting = s.held = false;
     s.deferred = {};
+    s.carry = 0;
+    s.carry_first = s.carry_last = 0;
   }
 }
 
@@ -355,6 +512,7 @@ void Shell::handle_cast(const TuneOutcome& o, ShellState& s) {
       s.mirror = {};
       s.active = false;
     }
+    flush(s);
     return;
   }
   if (o.reason != ok || s.now >= s.grant.valid_until_ns ||
@@ -368,6 +526,7 @@ void Shell::handle_cast(const TuneOutcome& o, ShellState& s) {
              s.mirror.frequency_hz == s.expected_hz) {
     s.outcome = o;
     s.pending_revision = 0;
+    flush(s);
   }
 }
 
