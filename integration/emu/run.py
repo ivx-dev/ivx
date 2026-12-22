@@ -123,7 +123,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", required=True, help="image build name in the deploy directory")
     ap.add_argument("--target", default="vm", help="vm (own QEMU per boot) or board:USER@HOST")
-    ap.add_argument("--cases", default=",".join(C.ORDER))
+    ap.add_argument("--cases", default="", help="default: every case that runs on the target's kind")
     ap.add_argument("--boots", type=int, default=3, help="boots in a row a PASS needs (board: runs, no reboot)")
     ap.add_argument("--artifact", action="append", default=[], metavar="NAME=PATH@COMMIT")
     ap.add_argument("--prepare", default="", help="a shell line run on the target after each boot, before the "
@@ -134,7 +134,11 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "reports", "emu"))
     args = ap.parse_args()
 
-    case_ids = [c.strip().upper() for c in args.cases.split(",") if c.strip()]
+    if args.cases:
+        case_ids = [c.strip().upper() for c in args.cases.split(",") if c.strip()]
+    else:
+        kind = "board" if args.target.startswith("board:") else "vm"
+        case_ids = [c for c in C.ORDER if C.load(c) is None or kind in C.load(c).TARGETS]
     mods = {c: C.load(c) for c in case_ids}
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     given = dict(a.split("=", 1) for a in args.artifact)
