@@ -5,13 +5,18 @@ result for each case. Subject s-223d3b6a (ivx-sitl-emu).
 
 ```sh
 scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261222152314 \
-    --artifact aud-graph-check=/bigdata/work/ivx-emu/artifacts/aud-graph-check@5a7e267
+    --artifact aud-graph-check=/path/to/aud-graph-check@5a7e267
 scripts/ci emu --image NAME --cases E01,E02 --boots 3
-scripts/ci emu --image NAME --target board:root@192.168.1.144 --cases E01,E04
+scripts/ci emu --image NAME --target board:USER@HOST --cases E01,E04
 python3 -m unittest discover -s integration/emu/tests      # the rig's own logic, no VM
 ```
 
 It runs only on Pascal, because it needs KVM, the image builds and the emulator library. It is not part of GitHub CI.
+
+
+Where this machine keeps the image builds, the emulator's library (ivxemu) and the built tools is never written in
+this public repository. Set `IVX_DEPLOY`, `IVX_EMU` and `IVX_ARTIFACTS` in the environment, or as `KEY=VALUE` lines in
+`integration/emu/local.env` (ignored by git); the environment wins. Unset, a VM run is NOT_RUNNABLE and says which.
 
 ## What a run does
 

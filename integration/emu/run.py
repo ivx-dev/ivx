@@ -3,7 +3,7 @@
 image build and leaves a checkable result per case (README.md).
 
     scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261222152314 [--cases E01,E02] [--boots 3]
-                   [--target vm | board:root@192.168.1.144]
+                   [--target vm | board:USER@HOST]
                    [--artifact aud-graph-check=/path/to/aud-graph-check@<ivx-hmi commit>]
 """
 import argparse
@@ -23,7 +23,23 @@ from evidence import Recorder         # noqa: E402
 from results import aggregate, exit_code  # noqa: E402
 import targets as T                   # noqa: E402
 
-ARTIFACTS = "/bigdata/work/ivx-emu/artifacts"
+# Where this machine keeps the image builds, the emulator's library and the built tools: never in this public
+# repository. From the environment (IVX_DEPLOY, IVX_EMU, IVX_ARTIFACTS), or from integration/emu/local.env
+# (KEY=VALUE lines, ignored by git), or the flags.
+LOCAL_ENV = os.path.join(HERE, "local.env")
+
+
+def local_env(path=LOCAL_ENV):
+    """KEY=VALUE lines of local.env (comments and blank lines skipped); the environment wins over the file."""
+    got = {}
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                got[k.strip()] = v.strip()
+    return {**got, **{k: v for k, v in os.environ.items() if k in got or k.startswith("IVX_")}}
+
 GUEST_DIR = "/tmp/ivx-sitl"
 
 
@@ -36,6 +52,8 @@ def find_artifact(name, given, artifacts_dir):
         if not os.path.isfile(path):
             return {"name": name, "missing": f"{path} not found"}
         return {"name": name, "path": path, "sha256": T.sha256(path), "commit": commit or "unknown"}
+    if not artifacts_dir:
+        return {"name": name, "missing": "no --artifact for it, and no IVX_ARTIFACTS (environment or local.env)"}
     base = os.path.join(artifacts_dir, "ivx-hmi")
     found = []
     if os.path.isdir(base):
@@ -128,9 +146,10 @@ def main():
     ap.add_argument("--artifact", action="append", default=[], metavar="NAME=PATH@COMMIT")
     ap.add_argument("--prepare", default="", help="a shell line run on the target after each boot, before the "
                     "cases: a DELIBERATE ALTERATION (the red demonstration), recorded in run.json")
-    ap.add_argument("--deploy", default=os.environ.get("IVX_DEPLOY", T.DEPLOY))
-    ap.add_argument("--emu", default=os.environ.get("IVX_EMU", T.EMU))
-    ap.add_argument("--artifacts-dir", default=ARTIFACTS)
+    env = local_env()
+    ap.add_argument("--deploy", default=env.get("IVX_DEPLOY"), help="the image builds (IVX_DEPLOY)")
+    ap.add_argument("--emu", default=env.get("IVX_EMU"), help="the emulator's library, ivxemu (IVX_EMU)")
+    ap.add_argument("--artifacts-dir", default=env.get("IVX_ARTIFACTS"), help="the built tools (IVX_ARTIFACTS)")
     ap.add_argument("--out", default=os.path.join(ROOT, "reports", "emu"))
     args = ap.parse_args()
 

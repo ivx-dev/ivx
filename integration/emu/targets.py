@@ -12,8 +12,6 @@ import subprocess
 import sys
 import time
 
-DEPLOY = "/bigdata/work/ivx-emu/build-qemux86-64/tmp/deploy/images/qemux86-64"
-EMU = "/bigdata/work/ivx-emu/emu"
 SLOTS = 8                 # PORTS.md: slot N takes ssh 2240+N and the gateway link 4090+N
 SSH_BASE, GATEWAY_BASE = 2240, 4090
 
@@ -154,9 +152,11 @@ class BoardTarget(Target):
         return out
 
 
-def resolve_image(name, deploy=DEPLOY):
+def resolve_image(name, deploy):
     """The image by build name: <deploy>/<name>.wic.vmdk, its real file (a short name is a link to a stamped
     build: the stamped name is recorded), the kernel built beside it."""
+    if not deploy:
+        raise NotRunnable("where the image builds are is not set: IVX_DEPLOY (environment or integration/emu/local.env) or --deploy")
     vmdk = os.path.join(deploy, name + ".wic.vmdk")
     if not os.path.exists(vmdk):
         raise NotRunnable(f"image {name!r} not found as {vmdk}")
@@ -196,7 +196,9 @@ class VmTarget(Target):
     and its run directory are never touched."""
     kind = "vm"
 
-    def __init__(self, image, run_root, emu=EMU):
+    def __init__(self, image, run_root, emu):
+        if not emu:
+            raise NotRunnable("where the emulator's library is is not set: IVX_EMU (environment or integration/emu/local.env) or --emu")
         self.image = image
         self.name = f"vm:{image['name']}"
         self.emu = emu
