@@ -23,8 +23,35 @@ OUT = "/tmp/aud-p07"
 CHECKS = 9
 
 
+AUDIOD = "ivx-audiod"
+
+
 def run(ctx):
     return judge(ctx)
+
+
+def audiod_quiet(t, rec):
+    """"absent" (no such unit on this image), "inactive" (there and not running: left so), "stopped" (was running,
+    now stopped) or "running" (would not stop)."""
+    rc, out, _ = t.ssh(rec, f"systemctl list-unit-files --no-legend --no-pager {AUDIOD}.service")
+    if not out.strip():
+        return "absent"
+    rc, out, _ = t.ssh(rec, f"systemctl is-active {AUDIOD}")
+    if out.strip() != "active":
+        return "inactive"
+    t.ssh(rec, f"systemctl stop {AUDIOD}", timeout=30)
+    rc, out, _ = t.ssh(rec, f"systemctl is-active {AUDIOD}")
+    return "running" if out.strip() == "active" else "stopped"
+
+
+def audiod_back(t, rec, was):
+    """Started again when it was stopped here; True when it runs as before (or was not running before)."""
+    if was in ("absent", "inactive"):
+        return True
+    if was == "stopped":
+        t.ssh(rec, f"systemctl start {AUDIOD}", timeout=30)
+    rc, out, _ = t.ssh(rec, f"systemctl is-active {AUDIOD}")
+    return out.strip() == "active"
 
 
 def judge(ctx):
@@ -34,11 +61,18 @@ def judge(ctx):
     mark = t.speaker_mark(rec)
     if mark is None:
         return Outcome(NOT_RUN, f"target {t.name} gave no recording of its sound")
-    # a fresh folder: the tool writes into it and does not make it (without it, it exits 0 having written nothing)
-    rc, out, err = t.ssh(rec, f"rm -rf {OUT}; mkdir -p {OUT}; {ENV} {tool} --out {OUT}", timeout=120)
-    duck = t.speaker_since(rec, mark, "host-duck.wav")
-    # the rig's own dump, straight after the tool, beside the tool's three
-    t.ssh(rec, f"{ENV} pw-dump > {OUT}/rig.json", timeout=30)
+    # the image's audio service writes the same mutes as the tool's policy: beside it, the tool's 'no second writer'
+    # names its writes (ivx-plugin, ivx-hmi b2a8284). Stopped for the tool's run, started again after it, whatever
+    # the run did; a service that will not stop is a red check, not a run to judge.
+    was = audiod_quiet(t, rec)
+    try:
+        # a fresh folder: the tool writes into it and does not make it (without it, it exits 0 having written nothing)
+        rc, out, err = t.ssh(rec, f"rm -rf {OUT}; mkdir -p {OUT}; {ENV} {tool} --out {OUT}", timeout=120)
+        duck = t.speaker_since(rec, mark, "host-duck.wav")
+        # the rig's own dump, straight after the tool, beside the tool's three
+        t.ssh(rec, f"{ENV} pw-dump > {OUT}/rig.json", timeout=30)
+    finally:
+        back = audiod_back(t, rec, was)
     got = {}
     for f in ("summary.txt", "events.txt", "levels.csv") + tuple(f"{d}.json" for d in DUMPS + ("rig",)):
         local = rec.path(f"target-{f}")
@@ -72,6 +106,9 @@ def judge(ctx):
                      + f"; offset {res['offset']} s")
     checks.append(role_check(got))
     checks.append(reference_check(t, rec))
+    if was != "absent":
+        checks.append(check(f"{AUDIOD} stopped for the tool and running again after it",
+                            was == "stopped" and back, f"before: {was}; after: {'active' if back else 'not active'}"))
     ratios = ""
     if os.path.exists(rec.path("host-duck.json")):
         with open(rec.path("host-duck.json")) as fh:

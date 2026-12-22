@@ -7,5 +7,9 @@
  "agl-ivi-demo-qt-ivx-emu-20261222173253": {
   "reference_440": 0.3129,
   "from": "ivx-image 20261222T173640Z, 3 boots 0.31285 (s-63459f43 steps/step2/rig-results.tgz)"
+ },
+ "agl-ivi-demo-qt-ivx-emu-20261222192532": {
+  "reference_440": 0.3129,
+  "from": "20261222T194829Z, 3 boots 0.31285, ivx-audiod stopped for the tool (ivx-image measured 0.3129, s-63459f43 step 3)"
  }
 }
