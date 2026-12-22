@@ -50,14 +50,14 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 
 http_archive(
     name = "protoc_linux_x86_64",
-    build_file_content = 'exports_files(["bin/protoc"])',
+    build_file_content = 'exports_files(["bin/protoc", "include/google/protobuf/empty.proto"])',
     sha256 = "48785a926e73ffa3f68e2f22b14e7b849620c7a1d36809ac9249a5495e280323",
     url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-x86_64.zip",
 )
 
 http_archive(
     name = "protoc_linux_aarch64",
-    build_file_content = 'exports_files(["bin/protoc"])',
+    build_file_content = 'exports_files(["bin/protoc", "include/google/protobuf/empty.proto"])',
     sha256 = "2594ff4fcae8cb57310d394d0961b236190ad9c5efbfdf1f597ea471d424fe79",
     url = "https://github.com/protocolbuffers/protobuf/releases/download/v29.6/protoc-29.6-linux-aarch_64.zip",
 )

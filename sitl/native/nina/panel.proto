@@ -1,0 +1,384 @@
+// panel.proto: her panel over gRPC (the qt-view design, step 1), typed as the platform's own services are (the car's
+// applaunchd, agl-shell, KUKSA: gRPC with typed messages). The same calls as her panel's HTTP (internal/plugins/web:
+// /api/events, /api/state, /api/do, …), for a client that speaks gRPC (a car's Qt/QML head unit, through QtGrpc: typed
+// messages are QML value types there). One model, two encodings: each message is the schema of her panel's HTTP JSON,
+// its fields named by that JSON's keys (json_name), the HTTP routes and bodies unchanged. The adapter answers each call
+// through her panel's HTTP handler in the same process and reads its JSON into these messages; its tests read the
+// typed parts with unknown fields refused, so a key her panel sends that a message here lacks fails them.
+//
+// Both adapters are chosen when she is built: the HTTP one is always there (a browser can look at any build of hers,
+// which the tests use); this one only in a build with the tag grpc (go build -tags grpc), so a build without it
+// carries no gRPC. Both run at once on the same core (internal/plugin: each a plugin with the same Host).
+//
+// No maps (2026-12-21, a car client's review): QtGrpc makes a proto map a QHash that QML cannot read, so each of her JSON's
+// objects keyed by a name is here a list of a message with a string field key: an Arg (a key and its value), a
+// Choices, a Guest. The adapter reads her object into the list and writes the list back as her object (an entry of two
+// fields holds its value in the other one; any other message is the object, its key added). A test refuses any map.
+//
+// Not typed yet, so HTTP only: the guest tickets (/api/guest), the audio (/api/audio, a WebSocket), the debug and static
+// files; in her state's facts every sticky kind but screen (persona, surprises, settings, whatsapp, view, personas,
+// narration); in prefs bubble_points (her voice's distance calibration); and every event kind but those in Event.
+// Each comes when a viewer draws it.
+syntax = "proto3";
+
+package fsttm.panel.v1;
+
+option go_package = "github.com/nina-ai-dev/fsttm-live/api/panel/v1;panelv1";
+
+import "google/protobuf/empty.proto";
+
+// Status: her floor and attention, as /api/state's status and the stream's "status" events carry it.
+message Status {
+  string floor = 1;    // FREEu, FREEs, USER, SYSTEM, BOTHs, BOTHu
+  bool awake = 2;
+  bool hearing = 3;    // an utterance is open
+  bool replying = 4;   // a turn is out to her voice
+  bool speaking = 5;   // her sound is playing
+  bool mind = 6;       // her voice's session is connected
+  int32 pending = 7;   // notes waiting for the floor
+  bool heeding = 8;    // she attends: awake, or her name just heard
+  string ears = 9;     // what hears her name while she sleeps: "local", "cloud", "" (no microphone)
+  bool aside = 10;     // another window of hers in front: she neither hears nor speaks here (not saved)
+}
+
+// Prefs: her preferences (/api/state's prefs; POST /api/prefs takes the fields a patch sets, and answers them all).
+message Prefs {
+  optional bool mic = 1;
+  optional bool voice = 2;
+  optional string voice_name = 3 [json_name = "voice_name"];
+  optional string local = 4;
+  optional string rhvoice = 5;
+  optional string paradee = 6;
+  optional string narration = 7;
+  optional bool wake_word = 8 [json_name = "wake_word"];
+  optional string language = 9;
+  optional bool noise_filter = 10 [json_name = "noise_filter"];
+  optional string mic_front = 11 [json_name = "mic_front"];
+  optional bool mic_dump = 12 [json_name = "mic_dump"];
+  optional double bubble = 13;
+  optional double bubble_slope = 14 [json_name = "bubble_slope"];
+  optional double bubble_offset = 15 [json_name = "bubble_offset"];
+}
+
+// Arg: one of a tool's or an action's own values, by its key: a string, or the JSON text of a value.
+message Arg {
+  string key = 1;
+  string value = 2;
+}
+
+// Choices: what a preference may be (her state's choices: {"local": ["", "paradee"]}: key "local", its values).
+message Choices {
+  string key = 1;
+  repeated string values = 2;
+}
+
+// Facts: what a screen starting needs again (her state's facts). Typed so far: screen, and of her settings the plugins.
+message Facts {
+  Screen screen = 1;
+  repeated Plugin plugins = 2;   // her settings' plugins (facts.settings.plugins), what a view needs of each
+  Endpoints panel = 3;           // where her panel is reached, as bound: her settings show it (a random port, a socket)
+  string account = 4;            // the account she is signed in with (her settings' account; "" none): a profile's name
+}
+
+// Endpoints: her panel's addresses as bound: web "host:port" (port 0 asked: the one picked) or "unix:///path"; grpc
+// the same ("" none). An app that starts her core gives it a socket of its own and a random port: no fixed port.
+message Endpoints {
+  string web = 1;
+  string grpc = 2;
+}
+
+// Plugin: one of her plugins, as a view needs it: its name, its title, and the slots of its cards that are data
+// (its cards.json "data": "settings", "home"): each drawn from its Card (/ui/card, the event ui_card), no code of its own.
+message Plugin {
+  string name = 1;
+  string title = 2;
+  repeated string data = 3;
+}
+
+// Plugins: her settings event's typed part: her plugins, and the account she is signed in with ("" none), as her
+// State's facts have them: a sign-in after a client read her state reaches it here
+message Plugins {
+  repeated Plugin plugins = 1;
+  string account = 2;
+}
+
+message State {
+  Prefs prefs = 1;
+  Status status = 2;
+  repeated Choices choices = 3;
+  Facts facts = 4;
+}
+
+// Guest: a tool's card her screens show (a glyph on the edge, a card over her face, its page beside her).
+message Guest {
+  string kind = 1;    // "music", "timers", "info"
+  string scene = 2;   // its scene (her scenes: the frames behind it)
+  string title = 3;
+  string sub = 4;
+  string text = 5;    // its words
+  int64 at = 6;       // when it came (Unix ms)
+  bool asked = 7;     // her explanation's card, waiting for it
+  bool graph = 8;     // the weather's, with the forecast graph
+  string tool = 9;    // the tool that showed it: its page beside her
+  // args: the tool's own arguments, each a string or the JSON text of a value (a tool's own data, not her panel's)
+  repeated Arg args = 10;
+  string station = 11; // the radio's
+  int64 end = 12;      // a timer's end (Unix ms)
+  bool alarm = 13;
+  string key = 14;     // its key in her screens' record (a kind, or an info card's own)
+}
+
+// Stage: what her stage shows (videos, photos, the weather). Written with no "what": no stage.
+message Stage {
+  string what = 1;
+  repeated Arg o = 2;         // its options (found videos, an album…), each a string or a value's JSON text
+  bool min = 3;               // docked to its glyph
+}
+
+// Screen: what her screens show, kept once by her panel (/api/state's facts.screen, and each "screen" event).
+message Screen {
+  int64 rev = 1;              // its revision; this run's (epoch)
+  int64 epoch = 2;            // when her panel started (Unix ms): a restart told from a change
+  int64 at = 3;               // its last write (Unix s)
+  string from = 4;            // who wrote it last ("": her core)
+  repeated Guest guests = 5;
+  string open_guest = 6;      // json openGuest: the card open ("": none)
+  Stage stg = 7;
+}
+
+// ScreenWrite: a write of what a screen shows (POST /api/screen): the fields set replace the record's, the others stay.
+message ScreenWrite {
+  optional int64 rev = 1;     // the revision it was made from: refused when not the last (ScreenAnswer.error)
+  optional string from = 2;
+  repeated Guest guests = 3;  // replaces them all when any is given
+  optional string open_guest = 4; // "": none open
+  optional Stage stg = 5;         // a Stage with no "what": none
+  repeated Guest put = 6;         // guests set by key against the record as it is (the others kept)
+  repeated string drop = 7;       // guests taken away by key (an open one closed with it)
+  optional string open_was = 8;   // the open card this write saw ("" none): its open_guest applies only when the record's is still that one
+}
+
+// ScreenAnswer: {ok, rev}, or {error, screen} for a write from an older revision (the record as it is now).
+message ScreenAnswer {
+  bool ok = 1;
+  int64 rev = 2;
+  string error = 3;
+  Screen screen = 4;
+}
+
+// Action: what a screen did, as POST /api/do takes it: an action's name and its argument (a string; a value as JSON
+// text, as her screens send it).
+message Action {
+  string action = 1;
+  string arg = 2;
+}
+
+message Turn {
+  int64 turn = 1;
+  string text = 2;    // the person's words (or her note's)
+  bool note = 3;      // a note of hers, not the person's words
+  string context = 4; // her internal note with it
+}
+
+// Said: a piece of her reply as she speaks it ("said"): the pieces of a reply joined are what she has said of it so
+// far; its Reply ("reply_done") is the whole
+message Said {
+  string text = 1;
+}
+
+message Reply {
+  string said = 1;
+  double total_s = 2 [json_name = "total_s"];
+}
+
+message ToolResult {
+  string status = 1;
+  string text = 2;
+}
+
+message Tool {
+  string name = 1;
+  repeated Arg args = 2;  // each a string or a value's JSON text
+  ToolResult result = 3;
+}
+
+message Explanation {
+  string text = 1;
+}
+
+// Card: a plugin's card as data (the qt-view design, step 5): its head and a tree of her catalog's elements (her
+// screens' catalog of elements, by name), with what each tap does. A plugin answers it (its /ui/card, and a plugin event "ui_card" when
+// its state changes); each view draws it its own way (the web with her sheet, Qt with a QML component per element),
+// so a plugin's card works on any of her screens with no code of the plugin's there.
+message Card {
+  string title = 1;
+  string sub = 2;
+  string icon = 3;     // an mdi: icon name
+  string scene = 4;    // one of her scenes (its frames behind the card)
+  bool alert = 5;      // drawn in her warning style (a machine over its warning)
+  repeated Element content = 6;
+}
+
+// Act: what a tap does: a call to the plugin (plugin_call, its path) with the card's named values (each field's,
+// toggle's, choice's, as strings) and its own args over them. Its answer: the plugin's card again, as an event.
+message Act {
+  string path = 1;
+  repeated Arg args = 2;
+}
+
+message Element {
+  oneof kind {
+    Row row = 1;
+    Field field = 2;
+    Slider slider = 3;
+    Toggle toggle = 4;
+    Choice choice = 5;
+    Switch switch = 6;
+    Button button = 7;
+    Note note = 8;
+    Warn warn = 9;
+    Heading heading = 10;
+    Text text = 11;
+    List list = 12;
+    Pill pill = 13;
+    Empty empty = 14;
+    Image image = 15;
+    Code code = 16;
+  }
+}
+
+message Row {           // a line of a form: its label, then its elements
+  string label = 1;
+  repeated Element items = 2;
+}
+message Option {
+  string value = 1;
+  string text = 2;
+  bool on = 3;          // chosen (a choice)
+}
+message Field {         // a text, number, URL or secret field; a choice from a list ("select", its options)
+  string name = 1;
+  string type = 2;      // text, number, url, secret, select
+  string value = 3;
+  string placeholder = 4;
+  optional double min = 5;
+  optional double max = 6;
+  optional double step = 7;
+  int32 max_length = 8 [json_name = "max_length"];
+  repeated Option options = 9;
+}
+message Slider {        // a value on a scale, its number beside it
+  string name = 1;
+  double min = 2;
+  double max = 3;
+  double step = 4;
+  double value = 5;
+}
+message Toggle {        // on or off, sent with the card's values ("true" or "false")
+  string name = 1;
+  bool on = 2;
+}
+message Choice {        // one of a few options (or several: multi), each with its words
+  string name = 1;
+  bool multi = 2;
+  repeated Option options = 3;
+}
+message Switch {        // on or off at once, at a tap
+  bool on = 1;
+  string label = 2;
+  Act act = 3;
+}
+message Button {
+  string text = 1;
+  bool ghost = 2;       // a second action beside the first
+  Act act = 3;
+}
+message Note {          // a small explanation or a result
+  string text = 1;
+  bool error = 2;
+}
+message Warn {          // a caution: what leaves the device, what may cost
+  string text = 1;
+}
+message Heading {
+  string text = 1;
+}
+message Text {          // words in a row, after its controls
+  string text = 1;
+}
+message ListItem {
+  int64 at = 1;         // its time (Unix s), drawn in the view's own time of day ("when")
+  string what = 2;      // its name
+  string text = 3;
+  string mark = 4;      // "chosen", "over" (her warning style), ""
+  Button button = 5;    // its own action (Remove)
+}
+message List {          // things, each with a time, scrolling past its height
+  repeated ListItem items = 1;
+}
+message Pill {          // a state beside a name
+  string text = 1;
+  string state = 2;     // "", open, ruled, ok
+}
+message Empty {         // nothing to show yet
+  string text = 1;
+}
+message Image {
+  string src = 1;       // a data URL, or a path of the plugin's web folder
+  string alt = 2;
+}
+// Code: an image and its text the plugin sends apart, in its own event (event: its kind, data {qr, text}; empty: none),
+// never in its card, its state or its log (a pairing key while a phone reads it)
+message Code {
+  string event = 1;
+}
+
+// PluginCard: a plugin's card, as its event brings it ({"ev": "plugin", "plugin", "event": "ui_card", ...the card}).
+message PluginCard {
+  string plugin = 1;
+  Card card = 2;
+}
+
+// PluginCode: what a Code element shows, from the plugin's own event its element names (a pairing's code and text;
+// none: the code is gone). Any plugin event with no field but qr and text comes as this.
+message PluginCode {
+  string plugin = 1;
+  string event = 2;
+  string qr = 3;     // an image: a data URL
+  string text = 4;
+}
+
+// Event: one event of her panel's stream (/api/events): her status, or one of her events her pages are shown, of the
+// kinds typed here (the rest stay on HTTP).
+message Event {
+  oneof kind {
+    Status status = 1;
+    Screen screen = 2;
+    Prefs prefs = 3;           // "prefs": her preferences changed
+    Turn turn = 4;
+    Reply reply_done = 5;      // her reply, said
+    Tool tool = 6;             // a tool she called, and its result
+    Explanation explanation = 7;
+    PluginCard ui_card = 8;    // a plugin's card, as data (step 5)
+    Plugins plugins = 9;       // her plugins changed (her "settings" event, when it has them)
+    PluginCode code = 10;      // a plugin's code to show (a Code element's), or its end
+    Said said = 11;            // a piece of her reply, as she speaks it
+  }
+}
+
+// Events: a list of her events (her conversation so far; what she did lately), of the kinds typed in Event.
+message Events {
+  repeated Event events = 1;
+}
+
+service Panel {
+  rpc Stream(google.protobuf.Empty) returns (stream Event);   // GET  /api/events
+  rpc GetState(google.protobuf.Empty) returns (State);        // GET  /api/state
+  rpc GetConversation(google.protobuf.Empty) returns (Events); // GET  /api/conversation
+  rpc GetRecent(google.protobuf.Empty) returns (Events);      // GET  /api/recent
+  rpc Do(Action) returns (Status);                            // POST /api/do: refused, InvalidArgument with its words
+  rpc SetPrefs(Prefs) returns (Prefs);                        // POST /api/prefs: refused, InvalidArgument
+  // POST /api/screen. Each write is told to every screen as an Event screen. A write naming the rev it was made from,
+  // when that is not the last, is answered with error and the record as it is now, not a failed call: check error.
+  rpc SetScreen(ScreenWrite) returns (ScreenAnswer);
+}

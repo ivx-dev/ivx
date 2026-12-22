@@ -124,7 +124,7 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; 15 of 15 were killed on 22 December 2026.
+and expects the stack test to fail; with the scenario mutations, 21 of 21 were killed on 22 December 2026.
 It builds the stack once per mutation, too slow for every push, so it is not
 part of `scripts/ci`: it is run before each M0 close step report, and the
 report gives its result.
@@ -133,6 +133,44 @@ report gives its result.
 by binding revision and device session; the native MapCamera accepts any
 ZoomStep and only counts it. The receiver's check comes with the map's first
 real consumer.
+
+## Integrated M0 scenarios (scenarios.cc)
+
+`//sitl/native:scenarios` runs the M0 scenarios of IVX-IMP v0.2 §5.0
+through the same generated stack and the shared L8 reducer, with explicit
+doubles: the host stream, the radio provider, and Nina as her own panel
+stream (`nina/`, her schema unchanged). The driver only delivers input and
+reads; it never sets a node's state to fake an outcome. `scripts/ci sitl`
+runs it twice, compares the two outputs, and keeps the result as
+`reports/sitl/scenarios.jsonl`. Each scenario prints PASS or NOT_RUN with
+its milestone.
+
+- **S01, input switching.** Mid-gesture, the reducer selects navigation. L7
+  reports DEFERRED and keeps tuning. At the gesture end it offers the map
+  face. The old binding's receipt applies nothing, turns before the new
+  receipt do nothing, and only then does a detent zoom.
+- **S02, Nina fails.** Her stream opens a session, and her `ui_card` shows
+  her card and offers L7 a temporary map binding that names that session.
+  The FM grant goes when her binding applies. When her stream ends, L8
+  revokes her card and withdraws her binding (`BindingWithdrawn`, `LOST`).
+  Then:
+  - the next turn does nothing;
+  - the host stream is unbroken and the radio is untouched;
+  - a card arriving after the end opens nothing;
+  - a fresh FM binding gives one confirmed effect;
+  - a delayed request under the old binding is refused STALE.
+
+  **Limit:** the native shell serves one control, so "unrelated native
+  input" is shown as the unbroken input stream, the untouched radio and the
+  working FM binding, not as a second dial. In the oracle, L7 drops Nina's
+  bindings itself (`lose_nina`). Here L8 learns of the loss on her port and
+  withdraws them; the contract carries no Nina session to L7.
+- **S03, S04, S07, S08:** NOT_RUN, with the milestone from
+  `integration/m0-audit.md`. **S05, S06:** NOT_RUN until their contract is
+  decided (s-5d76309d).
+
+`mutate.py` also breaks one scenario rule at a time (S01 ×2, S02 ×4) and
+expects `scenario_test` to fail.
 
 ## Transport per connection, today
 

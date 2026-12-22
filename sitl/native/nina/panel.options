@@ -1,0 +1,7 @@
+# IVX's bounds for decoding Nina's panel stream in the native SITL (nanopb).
+# They are not hers: her schema (panel.proto, unchanged) has no limits.
+fsttm.panel.v1.* max_size:64
+fsttm.panel.v1.* max_count:4
+# Her Element's oneof member `switch` is a C keyword: not decoded here (the
+# port reads no card elements), skipped like an unknown field.
+fsttm.panel.v1.Element.switch type:FT_IGNORE

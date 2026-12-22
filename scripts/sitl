@@ -8,13 +8,14 @@ unset DISPLAY WAYLAND_DISPLAY
 scripts/bazel mod graph --extension_info=usages --lockfile_mode=error >/dev/null
 # Build the native stack first and verify its toolchain before any test runs:
 # the toolchain extension is reproducible, so the lock does not record it.
-scripts/bazel build --lockfile_mode=error //sitl/native:stack @ivx_toolchain//toolchain:sdk_exec
+scripts/bazel build --lockfile_mode=error //sitl/native:stack //sitl/native:scenarios @ivx_toolchain//toolchain:sdk_exec
 sdk_exec=$(pwd)/$(scripts/bazel cquery --lockfile_mode=error --output=files @ivx_toolchain//toolchain:sdk_exec 2>/dev/null | grep '^bazel-out/')
 out=reports/sitl
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp bazel-bin/sitl/native/stack "$tmp/stack"
+cp bazel-bin/sitl/native/scenarios "$tmp/scenarios"
 readelf -d "$tmp/stack" > "$tmp/elf.txt"
 if grep -Ei 'NEEDED.*(libpython|libQt|pyside)' "$tmp/elf.txt"; then
     echo "SITL must run without a Python or Qt runtime" >&2
@@ -38,7 +39,7 @@ if [ "$(cat "$tmp/interp.txt")" != /lib64/ld-linux-x86-64.so.2 ]; then
     exit 1
 fi
 cat "$tmp/compilers.txt" "$tmp/interp.txt" >> "$tmp/elf.txt"
-scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test
+scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test //sitl/native:scenario_test
 # Run only the copied ELF with no runfiles or display, through the SDK loader.
 for n in 1 2; do
     (cd "$tmp" && timeout 15 env -i PATH=/nonexistent "$sdk_exec" ./stack) > "$tmp/$n.jsonl"
@@ -46,7 +47,17 @@ done
 cmp "$tmp/1.jsonl" "$tmp/2.jsonl"
 grep -qx '{"result":"PASS","scope":"native-local"}' "$tmp/1.jsonl"
 cp "$tmp/1.jsonl" "$out/trace.jsonl"
+# The integrated M0 scenarios (IMP v0.2 S01-S08): PASS or NOT_RUN each, twice.
+for n in 1 2; do
+    (cd "$tmp" && timeout 15 env -i PATH=/nonexistent "$sdk_exec" ./scenarios) > "$tmp/s$n.jsonl"
+done
+cmp "$tmp/s1.jsonl" "$tmp/s2.jsonl"
+tail -n 1 "$tmp/s1.jsonl" | grep -q '^{"result":"PASS","scope":"integrated-host"'
+for id in S01 S02 S03 S04 S05 S06 S07 S08; do
+    grep -Eq "^\{\"scenario\":\"$id\",\"result\":\"(PASS|NOT_RUN)\"" "$tmp/s1.jsonl"
+done
+cp "$tmp/s1.jsonl" "$out/scenarios.jsonl"
 cp "$tmp/elf.txt" "$out/elf.txt"
 sha256sum manifests/sources.lock.json bazel-bin/sitl/ivxapi_contract/model.pb \
-    bazel-bin/sitl/native/fc.pb "$out/trace.jsonl" > "$out/sha256.txt"
-cat "$out/trace.jsonl" "$out/sha256.txt"
+    bazel-bin/sitl/native/fc.pb "$out/trace.jsonl" "$out/scenarios.jsonl" > "$out/sha256.txt"
+cat "$out/trace.jsonl" "$out/scenarios.jsonl" "$out/sha256.txt"

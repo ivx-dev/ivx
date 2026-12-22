@@ -21,5 +21,13 @@ struct ExperienceState {
   std::array<system_ivxapi_BindingDescriptor, 8> offers{};  // sent to L7
   unsigned offer_count{};
   system_ivxapi_BindingDescriptor granted{};  // the FM binding the Radio holds
+  // L8's port to Nina's panel stream (nina_port.cc). One stream is one
+  // session; 0 while none is open.
+  struct Nina {
+    uint64_t session{}, sessions{};
+    bool card{};
+    char plugin[64]{}, title[64]{};
+    unsigned withdrawn{};  // BindingWithdrawn sent to L7 for her bindings
+  } nina{};
 };
 }  // namespace system_ivxapi

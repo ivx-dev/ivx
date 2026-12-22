@@ -58,19 +58,51 @@ cc_library(
 )
 
 # Locked PgClient.hh:144 has an unused watcher_instance. Keep it visible.
+# Nina's panel stream schema, hers unchanged (nina/README.md): refused unless
+# it is the revision ivx-docs research/nina/automotive-split.md audited.
+genrule(
+    name = "panel_pb",
+    srcs = ["nina/panel.proto", "nina/panel.options"],
+    outs = [
+        "nina/panel.pb.h",
+        "nina/panel.pb.c",
+        "nina/google/protobuf/empty.pb.h",
+        "nina/google/protobuf/empty.pb.c",
+    ],
+    tools = ["//bazel:protoc", "@nanopb//:plugin", "@protoc_linux_x86_64//:include/google/protobuf/empty.proto"],
+    cmd = """
+        set -eu
+        export NANOPB_PB2_NO_REBUILD=1 LC_ALL=C
+        proto=$(location nina/panel.proto)
+        echo "49064afd8fbb479641091f8fc919498a7d580f431aa42aa675bfe6ac904cbc06  $$proto" | sha256sum -c --quiet
+        wkt=$$(dirname $$(dirname $$(dirname $(location @protoc_linux_x86_64//:include/google/protobuf/empty.proto))))
+        $(location //bazel:protoc) --plugin=protoc-gen-nanopb=$(location @nanopb//:plugin) \\
+            -I $$(dirname $$proto) -I $$wkt --nanopb_opt=-f$(location nina/panel.options) \\
+            --nanopb_out=$(RULEDIR)/nina $$proto google/protobuf/empty.proto
+    """,
+)
+
+cc_library(
+    name = "panel",
+    srcs = ["nina/panel.pb.c", "nina/google/protobuf/empty.pb.c"],
+    hdrs = ["nina/panel.pb.h", "nina/google/protobuf/empty.pb.h"],
+    includes = [".", "nina"],
+    deps = ["@nanopb//:runtime"],
+)
+
 CXX = ["-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wno-error=unused-parameter"]
 
 cc_library(
     name = "fixture",
-    srcs = ["handlers.cc"],
-    hdrs = ["fixture.hh"],
+    srcs = ["handlers.cc", "nina_port.cc"],
+    hdrs = ["fixture.hh", "nina_port.hh"],
     copts = CXX,
-    deps = [":nodes", "@ivx_hmi//experience/attention:policy"],
+    deps = [":nodes", ":panel", "@ivx_hmi//experience/attention:policy"],
 )
 
 cc_binary(
     name = "stack",
-    srcs = ["main.cc"],
+    srcs = ["main.cc", "rig.hh"],
     copts = CXX,
     deps = [":fixture"],
 )
@@ -78,7 +110,24 @@ cc_binary(
 cc_test(
     name = "stack_test",
     size = "small",
-    srcs = ["main.cc"],
+    srcs = ["main.cc", "rig.hh"],
     copts = CXX,
     deps = [":fixture"],
+)
+
+# The integrated M0 scenarios (IMP v0.2 S01-S08) through the generated stack,
+# the shared L8 reducer and explicit doubles (scenarios.cc).
+cc_binary(
+    name = "scenarios",
+    srcs = ["scenarios.cc", "rig.hh"],
+    copts = CXX,
+    deps = [":fixture", ":panel"],
+)
+
+cc_test(
+    name = "scenario_test",
+    size = "small",
+    srcs = ["scenarios.cc", "rig.hh"],
+    copts = CXX,
+    deps = [":fixture", ":panel"],
 )

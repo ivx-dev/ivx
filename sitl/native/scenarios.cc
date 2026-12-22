@@ -1,0 +1,191 @@
+// The integrated M0 scenarios (IVX-IMP v0.2 §5.0, S01-S08) through the
+// generated v0.2 stack, the shared L8 reducer and explicit doubles: the host
+// stream (PeripheralHost), the radio provider (Radio) and Nina (her real
+// panel stream, nina/README.md). No step reaches into a node's state to fake
+// an outcome; the driver only delivers input and reads.
+#include <pb_encode.h>
+
+#include "nina/panel.pb.h"
+#include "nina_port.hh"
+#include "rig.hh"
+
+namespace {
+using namespace system_ivxapi;
+namespace rt = theia::runtime;
+
+constexpr auto deferred = system_ivxapi_Reason_Reason_DEFERRED;
+constexpr auto stale = system_ivxapi_Reason_Reason_STALE;
+constexpr auto confirmed = system_ivxapi_Phase_Phase_CONFIRMED;
+
+// Nina, as her panel stream: each event encoded with her schema and handed to
+// L8's port in L8's own mailbox, as the car client's reader would post it.
+struct NinaDouble {
+  Rig& rig;
+  bool open = true;
+  bool send(const fsttm_panel_v1_Event& e, uint64_t revision = 0) {
+    uint8_t bytes[1024];
+    auto out = pb_ostream_from_buffer(bytes, sizeof bytes);
+    check(pb_encode(&out, fsttm_panel_v1_Event_fields, &e), "encode her event");
+    const size_t size = out.bytes_written;
+    const auto now = read(rig.shell).now;
+    const bool kept = inspect(rig.policy, [&](auto& s) {
+      return nina_frame(s, bytes, size, revision, now);
+    });
+    read(rig.shell);
+    read(rig.host);
+    return kept;
+  }
+  bool status(bool mind) {
+    fsttm_panel_v1_Event e = fsttm_panel_v1_Event_init_zero;
+    e.which_kind = fsttm_panel_v1_Event_status_tag;
+    e.kind.status.mind = mind;
+    e.kind.status.awake = true;
+    return send(e);
+  }
+  bool card(const char* title, uint64_t revision) {
+    fsttm_panel_v1_Event e = fsttm_panel_v1_Event_init_zero;
+    e.which_kind = fsttm_panel_v1_Event_ui_card_tag;
+    std::snprintf(e.kind.ui_card.plugin, sizeof e.kind.ui_card.plugin, "maps");
+    e.kind.ui_card.has_card = true;
+    std::snprintf(e.kind.ui_card.card.title, sizeof e.kind.ui_card.card.title,
+                  "%s", title);
+    return send(e, revision);
+  }
+  // Her stream ends (the call fails UNAVAILABLE, or the process is gone).
+  void end() {
+    open = false;
+    inspect(rig.policy, [](auto& s) {
+      nina_lost(s);
+      return 0;
+    });
+    read(rig.shell);
+  }
+};
+
+// One TuneStep cast to the provider; the outcomes it answered, from its log.
+std::vector<TuneOutcome> submit(Rig& rig, const TuneStep& t) {
+  const unsigned before = read(rig.radio).sent_count;
+  rt::cast(rig.refs.radio, wire(t));
+  const auto r = read(rig.radio);
+  read(rig.shell);
+  std::vector<TuneOutcome> out;
+  for (unsigned i = before; i < r.sent_count; ++i)
+    out.push_back(r.sent[i % r.sent.size()]);
+  return out;
+}
+
+void pass(const char* id) {
+  std::printf("{\"scenario\":\"%s\",\"result\":\"PASS\"}\n", id);
+}
+void not_run(const char* id, const char* why) {
+  std::printf("{\"scenario\":\"%s\",\"result\":\"NOT_RUN\",\"why\":\"%s\"}\n", id,
+              why);
+}
+
+// S01 · Input switching: right dial tunes; the foreground switches to
+// navigation mid-gesture. No detent is retargeted to zoom until the gesture
+// boundary and an acknowledged binding (EXP §7, EXP-T02-07).
+void s01() {
+  std::puts("{\"scenario\":\"S01\",\"name\":\"input switching\"}");
+  Rig rig;
+  rig.turn(11);
+  check(read(rig.radio).applied == 1, "S01: first detent not tuned");
+  rig.propose(select_binding(true, 42, 100));  // the shared reducer picks nav
+  check(last_report(read(rig.policy)).reason == deferred,
+        "S01: mid-gesture offer not deferred");
+  rig.turn(12);
+  rig.counts("S01 held", 2, 0);  // still FM: nothing retargeted to zoom
+  auto s = rig.complete(41, 12);
+  check(s.awaiting && !s.active && read(rig.host).requested.binding_revision == 42,
+        "S01: the gesture end did not offer the face");
+  rig.turn(13);
+  rig.apply(41, 13);  // the old binding's receipt applies nothing
+  check(!read(rig.shell).active, "S01: old receipt applied a binding");
+  rig.turn(14);
+  rig.counts("S01 barrier", 2, 0);  // negative: no zoom before the receipt
+  rig.apply(42, 14);
+  check(last_report(read(rig.policy)).reason == ok &&
+            read(rig.policy).applied.binding_revision == 42,
+        "S01: acknowledged binding not applied");
+  rig.turn(15);
+  rig.counts("S01 zoom", 2, 1);
+  check(read(rig.camera).last.sequence == 15, "S01: zoom from the wrong detent");
+  pass("S01");
+}
+
+// S02 · Nina fails: her task card and its temporary binding, then her stream
+// ends. Dependent grants go, a fresh native FM operation is confirmed once,
+// and nothing outside her binding changes (VAL-IT31/35, API-T07).
+void s02() {
+  std::puts("{\"scenario\":\"S02\",\"name\":\"Nina fails\"}");
+  Rig rig;
+  NinaDouble nina{rig};
+  check(nina.status(true) && read(rig.policy).nina.session == 1,
+        "S02: her stream opened no session");
+  check(nina.card("Zoom the map", 42), "S02: her card ended the stream");
+  auto p = read(rig.policy);
+  check(p.nina.card && std::string(p.nina.title) == "Zoom the map",
+        "S02: her card not shown");
+  check(read(rig.shell).awaiting &&
+            read(rig.host).requested.binding_revision == 42,
+        "S02: her binding not offered");
+  rig.apply(42, 10);
+  check(!read(rig.radio).grants[right].binding_revision,
+        "S02: the FM grant outlived its binding");
+  rig.turn(11);
+  rig.counts("S02 her zoom", 0, 1);
+  const auto stream = read(rig.shell).stream;
+  const auto radio_before = rig.readback();
+  nina.end();
+  p = read(rig.policy);
+  check(!p.nina.session && !p.nina.card && p.nina.withdrawn == 1,
+        "S02: her card or binding not revoked");
+  check(!read(rig.shell).active, "S02: her binding still active");
+  rig.turn(12);
+  rig.counts("S02 after loss", 0, 1);  // negative: no zoom, no tune
+  check(read(rig.shell).stream == stream + 1,
+        "S02: her loss broke the native input stream");
+  const auto radio_after = rig.readback();
+  check(radio_after.state_revision == radio_before.state_revision &&
+            radio_after.frequency_hz == radio_before.frequency_hz,
+        "S02: her loss touched the radio");
+  // A late card from the ended stream opens nothing.
+  check(nina.card("Zoom the map", 44) && read(rig.policy).offer_count == 2,
+        "S02: a card after her loss was offered");
+  // A fresh native FM operation: one effect, confirmed.
+  rig.offer(select_binding(false, 43, 100));
+  rig.apply(43, 12);
+  check(read(rig.radio).grants[right].binding_revision == 43,
+        "S02: no grant for the native binding");
+  rig.turn(13);
+  rig.counts("S02 native", 1, 1);
+  const auto op = read(rig.radio).last;
+  const auto kept = rig.lookup(op.request_id);
+  check(read(rig.radio).applied == 1 && kept.phase == confirmed &&
+            read(rig.shell).mirror.frequency_hz == rig.readback().frequency_hz,
+        "S02: the native operation not confirmed once");
+  // A delayed operation under the old FM binding is refused.
+  TuneStep late = op;
+  late.binding_revision = 41;
+  late.request_id = op.request_id + 1;
+  late.first_sequence = late.last_sequence = 14;
+  late.expected_state_revision = rig.readback().state_revision;
+  const auto out = submit(rig, late);
+  check(out.size() == 1 && out[0].reason == stale && read(rig.radio).applied == 1,
+        "S02: a delayed request under 41 was not refused");
+  pass("S02");
+}
+}  // namespace
+
+int main() {
+  s01();
+  s02();
+  not_run("S03", "M2/M4: the audio capture owner and the phone call service (IMP-WP12/13)");
+  not_run("S04", "M2: the audio focus service (IMP-WP12)");
+  not_run("S05", "M0: Nina's volume request has no contract yet; decision asked on s-5d76309d");
+  not_run("S06", "M0: the vehicle observation has no contract yet; decision asked on s-5d76309d");
+  not_run("S07", "M3/M4: profile identity and contact scope (AI §10, IMP-WP13/15)");
+  not_run("S08", "M5: the Theia package journal (IMP-WP16)");
+  std::puts("{\"result\":\"PASS\",\"scope\":\"integrated-host\",\"run\":\"S01 S02\"}");
+  return 0;
+}

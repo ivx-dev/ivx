@@ -1,10 +1,10 @@
-"""Mutation check for the native stack (run by hand, not by CI): reverts one
-IVX-API-001 v0.2 ruling at a time in sitl/native/handlers.cc, runs
-//sitl/native:stack_test and expects it to fail; the file is restored after.
+"""Mutation check for the native stack (run before each M0 close step report,
+not by CI): reverts one IVX-API-001 v0.2 ruling, or breaks one integrated
+scenario rule, at a time in sitl/native, runs the test that must catch it and
+expects it to fail; the file is restored after.
 Run from the ivx root with IVX_WORKSPACE set: python3 sitl/native/mutate.py"""
 import subprocess, sys, pathlib
-F = pathlib.Path("sitl/native/handlers.cc")
-orig = F.read_text()
+STACK, SCENARIOS = "stack_test", "scenario_test"
 M = [
  ("D1 refusal not recorded", "    r = {t, refusal(t, reason)};\n    send(r.outcome);", "    (void)r;\n    send(refusal(t, reason));"),
  ("D2 changed content re-answered", "    send(same_operation(known->request, t)\n             ? known->outcome", "    send((same_operation(known->request, t) || true)\n             ? known->outcome"),
@@ -22,19 +22,29 @@ M = [
  ("D7 DEFERRED not reported", "    report(s, d, deferred_reason);\n", ""),
  ("D9 deadline is the lease", "t.deadline_ns = std::min(s.now + operation_budget_ns, d.valid_until_ns);", "t.deadline_ns = d.valid_until_ns;"),
 ]
+M = [(name, "handlers.cc", old, new, STACK) for name, old, new in M] + [
+ ("S01 offer applied mid-gesture", "handlers.cc", "  if (s.held) {\n    s.deferred = d;", "  if (false) {\n    s.deferred = d;", SCENARIOS),
+ ("S01 the old binding's receipt applies the new one", "handlers.cc", "      r.experience_epoch != d.experience_epoch ||\n      r.binding_revision != d.binding_revision)\n    return;", "      r.experience_epoch != d.experience_epoch)\n    return;", SCENARIOS),
+ ("S02 her loss withdraws nothing", "nina_port.cc", "    if (d.nina_session != s.nina.session || !d.binding_revision) continue;", "    continue;", SCENARIOS),
+ ("S02 her card outlives her stream", "nina_port.cc", "  s.nina.card = false;\n", "", SCENARIOS),
+ ("S02 a card without a session is offered", "nina_port.cc", "e.which_kind == fsttm_panel_v1_Event_ui_card_tag && s.nina.session)", "e.which_kind == fsttm_panel_v1_Event_ui_card_tag)", SCENARIOS),
+ ("S02 old FM grant kept", "handlers.cc", "    s.grants[c] = {};\n}", "    (void)0;\n}", SCENARIOS),
+]
 survivors = []
-try:
-    for name, old, new in M:
-        assert orig.count(old) == 1, name
+for name, f, old, new, test in M:
+    F = pathlib.Path("sitl/native") / f
+    orig = F.read_text()
+    assert orig.count(old) == 1, name
+    try:
         F.write_text(orig.replace(old, new))
         r = subprocess.run(["nice", "scripts/bazel", "test", "--lockfile_mode=error", "--jobs=12",
-                            "//sitl/native:stack_test"], capture_output=True, text=True)
-        log = pathlib.Path("bazel-testlogs/sitl/native/stack_test/test.log")
-        why = [l for l in log.read_text().splitlines() if "SITL failure" in l] if log.exists() else []
-        killed = r.returncode != 0
-        print(("killed  " if killed else "SURVIVED"), name, "|", (why[0] if why else ("build failed" if "FAILED TO BUILD" in r.stdout + r.stderr else "")), flush=True)
-        if not killed: survivors.append(name)
-finally:
-    F.write_text(orig)
+                            "//sitl/native:" + test], capture_output=True, text=True)
+    finally:
+        F.write_text(orig)
+    log = pathlib.Path("bazel-testlogs/sitl/native") / test / "test.log"
+    why = [l for l in log.read_text().splitlines() if "SITL failure" in l] if log.exists() else []
+    killed = r.returncode != 0
+    print(("killed  " if killed else "SURVIVED"), name, "|", (why[0] if why else ("build failed" if "FAILED TO BUILD" in r.stdout + r.stderr else "")), flush=True)
+    if not killed: survivors.append(name)
 print(f"{len(M)-len(survivors)} of {len(M)} native mutations killed")
 sys.exit(1 if survivors else 0)
