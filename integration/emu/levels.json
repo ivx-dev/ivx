@@ -19,5 +19,9 @@
  "agl-ivi-demo-qt-ivx-emu-20261222215849": {
   "reference_440": 0.3129,
   "from": "ivx-image, 2 boots at load about 25, with the manager socket (s-223d3b6a, 2026-12-22)"
+ },
+ "agl-ivi-demo-qt-ivx-emu-20261222232518": {
+  "reference_440": 0.3129,
+  "from": "20261222T234959Z, boots 1 and 3 at load 23-30 0.31285, every other check passing; boot 2 failed in the target (a foreign mute in the reference window), its host reference not used"
  }
 }
