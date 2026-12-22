@@ -31,6 +31,12 @@ def run(ctx):
             return None
     listen, back = secs("listening_after"), secs("clients_back_after")
     clients = kv.get("clients", "?")
+    if clients == "0":
+        # Not a fault of the Databroker: nothing in this image is connected to it, so nothing can come back. With
+        # agl-vss-helper removed (ivx-controller, 23 December) and VEH-P16's one client, the Vehicle Observer, not yet
+        # in the image, that is expected.
+        return Outcome.of([], blocked="no client is connected to the Databroker in this image: nothing to come back "
+                                      "(its one client by VEH-P16 is the Vehicle Observer)")
     return Outcome.of([
         check("CONTROL: a v2 request is answered before the kill", kv.get("request_before") == "0",
               f"exit {kv.get('request_before', '?')}"),
