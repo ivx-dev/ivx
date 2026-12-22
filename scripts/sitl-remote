@@ -115,4 +115,7 @@ set +e
 "$venv/bin/python" sitl/remote/check_t04.py "$out" sitl/remote/system/ivxapi/component.art | tee "$out/t04-checks.txt"
 rc4=${PIPESTATUS[0]}
 set -e
+# The T04 judge on copies of this run broken one way each (two nodes on one
+# address, a program started twice, the second owner unseen) must fail.
+[ "$rc4" -eq 0 ] && "$venv/bin/python" sitl/remote/check_t04_test.py "$out" sitl/remote/system/ivxapi/component.art | tee -a "$out/t04-checks.txt"
 [ "$rc" -eq 0 ] && [ "$rc4" -eq 0 ]

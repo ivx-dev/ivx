@@ -67,16 +67,21 @@ children, Shell lines from the tuner's pid, a Shell that builds without the rout
   no outcome arrives for that request; the Shell's next turn reads the new generation before it tunes, records the
   lost request as *outcome unknown* (never done, never sent again), and the new generation confirms the next one.
   Fencing of an old generation is T01's step 3.
-- **A second owner:** a second `tuner` with the supervisor child's executable, arguments and environment, started
-  beside it. The requirement is that it is refused.
+- **A duplicate owner, by construction:** T04 as the owner decided it on 23 December 2026 (ivx-docs `32be9dd`): a
+  duplicate owner is prevented by construction (one address per node in the graph, each program started once by the
+  supervisor) and seen by the inventory if one appears. The checks: the generated graph gives every node its own
+  address, with one node per prototype of the model; each program is in the supervisor's tree once and started once.
+  Then a second `tuner` with the supervisor child's executable, arguments and environment is started beside it,
+  outside the supervisor, and the inventory must see it (the Radio's endpoint published twice).
 
-Two of these are not met by the locked Theia, and the run reports them as EXPECTED_FAIL with the reason; T04 is FAIL
-until they are fixed, and a check that starts to pass is reported as UNEXPECTED_PASS:
+One of these is not met by the locked Theia, and the run reports it as EXPECTED_FAIL with the reason; T04 is FAIL
+until it is fixed, and a check that starts to pass is reported as UNEXPECTED_PASS:
 
 - A child held and started again stays held: its next crash is logged `stopped (held path)` and not restarted.
-- Nothing refuses a second owner. `artheia check-addresses` counts node types, not prototypes, so a model with the
-  Radio prototyped twice passes; the runtime binds a name already published; the supervisor does not see a process it
-  did not start. TIPC then gives a caller either owner. The inventory does see it (the endpoint published twice).
+
+Seen and reported, but no longer a T04 requirement: the runtime binds a name already published, so a program started
+outside the supervisor shares the Radio's address and TIPC gives a caller either owner; and `artheia check-addresses`
+counts node types, not prototypes, so a model with the Radio prototyped twice passes it.
 
 Both are reported to Theia on s-e6ae0573.
 

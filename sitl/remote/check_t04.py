@@ -19,11 +19,11 @@ KNOWN_GAPS = {
         "Theia: after tdb terminate (held: restart and watchdog off) and tdb restart, the child stays "
         "held; its next crash is logged 'stopped (held path)' and it is not restarted. Reported on "
         "s-e6ae0573.",
-    "a second owner of an endpoint is refused":
-        "Theia: artheia check-addresses counts node types, not prototypes; the runtime binds a "
-        "published name again and the supervisor does not see an owner it did not start "
-        "(TIPC then routes calls to either). Reported on s-e6ae0573.",
 }
+# PLT-COM-T04 since ivx-docs 32be9dd (the owner's decision of 23 December 2026): a duplicate owner is
+# prevented by construction (one address per node in the graph, each program started once by the
+# supervisor) and seen by the inventory if one appears. It is no longer refused at run time; step 9
+# starts one outside the supervisor so that the inventory can be shown to see it.
 
 executor = json.loads((out / "executor.json").read_text())
 lines = [json.loads(l) for l in (out / "t01-trace.jsonl").read_text().splitlines() if l.strip()]
@@ -190,12 +190,22 @@ second = (out / "second-owner.pid").read_text().strip() if (out / "second-owner.
 radio_type = next(int(e["type_hex"], 16) for p in inventory for e in p["owns"] if e["node"] == "radio")
 pub9 = names(out / "second-owner-names.txt").get((radio_type, instance), 0) if (out / "second-owner-names.txt").exists() else 0
 answered = sorted({l["pid"] for l in ev("9", "radio", "recv_read")})
-check("a second owner of an endpoint is refused",
-      alive == "alive=no" and pub9 == 1 and all(str(p) == sup9 for p in answered),
-      f"second owner pid {second} {alive}, Radio endpoint published {pub9}x, reads answered by {answered} "
-      f"(supervisor's tuner {sup9})")
-check("the inventory sees a second owner (endpoint published more than once)", pub9 >= 2 or alive == "alive=no",
-      f"published {pub9}x")
+# By construction: the graph the supervisor is given has one address per node and one entry per program.
+graph = [(n["name"], n["tipc_type"], int(n["tipc_instance"])) for leaf, _ in leaves(executor)
+         for n in leaf.get("nodes", [])]
+addresses = [(t, i) for _, t, i in graph]
+prototypes = sorted(n for nodes in comps.values() for n in nodes)
+check("by construction: one address per node in the graph, one node per prototype of the model",
+      len(set(addresses)) == len(addresses) and sorted(n for n, _, _ in graph) == prototypes,
+      f"{len(graph)} nodes, {len(set(addresses))} distinct addresses; model prototypes {prototypes}")
+programs = [leaf["name"] for leaf, _ in leaves(executor)]
+started = [l.split()[2] for l in (out / "inventory-ps.txt").read_text().splitlines()[1:] if len(l.split()) >= 4]
+check("by construction: each program once in the supervisor's tree, and started once by it",
+      len(set(programs)) == len(programs) and sorted(started) == sorted(programs),
+      f"tree {sorted(programs)}, supervisor's children {sorted(started)}")
+check("a second owner that appears outside the supervisor is seen by the inventory (endpoint published twice)",
+      pub9 >= 2, f"second owner pid {second} {alive}, Radio endpoint published {pub9}x, reads answered by "
+      f"{answered} (supervisor's tuner {sup9})")
 
 bad = [c for c in checks if c["result"] in ("FAIL", "UNEXPECTED_PASS")]
 gaps = [c for c in checks if c["result"] == "EXPECTED_FAIL"]
