@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess as sp
+
+import product_check
 import xml.etree.ElementTree as ET
 
 
@@ -135,9 +137,13 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     check()
     if options.recipe:
         return
+    unfit = [] if options.sdk else product_check.built(out, profile["machine"], profile["image"])
+    if unfit and target != "emu" and not options.development:
+        raise ValueError("not an image for a car (--development builds one for the bench):\n  " + "\n  ".join(unfit))
     record = {
         "built": started.strftime("%Y-%m-%dT%H:%M:%SZ"), "target": target, "request": request,
         "ivx": workspace,
+        "development": unfit,  # why this image must not go into a car
         "layers": {name: lock[name] for name in names},
         "agl": projects,
         "theia": pins,

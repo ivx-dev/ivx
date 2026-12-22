@@ -68,7 +68,7 @@ class Image(unittest.TestCase):
         self.assertNotIn("THEIA_DIST", pi4)
         self.assertNotIn("ivx-emu.inc", pi4)
 
-    def build(self, tmp, during=None):
+    def build(self, tmp, during=None, unfit=(), development=False):
         """A build with a stand-in for BitBake; returns what it would leave beside the image."""
         work = Path(tmp)
         src, layers = work / "lock/src", work / "lock/agl-tree"
@@ -95,9 +95,10 @@ class Image(unittest.TestCase):
             if during:
                 during(src)
 
-        options = SimpleNamespace(recipe=None, sdk=False)
+        options = SimpleNamespace(recipe=None, sdk=False, development=development)
         real = sp.run
         with patch.dict(os.environ, {"IVX_BUILD_DIR": str(out)}), patch.object(
+                check_image.product_check, "built", return_value=list(unfit)), patch.object(
                 check_image.sp, "run", side_effect=lambda c, **k: bitbake(c, **k) if c[0] == "bash" else real(c, **k)):
             check_image.build(src, "pi4", options, profile, projects, layers, ws.verify, lock, "a" * 40)
         return ws.read_json(out / "tmp/deploy/images/m/i-1.sources.json"), lock
@@ -108,6 +109,15 @@ class Image(unittest.TestCase):
         self.assertEqual(record["layers"], lock)
         self.assertEqual(record["ivx"], "a" * 40)
         self.assertEqual(record["manifest"]["name"], "i-1.manifest")
+
+    def test_development_material_needs_a_development_image(self):
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "not an image for a car(.|\n)*a key"):
+                self.build(tmp, unfit=["a key"])
+            self.assertEqual(list(Path(tmp).rglob("*.sources.json")), [])
+        with TemporaryDirectory() as tmp:
+            record, _ = self.build(tmp, unfit=["a key"], development=True)
+        self.assertEqual(record["development"], ["a key"])
 
     def test_layer_changed_during_the_build_leaves_no_record(self):
         with TemporaryDirectory() as tmp:

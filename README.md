@@ -86,6 +86,14 @@ build directory's `conf/` is generated on every run and never edited. Beside
 the image, `<image>.sources.json` lists every layer's commit, this repository's
 commit and, for the emulator, the SHA-256 of Theia's packages.
 
+A build for a target other than `emu` fails, and leaves no record, if the image
+holds development credentials (KUKSA's public certificates, `.token` and key
+files under `/etc`), allows a login without a password, or has mpd listening
+beyond the loopback. `--development` accepts them for a bench image; the record
+then lists them under `development`, as it does for the emulator. The check
+([product_check.py](scripts/product_check.py)) reads the packages, not files
+made at first boot.
+
 The builder's own paths come from the environment: `IVX_WORKSPACE`,
 `IVX_BUILD_DIR` (kept across lock changes, so a rebuild is incremental),
 `DL_DIR`, `SSTATE_DIR`, `IVX_SSTATE_MIRRORS` (local sstate directories,

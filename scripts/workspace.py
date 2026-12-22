@@ -179,6 +179,8 @@ def main():
     parser.add_argument("--build", action="store_true", help="explicitly request an image build")
     parser.add_argument("--fetch-layers", action="store_true", help="download the locked AGL projects")
     parser.add_argument("--sdk", action="store_true", help="with --build: the image's SDK instead of the image")
+    parser.add_argument("--development", action="store_true",
+                        help="with --build: accept development credentials, open logins and ports (bench only)")
     parser.add_argument("--recipe", help="with --build: one recipe instead of the image")
     parser.add_argument("--bootstrap", action="store_true", help="fetch the host sources before testing")
     args = parser.parse_args()
@@ -186,8 +188,8 @@ def main():
         parser.error("--bootstrap requires run-host-tests")
     if args.command != "build-image" and (args.fetch_layers or args.build):
         parser.error("image options require build-image")
-    if (args.sdk or args.recipe) and not args.build:
-        parser.error("--sdk and --recipe require --build")
+    if (args.sdk or args.recipe or args.development) and not args.build:
+        parser.error("--sdk, --recipe and --development require --build")
     if args.sdk and args.recipe:
         parser.error("choose --sdk or --recipe")
     if args.check and args.command not in ("doctor", "bootstrap"):
