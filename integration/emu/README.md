@@ -1,0 +1,87 @@
+# IVX system tests on the emulator image
+
+One command runs a queue of cases against a named image build, or against the bench board. It leaves a checkable
+result for each case. Subject s-223d3b6a (ivx-sitl-emu).
+
+```sh
+scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261222152314 \
+    --artifact aud-graph-check=/bigdata/work/ivx-emu/artifacts/aud-graph-check@5a7e267
+scripts/ci emu --image NAME --cases E01,E02 --boots 3
+scripts/ci emu --image NAME --target board:root@192.168.1.144 --cases E01,E04
+python3 -m unittest discover -s integration/emu/tests      # the rig's own logic, no VM
+```
+
+It runs only on Pascal, because it needs KVM, the image builds and the emulator library. It is not part of GitHub CI.
+
+## What a run does
+
+- **The image** is found by its build name: `<deploy>/<name>.wic.vmdk`, where `--deploy` defaults to the emulator
+  build's deploy directory. A short name links to a stamped build, and the stamped name is the one recorded. The
+  kernel is the one built beside it. A name that doesn't resolve makes every case NOT_RUN.
+- **Each boot is its own VM.** The rig uses the emulator's own library (`ivxemu.vm` from `--emu`, at its recorded
+  commit), with:
+  - a fresh qcow2 overlay, the image as its read-only backing file;
+  - no display (headless);
+  - the sound card written to a WAV;
+  - the slot's ports (PORTS.md), no forwards and no dials.
+
+  The shared `ivxemu.service` is never touched. The run directory lives in `$XDG_RUNTIME_DIR/ivx-sitl/` and is removed
+  after its logs are copied.
+- **Artifacts** (such as `aud-graph-check`) are given as `--artifact NAME=PATH@COMMIT`. Without that, the rig takes
+  the newest `artifacts/ivx-hmi/<commit>/NAME`, and only if its `NAME.sha256` matches. Each one goes into the guest's
+  `/tmp/ivx-sitl/` and is checked there by its sha256. A case whose artifact is missing is NOT_RUN.
+- **The way in** is the target's, not the case's:
+  - The emulator's guest takes root over ssh with no password (the AGL demo image's development setting, acceptable
+    on the emulator only). Host-key checking is off for that throwaway guest on 127.0.0.1.
+  - The board keeps normal host-key checking: accepted on first use.
+- **`--prepare "shell line"`** runs on the target after each boot, before the cases. It is a deliberate alteration,
+  used for the demonstration that the rig can go red. It is recorded in `run.json`, and the run's folder ends in
+  `-ALTERED`.
+
+## Results
+
+| Status | Meaning |
+|---|---|
+| PASS | every one of `--boots` boots in a row passed (default 3) |
+| FAIL | some boot failed; the result gives the counts and the first reason |
+| BLOCKED | every boot found what the case needs absent from the target. The absence is checked, never assumed, and the result says what was looked for |
+| NOT_RUN | the case couldn't run on some boot (target not up, artifact missing, the rig's own error). Never a PASS |
+
+The exit code is 0 only when every case is PASS or BLOCKED. When a boot has a FAIL, its disk overlay is kept in
+`reports/emu/last-failed-overlay/` (the last failing boot only; `FROM` names the run), and the result names its path.
+
+## Evidence
+
+```
+reports/emu/<UTC stamp>-<image>[-ALTERED]/
+  run.json                          image (name, vmdk, kernel and its sha256), target, slot, runner and emulator
+                                    commits, artifacts (path, sha256, commit), --prepare, summary, exit
+  boots/boot-<n>/                   bringing the target up: commands.jsonl, host-qemu.log, host-serial.log,
+                                    host-vm-events.jsonl
+  <case>/result.json                status, reason, counts, each boot's status
+  <case>/boot-<n>/outcome.json      that boot's checks
+  <case>/boot-<n>/commands.jsonl    every command: where (host|target), argv, exit code, seconds, its output files
+  <case>/boot-<n>/target-journal.txt   journalctl -b from the target
+  <case>/boot-<n>/target-pw-dump.json  sound cases
+  <case>/boot-<n>/host-speaker.wav     sound cases on the VM: what the sound card played during the case
+  <case>/boot-<n>/host-screen.png      screen cases (the compositor's screenshot, or QMP's screendump)
+```
+
+Host and target evidence are kept apart: every command's `where`, and the `host-` and `target-` prefixes on files.
+`reports/` is git-ignored. A step report puts `run.json`, every `result.json` and one boot's full evidence for each
+case on the subject.
+
+## Cases
+
+| Case | Targets | What it shows |
+|---|---|---|
+| E01 boot | vm, board | PipeWire, WirePlumber and agl-compositor active, AGL's audiomixer disabled and inactive. Unit names are read from the target by family (the image masks `wireplumber.service` and runs `wireplumber@<profile>` instances); "unit not found" is reported differently from "inactive" |
+| E02 audio hook | vm, board | `aud-graph-check --hook-check`: a stream nobody registered is muted |
+| E03 audio duck | vm | `aud-graph-check`: 9 of 9 checks, plus the recorded WAV against the tool's own timeline (to be written) |
+| E04 audio duck on the board | board | E03 on the Pi 4, recorded as found (to be written) |
+| E05 System UI | vm, board | BLOCKED while `ivx-system-ui` (ivx-hmi) is not in the image. The emulator's own `ivx-shell` is not the System UI |
+| E06 Nina's window | vm, board | BLOCKED while `nina-car-core` and `nina-car` are not in the image. Once they are: her `ivx.persona/1 ready … nopos` and `applied` lines |
+
+**A new case** is a module in `cases/` with `ID`, `TITLE`, `TARGETS`, `NEEDS`, `SOUND`, `SCREEN` and `run(ctx)`
+returning an `Outcome`. Register it in `cases/__init__.py`. A case uses only `ctx.target.ssh/put/get`, the target's
+recorder `ctx.rec`, and `ctx.artifacts` (name → path in the target). To send a case, put it on s-223d3b6a.
