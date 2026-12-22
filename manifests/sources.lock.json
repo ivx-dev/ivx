@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "file:///bigdata/work/ivx-emu/meta-ivx-emu",
-    "sha": "c71147f95fb2d577155d5b89554eda1645837300",
+    "sha": "247065f92a5beb9e04ff1b3d4a1e6470fe06f114",
     "role": "emulator-layer"
   },
   "meta-mender": {
