@@ -1,0 +1,328 @@
+// The IVX emulator's control service: the one way to drive the emulator, for the
+// extended-controls panel and for tests alike (as the Android Emulator's
+// EmulatorController serves both its UI pages and its test tools).
+//
+// The service owns the QEMU process (QMP), the emulated peripherals (the two Godwit
+// dials over usb-redir), the guest console, and an event trace that can be recorded.
+syntax = "proto3";
+
+package ivxemu.v1;
+
+import "google/protobuf/empty.proto";
+
+// ---- the VM ---------------------------------------------------------------------
+
+enum VmState {
+  VM_STATE_UNSPECIFIED = 0;
+  VM_OFF = 1;        // no QEMU process
+  VM_RUNNING = 2;
+  VM_PAUSED = 3;
+  VM_STARTING = 4;   // QEMU started, QMP not yet answering
+}
+
+enum VmCommand {
+  VM_COMMAND_UNSPECIFIED = 0;
+  VM_START = 1;      // start QEMU (fresh: a new disk overlay on the base image)
+  VM_STOP = 2;       // quit QEMU
+  VM_PAUSE = 3;
+  VM_RESUME = 4;
+  VM_RESET = 5;      // hardware reset
+  VM_POWERDOWN = 6;  // ACPI power button
+}
+
+message VmRequest {
+  VmCommand command = 1;
+  bool fresh = 2;    // VM_START: discard the previous disk overlay (a pristine image)
+}
+
+message Status {
+  VmState state = 1;
+  int32 pid = 2;
+  bool guest_ssh = 3;     // the guest answers ssh (booted far enough to exec)
+  string image = 4;       // the base image
+  string overlay = 5;     // the disk overlay in use
+  string error = 6;       // the last command's error, if any
+  repeated DialState dials = 7;
+  bool recording = 8;
+  string recording_path = 9;
+  GatewayState gateway = 10;
+}
+
+message SnapshotRequest {
+  string name = 1;
+}
+
+// ---- the dials (Godwit, USB HID 303a:4005) ---------------------------------------
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  LEFT = 1;
+  RIGHT = 2;
+}
+
+message DialRef {
+  Side side = 1;
+}
+
+// One knob input. turn: detents, + clockwise; press/release: the push switch;
+// click: press then release; hold_ms: press, hold, release.
+message DialInput {
+  Side side = 1;
+  int32 turn = 2;
+  bool press = 3;
+  bool release = 4;
+  bool click = 5;
+  int32 hold_ms = 6;
+}
+
+message DialPlug {
+  Side side = 1;
+  bool plugged = 2;   // false: unplug (the guest sees a USB disconnect); true: replug
+}
+
+message Rgb {
+  uint32 r = 1;
+  uint32 g = 2;
+  uint32 b = 3;
+}
+
+// What the dial holds, as the head unit last sent it (the dial firmware's state).
+message DialState {
+  Side side = 1;
+  bool plugged = 2;      // offered to QEMU
+  bool connected = 3;    // QEMU attached (the guest enumerated it)
+  bool standby = 4;      // no ring heartbeat for 1.5 s
+  repeated Rgb ring = 5; // the 5 ring LEDs
+  string label = 6;
+  string value = 7;
+  string unit = 8;
+  string sub = 9;
+  string icon = 10;
+  string face_json = 11; // the committed face's fields (flags, color, value_px, ...), JSON
+  uint32 haptics = 12;   // haptic pulses received
+  repeated string icons = 13;
+  bool accepted = 14;    // DialInput: the input reached the guest (interrupt IN armed)
+}
+
+// ---- the guest ------------------------------------------------------------------
+
+message ExecRequest {
+  string command = 1;    // run by the guest's shell (ssh root@guest)
+  int32 timeout_ms = 2;  // default 30 s
+}
+
+message ExecReply {
+  int32 exit_code = 1;
+  string stdout = 2;
+  string stderr = 3;
+}
+
+// ---- the display ----------------------------------------------------------------
+
+// From the guest's compositor when it is up (what the display shows, PNG); otherwise
+// QEMU's scanout (the boot console).
+message ScreenshotRequest {
+  string format = 1;     // "png" (default)
+}
+
+message Screenshot {
+  uint32 width = 1;      // the guest's current scanout size
+  uint32 height = 2;
+  string format = 3;
+  bytes image = 4;
+}
+
+// ---- the vehicle: the FlexRay gateway's stand-in and the VSS it feeds --------------
+//
+// In the car the FlexRay gateway hands the signals to the signal mapper, which puts them
+// into the KUKSA Databroker as VSS; the mapper is the only part that changes from one
+// platform to the next. The emulator injects at that seam: signals are addressed by VSS
+// path, and the gateway stand-in in the guest (ivx-flexgw-sim) publishes them into the
+// Databroker as a provider, as the Android Emulator's car-data page sets VHAL properties
+// over its "car" pipe. The catalog is the Databroker's own: every leaf can be set.
+//
+// The stand-in also provides the actuators no other provider claims: every request the
+// HMI makes is reported (targets), and with echo on the vehicle follows it.
+//
+// A CAN route stays for testing a CAN-based mapper (AGL's sample: the frames of a DBC on
+// can0, mapped by kuksa-can-provider): VehicleSignal, SetSignals, SendRawFrame.
+
+// A VSS value. The stand-in converts it to the leaf's datatype (an integer leaf takes
+// int_value or a whole double_value; a boolean leaf takes bool_value, 0/1 or "true").
+message Value {
+  oneof kind {
+    bool bool_value = 1;
+    sint64 int_value = 2;
+    double double_value = 3;
+    string string_value = 4;
+    Strings strings = 5;
+    Numbers numbers = 6;
+    Bools bools = 7;
+  }
+}
+message Strings { repeated string values = 1; }
+message Numbers { repeated double values = 1; }
+message Bools { repeated bool values = 1; }
+
+message VssLeaf {
+  string path = 1;
+  string type = 2;           // sensor, actuator, attribute
+  string datatype = 3;       // boolean, uint8, float, string, string[], ...
+  string unit = 4;
+  optional double min = 5;
+  optional double max = 6;
+  repeated Value allowed = 7;
+  string description = 8;
+}
+
+message VssCatalog {
+  repeated VssLeaf leaves = 1;
+  string sha256 = 2;         // of the paths and their types
+  string broker = 3;         // the Databroker's name and version
+}
+
+message VssUpdate {
+  map<string, Value> values = 1;
+}
+
+message VssResult {
+  map<string, Value> accepted = 1;   // as published (converted, limited to the leaf's range)
+  repeated string unknown = 2;       // not in the catalog
+  map<string, string> rejected = 3;  // why: wrong type, not an allowed value, the Databroker refused
+  map<string, Value> clamped = 4;    // limited to the leaf's or the datatype's range
+  GatewayState state = 5;
+}
+
+message VssPaths {
+  repeated string paths = 1;
+  bool all = 2;
+  bool can = 3;              // also stop the CAN route's frames
+}
+
+message ActuatorRequest {
+  bool provide = 1;          // claim the actuators no other provider claims (false: give them back)
+  bool echo = 2;             // the vehicle follows every request (current value := requested)
+}
+
+message VehicleSignal {      // CAN route: a DBC signal
+  string name = 1;
+  string message = 2;
+  uint32 frame_id = 3;
+  string unit = 4;
+  double min = 5;
+  double max = 6;
+}
+
+message SignalCatalog {      // CAN route
+  repeated VehicleSignal signals = 1;
+  string dbc = 2;
+  string dbc_sha256 = 3;
+}
+
+message SignalUpdate {       // CAN route
+  map<string, double> values = 1;   // physical values, the DBC's units
+}
+
+message GatewayRequest {
+  bool feed = 1;         // false: the gateway publishes nothing (gateway loss); true: resumes
+  uint32 period_ms = 2;  // what was set is published again every period (0: keep)
+}
+
+message GatewayState {
+  bool connected = 1;    // the stand-in in the guest answers
+  bool feed = 2;
+  uint32 period_ms = 3;
+  uint64 frames = 4;                  // CAN route: frames sent
+  map<string, double> values = 5;     // CAN route: signals on the bus
+  repeated string unknown = 6;        // SetSignals: names the DBC does not have
+  map<string, double> clamped = 7;    // SetSignals: values limited to the DBC's range
+  string error = 8;                   // the last request's error
+  string can = 9;                     // CAN route: interface ("" when the platform has none)
+  uint64 published = 10;              // values published into the Databroker
+  map<string, Value> vss = 11;        // what the stand-in publishes now (set, not released)
+  map<string, Value> targets = 12;    // the last value the HMI requested, per actuator
+  bool broker = 13;                   // the stand-in reaches the Databroker
+  string broker_error = 14;
+  string broker_version = 15;
+  bool provide = 16;
+  bool echo = 17;
+  uint32 claimed = 18;                // actuators the stand-in provides
+  repeated string provided_by_others = 19;
+  uint32 vss_leaves = 20;
+  string last_error = 21;             // the last value the Databroker refused, and why
+  string dbc = 22;
+}
+
+message RawFrame {           // CAN route
+  uint32 id = 1;
+  bytes data = 2;
+}
+
+message VssRequest {
+  repeated string paths = 1;          // empty: every leaf of the catalog
+}
+
+message VssValue {
+  string path = 1;
+  string value = 2;      // as text ("" when not available)
+  bool available = 3;    // the Databroker holds a value
+  int64 timestamp_ms = 4;
+  reserved 5;
+  Value typed = 6;
+  bool published = 7;    // the stand-in publishes it (set from the emulator, not released)
+  bool has_target = 8;   // an actuator the HMI made a request for
+  Value target = 9;
+}
+
+message VssValues {
+  repeated VssValue values = 1;
+}
+
+// ---- the trace ------------------------------------------------------------------
+
+// One thing that happened: source "vm", "qmp", "dial.left", "dial.right", "serial",
+// "panel", "exec", "gateway"; kind a short word; detail_json the rest.
+message Event {
+  int64 t_ms = 1;        // since the service started
+  string source = 2;
+  string kind = 3;
+  string detail_json = 4;
+}
+
+message StreamRequest {
+  bool replay = 1;       // first the service's recent events (the last 500), then live ones
+}
+
+message RecordingRequest {
+  bool on = 1;
+  string path = 2;       // JSON lines; default under the service's run directory
+}
+
+service Emulator {
+  rpc GetStatus(google.protobuf.Empty) returns (Status);
+  rpc SetVm(VmRequest) returns (Status);
+  rpc SaveSnapshot(SnapshotRequest) returns (Status);
+  rpc LoadSnapshot(SnapshotRequest) returns (Status);
+
+  rpc GetDial(DialRef) returns (DialState);
+  rpc SendDialInput(DialInput) returns (DialState);
+  rpc SetDialPlugged(DialPlug) returns (DialState);
+
+  rpc Exec(ExecRequest) returns (ExecReply);
+  rpc GetScreenshot(ScreenshotRequest) returns (Screenshot);
+
+  rpc GetVssCatalog(google.protobuf.Empty) returns (VssCatalog);
+  rpc SetVss(VssUpdate) returns (VssResult);
+  rpc ReleaseVss(VssPaths) returns (GatewayState);
+  rpc GetVss(VssRequest) returns (VssValues);
+  rpc SetActuators(ActuatorRequest) returns (GatewayState);
+  rpc SetGateway(GatewayRequest) returns (GatewayState);
+  rpc GetGateway(google.protobuf.Empty) returns (GatewayState);
+
+  rpc GetSignalCatalog(google.protobuf.Empty) returns (SignalCatalog);   // CAN route
+  rpc SetSignals(SignalUpdate) returns (GatewayState);                   // CAN route
+  rpc SendRawFrame(RawFrame) returns (GatewayState);                     // CAN route
+
+  rpc StreamEvents(StreamRequest) returns (stream Event);
+  rpc SetRecording(RecordingRequest) returns (Status);
+}

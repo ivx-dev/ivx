@@ -96,6 +96,7 @@ def host(root, src, evidence, run_dir):
     plan(src, "pi4")
     evidence["checks"]["release-inventory"] = "PASS"
     run("workspace", [sys.executable, "-m", "unittest", "discover", "-s", "tests"])
+    run("emulator", [sys.executable, "-m", "unittest", "discover", "-s", "integration/emu/tests"])
     run("register", [sys.executable, "validation/check_register.py"], docs)
     run("fm", [sys.executable, "research/infotainment/check_radio.py"], docs)
     for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp"]:

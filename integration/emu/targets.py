@@ -9,8 +9,11 @@ import os
 import shutil
 import socket
 import subprocess
-import sys
 import time
+
+from ivxemu import vm as ivm
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 SLOTS = 8                 # PORTS.md: slot N takes ssh 2240+N and the gateway link 4090+N
 SSH_BASE, GATEWAY_BASE = 2240, 4090
@@ -196,12 +199,9 @@ class VmTarget(Target):
     and its run directory are never touched."""
     kind = "vm"
 
-    def __init__(self, image, run_root, emu):
-        if not emu:
-            raise NotRunnable("where the emulator's library is is not set: IVX_EMU (environment or integration/emu/local.env) or --emu")
+    def __init__(self, image, run_root):
         self.image = image
         self.name = f"vm:{image['name']}"
-        self.emu = emu
         self.run_root = run_root
         self.slot, self._slot_lock = take_slot(os.path.join(os.path.dirname(run_root), "slots"))
         self.port = SSH_BASE + self.slot
@@ -209,16 +209,14 @@ class VmTarget(Target):
         self.ssh_opts = ["-p", str(self.port), "-o", "StrictHostKeyChecking=no",
                          "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
                          "-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
-        if emu not in sys.path:
-            sys.path.insert(0, emu)
-        from ivxemu import vm as ivm          # noqa: E402 (the emulator's own library, from IVX_EMU)
         self._ivm = ivm
         self.vm = None
         self.run_dir = None
 
     def describe(self):
         return {"kind": self.kind, "name": self.name, "image": self.image, "slot": self.slot,
-                "ssh_port": self.port, "emulator": self.emu, "emulator_commit": git_rev(self.emu)}
+                "ssh_port": self.port, "emulator": "integration/emu/ivxemu",
+                "emulator_commit": git_rev(HERE, own="ivxemu")}
 
     def boot(self, rec, boot_n, timeout=240):
         self.run_dir = os.path.join(self.run_root, f"boot-{boot_n}")

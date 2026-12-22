@@ -11,11 +11,11 @@ scripts/ci emu --image NAME --target board:USER@HOST --cases E01,E04
 python3 -m unittest discover -s integration/emu/tests      # the rig's own logic, no VM
 ```
 
-It runs only on Pascal, because it needs KVM, the image builds and the emulator library. It is not part of GitHub CI.
+It runs only on Pascal, because it needs KVM and the image builds. It is not part of GitHub CI.
 
 
-Where this machine keeps the image builds, the emulator's library (ivxemu) and the built tools is never written in
-this public repository. Set `IVX_DEPLOY`, `IVX_EMU` and `IVX_ARTIFACTS` in the environment, or as `KEY=VALUE` lines in
+Where this machine keeps the image builds and the built tools is never written in
+this public repository. Set `IVX_DEPLOY` and `IVX_ARTIFACTS` in the environment, or as `KEY=VALUE` lines in
 `integration/emu/local.env` (ignored by git); the environment wins. Unset, a VM run is NOT_RUNNABLE and says which.
 
 ## What a run does
@@ -23,8 +23,8 @@ this public repository. Set `IVX_DEPLOY`, `IVX_EMU` and `IVX_ARTIFACTS` in the e
 - **The image** is found by its build name: `<deploy>/<name>.wic.vmdk`, where `--deploy` defaults to the emulator
   build's deploy directory. A short name links to a stamped build, and the stamped name is the one recorded. The
   kernel is the one built beside it. A name that doesn't resolve makes every case NOT_RUN.
-- **Each boot is its own VM.** The rig uses the emulator's own library (`ivxemu.vm` from `--emu`, at its recorded
-  commit), with:
+- **Each boot is its own VM.** The rig uses the emulator's own library (`ivxemu.vm`, in [ivxemu/](ivxemu/README.md),
+  at its recorded commit), with:
   - a fresh qcow2 overlay, the image as its read-only backing file;
   - no display (headless);
   - the sound card written to a WAV;

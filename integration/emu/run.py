@@ -23,8 +23,8 @@ from evidence import Recorder         # noqa: E402
 from results import aggregate, exit_code  # noqa: E402
 import targets as T                   # noqa: E402
 
-# Where this machine keeps the image builds, the emulator's library and the built tools: never in this public
-# repository. From the environment (IVX_DEPLOY, IVX_EMU, IVX_ARTIFACTS), or from integration/emu/local.env
+# Where this machine keeps the image builds and the built tools: never in this public
+# repository. From the environment (IVX_DEPLOY, IVX_ARTIFACTS), or from integration/emu/local.env
 # (KEY=VALUE lines, ignored by git), or the flags.
 LOCAL_ENV = os.path.join(HERE, "local.env")
 
@@ -148,7 +148,6 @@ def main():
                     "cases: a DELIBERATE ALTERATION (the red demonstration), recorded in run.json")
     env = local_env()
     ap.add_argument("--deploy", default=env.get("IVX_DEPLOY"), help="the image builds (IVX_DEPLOY)")
-    ap.add_argument("--emu", default=env.get("IVX_EMU"), help="the emulator's library, ivxemu (IVX_EMU)")
     ap.add_argument("--artifacts-dir", default=env.get("IVX_ARTIFACTS"), help="the built tools (IVX_ARTIFACTS)")
     ap.add_argument("--out", default=os.path.join(ROOT, "reports", "emu"))
     args = ap.parse_args()
@@ -174,8 +173,7 @@ def main():
         if args.target == "vm":
             image = T.resolve_image(args.image, args.deploy)
             out = os.path.join(args.out, f"{stamp}-{image['name']}" + ("-ALTERED" if args.prepare else ""))
-            target = T.VmTarget(image, os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ivx-sitl", stamp),
-                                emu=args.emu)
+            target = T.VmTarget(image, os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ivx-sitl", stamp))
             run["image"] = image
         elif args.target.startswith("board:"):
             target = T.BoardTarget(args.target[len("board:"):])

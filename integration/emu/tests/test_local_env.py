@@ -15,12 +15,12 @@ import targets as T  # noqa: E402
 class LocalEnv(unittest.TestCase):
     def test_the_file_then_the_environment(self):
         with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as fh:
-            fh.write("# a comment\n\nIVX_DEPLOY=/from/file\nIVX_EMU = /emu/file\n")
+            fh.write("# a comment\n\nIVX_DEPLOY=/from/file\nIVX_ARTIFACTS = /tools/file\n")
         try:
-            with mock.patch.dict(os.environ, {"IVX_EMU": "/emu/env"}, clear=False):
+            with mock.patch.dict(os.environ, {"IVX_ARTIFACTS": "/tools/env"}, clear=False):
                 got = run.local_env(fh.name)
             self.assertEqual(got["IVX_DEPLOY"], "/from/file")
-            self.assertEqual(got["IVX_EMU"], "/emu/env")
+            self.assertEqual(got["IVX_ARTIFACTS"], "/tools/env")
         finally:
             os.unlink(fh.name)
 
@@ -28,9 +28,6 @@ class LocalEnv(unittest.TestCase):
         with self.assertRaises(T.NotRunnable) as e:
             T.resolve_image("any", None)
         self.assertIn("IVX_DEPLOY", str(e.exception))
-        with self.assertRaises(T.NotRunnable) as e:
-            T.VmTarget({"name": "x"}, "/tmp", None)
-        self.assertIn("IVX_EMU", str(e.exception))
         self.assertIn("IVX_ARTIFACTS", run.find_artifact("aud-graph-check", {}, None)["missing"])
 
     def test_no_machine_place_in_the_code(self):

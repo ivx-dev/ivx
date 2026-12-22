@@ -1,0 +1,139 @@
+# ivx-emu: the IVX emulator's control service, panel and test library
+
+Modelled on the Android Emulator: the guest display is QEMU's own window, with a narrow
+toolbar docked beside it and an extended-controls window behind its "⋯" button (signals
+only). The panel and the tests both drive the emulator through one gRPC service
+(`proto/ivxemu/v1/emulator.proto`; this directory is the Python package `ivxemu`).
+
+    .venv/bin/python -m ivxemu.service --start      # QEMU, the dials, the gateway link, the console, the toolbar
+    .venv/bin/python -m ivxemu.panel [--extended]   # the toolbar again (if closed); --no-toolbar: only extended
+    IVXEMU_KEEP=1 .venv/bin/python -m pytest -q ivxemu/tests     # tests (start the VM fresh without KEEP)
+
+Run from `integration/emu`. The machine's own places (image, PKI, Mender server) come from `IVXEMU_HOME`,
+in the environment or in `integration/emu/local.env`: see `places.py`.
+
+The venv: `python3 -m venv .venv && .venv/bin/pip install grpcio grpcio-tools PySide6 kuksa-client pytest`;
+the toolbar follows the guest's window with `xdotool` (X11).
+
+| Android Emulator | here |
+| --- | --- |
+| toolbar: power, volume, back/home, screenshot, "⋯" | toolbar: power, reset, volume up/down/mute, voice, previous/next (the steering-wheel switches), screenshot, snapshot, the two rotary knobs, "⋯" |
+| Car data (VHAL over the "car" pipe) | Car data (VSS): power state, gear, speed, engine, pedals, steering, indicators, lights, doors, belts, fuel, battery, range, temperatures, telltales; the gateway's feed on/off (gateway loss) and cycle |
+| — | Steering wheel: every `Vehicle.Cabin.SteeringWheel.Switches.*` leaf, on while held |
+| Location (point, GPX/KML route), Virtual sensors | Location & motion: GNSS point and heading, GPX/KML route playback (with the speed), the IMU |
+| VHAL properties | VSS: every leaf of the Databroker's catalog (filter, by type), its value and age, the HMI's request per actuator; set or release any leaf; the actuator provider and echo |
+| — | CAN mapper: the image's DBC route (signals, raw frames) |
+| Car rotary | Rotary: the two Godwit dials (knob, turn, press, hold, plug), what the head unit shows on them |
+| Snapshots, Bug report | VM (start, stop, reset, snapshots), Guest (a shell), Trace (every event, recordable) |
+| console (telnet localhost 5554) | console: `nc localhost 50071` (`console.py`), token in `~/.ivx_emu_console_auth_token` |
+
+`--page VSS` opens the extended controls on a page.
+
+- `vm.py`: QEMU (qcow2 overlay on the base image, QMP, serial log), and the
+  console display: one size/refresh for the virtio-gpu and the kernel mode, the same
+  numbers as the image's `IVX_DISPLAY_*` (meta-ivx-emu weston-ini-conf).
+- `godwit.py`: an emulated Godwit dial (USB HID 303a:4005 over usb-redir).
+- `service.py`: the service; `client.py`: the test library;
+  `console.py`: the text console.
+- `pki.py`: the emulator's development fleet CA and the factory step that gives a
+  guest its identity (key made in the guest, CSR signed here, theia's certificate contract)
+  and starts the Theia base. `fleet.py`: the local Mender server (accept the device,
+  upload artifacts, deploy, wait).
+- `vehicle.py`: the gateway link (the stand-in's host end) and the VSS readback.
+- `tests/`: the vehicle (the catalog, VSS of every kind including arrays and enums,
+  unknown/rejected/clamped values, a steering-wheel switch, the HMI's v2 and v1 actuator
+  requests with and without echo, gateway loss, a gateway restart, the console, the
+  stand-in's TCP socket, the CAN route through the image's mapper), dials (enumeration,
+  knob input, head-unit face, replug), the display chain (kernel mode, compositor mode,
+  usable area, shell surface, pixels), and the factory base (theia packages, provisioning,
+  the services staying up, com's mutual TLS, the agent enrolled, a side package installed
+  through it).
+
+## Vehicle signals: the FlexRay gateway's stand-in
+
+In the car the FlexRay gateway hands the signals to the signal mapper, which puts them
+into the KUKSA Databroker as VSS. The mapper is the one part that changes from platform to
+platform; above it everything speaks VSS. So the emulator injects at that seam: the panel,
+the console and the tests address signals by VSS path, and the gateway's stand-in in the
+guest (`ivx-flexgw-sim`, meta-ivx-emu) publishes them into the Databroker as a provider
+(KUKSA v2 `PublishValue`), as the Android Emulator's car-data page sets VHAL properties
+over its "car" pipe:
+
+    panel / tests ──gRPC──▶ service ──virtio-serial org.ivx.flexgw.0──▶ ivx-flexgw-sim ──▶ KUKSA Databroker (VSS)
+    console (nc :50071) ──▶ service                       tests on a target ──TCP :4014──▶ ivx-flexgw-sim
+
+- **Every leaf.** The catalog is the Databroker's own (`ListMetadata`): the 1291 leaves of
+  VSS 6.0 (AGL), sensors, actuators and attributes, any datatype (enums by their allowed
+  values, arrays). The stand-in converts a value to the leaf's datatype, limits it to the
+  leaf's range (reported as clamped), refuses what cannot be that leaf (wrong type, not an
+  allowed value) and reports unknown paths. Another platform's catalog comes with its
+  Databroker; nothing here lists signals.
+- **Like a gateway.** What was set is published again every cycle (100 ms) until it is
+  released; the feed can be stopped (gateway loss: nothing is published, the Databroker's
+  timestamps stop); a restarted stand-in gets the emulator's values back.
+- **The vehicle for the actuators.** The stand-in provides (KUKSA v2 provider stream) the
+  actuators no other provider claims (640 of 646 here; AGL's own providers keep theirs),
+  and reads the targets written through the v1 API (what AGL's Qt apps do; read-only, so
+  AGL's v1 services still get them). Every request the HMI makes is reported (`targets`,
+  the VSS page, trace `gateway actuate`); with echo on the vehicle follows it, with echo
+  off a test answers itself.
+- **Readback** reads the Databroker itself (127.0.0.1:15555, the image's TLS CA and its
+  read-only dashboard token), so it shows what the Databroker holds, not what was sent.
+- **The CAN route** stays for testing a CAN-based mapper: DBC signals and raw frames on
+  can0, mapped by the image's kuksa-can-provider (`emu.vehicle.can`, the CAN mapper page).
+  It is off on a platform without a DBC or a CAN interface.
+- The stand-in's token (`/etc/ivx-flexgw-sim/`, scope read provide actuate) is signed with
+  KUKSA's public development key, which the AGL image's Databroker trusts: emulator and
+  development images only.
+
+```python
+emu.vehicle.set({"Vehicle.Speed": 50.0, "Vehicle.LowVoltageSystemState": "ON"}); emu.vehicle.gear("D")
+emu.vehicle.wait_vss("Vehicle.Speed", lambda v: v == 50.0)
+emu.vehicle.wait_target("Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature")   # the HMI asked
+emu.vehicle.feed(False)                                                          # gateway loss
+emu.vehicle.can.set(PT_VehicleSpeed=50)                                          # the CAN route
+```
+
+The console, for scripts and tests in any language (as Android's on 5554; `help` lists
+the commands; an empty token file switches authentication off):
+
+    $ nc localhost 50071
+    auth <token from ~/.ivx_emu_console_auth_token>
+    vss set Vehicle.Speed 50 Vehicle.Powertrain.Transmission.SelectedGear 127
+    vss get Vehicle.Cabin.Door.Row1.*
+    vss targets
+    gateway feed off
+    dial left turn 3
+
+**Tests on a target** (where there is no virtio-serial port) reach the stand-in itself:
+with `IVX_FLEXGW_ARGS="--listen 0.0.0.0:4014"` in `/etc/default/ivx-flexgw-sim` it accepts
+the same JSON-lines protocol over TCP (in the emulator: host 127.0.0.1:14014). Off by
+default: it lets anyone on the network set vehicle signals.
+
+## The factory base and the software installation agent
+
+The image carries the Theia base (IVX-PLT-003): the supervisor and services
+(theia-runtime/theia-services, theia's own RPMs built with the image's SDK), the master
+role's executor tree, etcd, and the Mender client with the update modules theia-release,
+theia-app, theia-swp (Theia releases and apps) and rpm (side packages). The device's
+identity is not in the image, so the supervisor waits for it:
+
+    .venv/bin/python -m ivxemu.pki provision        # identity + start the base
+    .venv/bin/python -m ivxemu.fleet devices        # the agent asks the local server
+    .venv/bin/python -m ivxemu.fleet accept <id>
+
+A side package (an rpm, here the AGL launcher without homescreen) goes through the agent:
+
+    mender-artifact write module-image -T rpm --compatible-types ivx-emu \
+        -n ivx-side-launcher-1.0-ivx1 -f launcher-1.0-ivx1.corei7_64.rpm -o launcher.mender
+    .venv/bin/python -m ivxemu.fleet upload launcher.mender
+    .venv/bin/python -m ivxemu.fleet deploy ivx-side-launcher-1.0-ivx1 <device id>
+
+The server is Mender OSS from ground-station's `mender/server/up.sh` at https://localhost
+(docker.mender.io; the guest reaches it at 10.0.2.2); the admin token comes from
+`mender-admin.env` in `IVXEMU_HOME` (`places.py`). com's gRPC (mutual TLS) is forwarded to
+127.0.0.1:17700; tool certificates: `python -m ivxemu.pki client operator <name>`.
+
+Regenerate the stubs after changing the proto:
+
+    .venv/bin/python -m grpc_tools.protoc -Iivxemu/proto --python_out=. --grpc_python_out=. ivxemu/proto/ivxemu/v1/emulator.proto
