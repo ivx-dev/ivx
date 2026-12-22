@@ -26,20 +26,26 @@ binaries = [Path(b) for b in sys.argv[6:]]
 PAT = re.compile(r"some/?ip|vsomeip|commonapi|ara::com\b|ara/com\b|ara_com\b", re.I)
 CODE = re.compile(r"\.(cc|cpp|c|h|hh|hpp|py|bazel|bzl|art|proto|cmake|txt|bb|bbappend|toml|cfg|in|sh|j2|yml|yaml|json)$"
                   r"|MODULE\.bazel$|CMakeLists\.txt$")
-# What a match is, when it is known not to be a SOME/IP or ara::com dependency.
+# What a match is, when it is known not to be a SOME/IP or ara::com dependency:
+# (tree, file, None for any line or a pattern every matching line must fit, why).
 KNOWN = [
-    ("theia", re.compile(r"^services/com/"),
+    ("ivx", re.compile(r"^sitl/audit/com_deps\.py$"), None,
+     "This audit: its patterns, docstring and explanations."),
+    ("ivx", re.compile(r"^\.github/workflows/remote\.yml$"),
+     re.compile(r"^- name: The SOME/IP and ara::com dependency audit \(PLT-COM-T05\)$"),
+     "The workflow step that runs this audit, by its name only."),
+    ("theia", re.compile(r"^services/com/"), None,
      "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name "
      "of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."),
-    ("theia", re.compile(r"^system/services/com/package\.art$"),
+    ("theia", re.compile(r"^system/services/com/package\.art$"), None,
      "The com Functional Cluster's model: a comment naming the ara::com service-discovery offer its gRPC edge "
      "mirrors."),
-    ("theia", re.compile(r"^testing/scenarios/_selftest/fc_regen_stability/fc_regen_lib\.py$"),
+    ("theia", re.compile(r"^testing/scenarios/_selftest/fc_regen_stability/fc_regen_lib\.py$"), None,
      "Theia's code-regeneration self-test: the com Functional Cluster's C++ namespace (ara::com) as test data."),
-    ("theia", re.compile(r"^services/rds/"),
+    ("theia", re.compile(r"^services/rds/"), None,
      "Theia's rds service: a comment comparing its resolution of {service, instance, event} with ara::com's. "
      "Not in the M0 candidate's closure."),
-    ("artheia", re.compile(r"^artheia/manifest/deployment\.py$"),
+    ("artheia", re.compile(r"^artheia/manifest/deployment\.py$"), None,
      "Artheia's deployment model: a binding option named someip beside tipc (default), dds and ipc, and a comment. "
      "No generator implements it (see bindings)."),
 ]
@@ -69,7 +75,8 @@ for name, root, only in TREES:
         lines = [(i + 1, l.strip()[:160]) for i, l in enumerate(text.splitlines()) if PAT.search(l)]
         if not lines:
             continue
-        why = next((w for t, r, w in KNOWN if t == name and r.search(f)), None)
+        why = next((w for t, r, only_lines, w in KNOWN if t == name and r.search(f)
+                    and (only_lines is None or all(only_lines.search(l) for _, l in lines))), None)
         hits.append({"file": f, "lines": len(lines), "first": lines[0], "known": why})
         if why is None:
             problems.append(f"sources: {name}/{f}:{lines[0][0]} {lines[0][1]}")
