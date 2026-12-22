@@ -2,6 +2,7 @@
 #include "provisional_ports.hh"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -29,9 +30,10 @@ constexpr const char* speed_signal = "Vehicle.Speed";
 constexpr const char* park_signal = "Vehicle.Powertrain.Transmission.IsParkLockEngaged";
 
 // A sample of the current session (car_session clears the others) whose
-// validity has not passed on L8's clock.
+// validity has not passed on L8's clock and whose quality is valid.
 bool fresh(const pv::VehicleObservation& o, uint64_t now) {
-  return o.sample_revision && now < o.valid_until_ns;
+  return o.sample_revision && now < o.valid_until_ns &&
+         o.quality == pv::Quality::valid;
 }
 }  // namespace
 
@@ -116,8 +118,13 @@ pv::CarState car_state(const ExperienceState& s, uint64_t now) {
   const auto& c = s.car;
   if (!fresh(c.speed, now) || !fresh(c.park, now))
     return pv::CarState::state_unknown;
-  if (c.speed.value > 0) return pv::CarState::driving;
-  return c.park.value != 0 ? pv::CarState::parked : pv::CarState::started;
+  // Anything the mapping does not know stands for nothing.
+  if (!std::isfinite(c.speed.value)) return pv::CarState::state_unknown;
+  if (c.park.value != 0 && c.park.value != 1) return pv::CarState::state_unknown;
+  // Moving either way (a signed reverse speed too), or standing unsecured
+  // and able to move at once: driving.
+  if (c.speed.value != 0) return pv::CarState::driving;
+  return c.park.value == 1 ? pv::CarState::parked : pv::CarState::driving;
 }
 
 bool car_reading(const ExperienceState& s, const char* signal, uint64_t now,

@@ -34,10 +34,15 @@ M = [(name, "handlers.cc", old, new, STACK) for name, old, new in M] + [
  ("S05 an acknowledgement told as done", "provisional_ports.cc", "  else if (o.phase == acknowledged)\n    tell(s, o.request_id, \"pending\");", "  else if (o.phase == acknowledged)\n    tell(s, o.request_id, \"done\");", SCENARIOS),
  ("S05 a terminal record reopened", "provisional_ports.cc", "  if (!r || terminal(r->phase) || o.outcome_revision <= r->outcome_revision ||", "  if (!r || o.outcome_revision <= r->outcome_revision ||", SCENARIOS),
  ("S05 the provider applies an old effect", "scenarios.cc", "    if (v.expected_state_revision != state_revision) {", "    if (false) {", SCENARIOS),
- ("S06 expiry not on L8's clock", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns;", "  return o.sample_revision;", SCENARIOS),
+ ("S06 expiry not on L8's clock", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns &&", "  return o.sample_revision &&", SCENARIOS),
  ("S06 a reading kept after expiry", "provisional_ports.cc", "  if (!o || !fresh(*o, now)) return false;", "  if (!o) return false;", SCENARIOS),
  ("S06 a session change keeps the samples", "provisional_ports.cc", "  s.car.speed = s.car.park = {};\n", "", SCENARIOS),
  ("S06 a sample from another session taken", "provisional_ports.cc", "  if (!s.car.session || o.vehicle_session != s.car.session) return;", "  if (!s.car.session) return;", SCENARIOS),
+ ("S06 standing without the lock is started", "provisional_ports.cc", "  return c.park.value == 1 ? pv::CarState::parked : pv::CarState::driving;", "  return c.park.value == 1 ? pv::CarState::parked : pv::CarState::started;", SCENARIOS),
+ ("S06 a non-finite speed taken", "provisional_ports.cc", "  if (!std::isfinite(c.speed.value)) return pv::CarState::state_unknown;\n", "", SCENARIOS),
+ ("S06 only a positive speed drives", "provisional_ports.cc", "  if (c.speed.value != 0) return pv::CarState::driving;", "  if (c.speed.value > 0) return pv::CarState::driving;", SCENARIOS),
+ ("S06 an unmapped lock value taken", "provisional_ports.cc", "  if (c.park.value != 0 && c.park.value != 1) return pv::CarState::state_unknown;\n", "", SCENARIOS),
+ ("S06 quality not checked", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns &&\n         o.quality == pv::Quality::valid;", "  return o.sample_revision && now < o.valid_until_ns;", SCENARIOS),
  ("S06 a write route to the gateway", "provisional.hh", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n    {\"vehicle\", \"gateway\", Kind::Request, \"VehicleCommand\"},\n", SCENARIOS),
 ]
 survivors = []
