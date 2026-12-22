@@ -17,6 +17,9 @@ case "${1:-host}" in
   audit)
     exec scripts/audit-com
     ;;
+  per)
+    exec scripts/sitl-per
+    ;;
   emu) shift; exec python3 integration/emu/run.py "$@" ;;
   image-plan)
     for target in pi4 q6a emu; do

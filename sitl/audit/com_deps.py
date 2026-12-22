@@ -31,6 +31,8 @@ CODE = re.compile(r"\.(cc|cpp|c|h|hh|hpp|py|bazel|bzl|art|proto|cmake|txt|bb|bba
 KNOWN = [
     ("ivx", re.compile(r"^sitl/audit/com_deps\.py$"), None,
      "This audit: its patterns, docstring and explanations."),
+    ("ivx", re.compile(r"^sitl/audit/com_deps_test\.py$"), None,
+     "This audit's own test: it writes the forbidden names into a copy of the tree to show they are caught."),
     ("ivx", re.compile(r"^\.github/workflows/remote\.yml$"),
      re.compile(r"^- name: The SOME/IP and ara::com dependency audit \(PLT-COM-T05\)$"),
      "The workflow step that runs this audit, by its name only."),

@@ -1,4 +1,4 @@
-name: IVX remote (PLT-COM-T01, T02, T04, T05)
+name: IVX remote (PLT-COM-T01, T02, T04, T05, T07's Theia half)
 on:
   push:
     branches: [main]
@@ -51,6 +51,13 @@ jobs:
         run: |
           set -euo pipefail
           scripts/ci audit 2>&1 | tee reports/audit-checks.log
+      - name: PER with etcd away at boot, a refused write, a restart (PLT-COM-T07, Theia's half; the gate stays BLOCKED)
+        if: always()
+        run: |
+          set -euo pipefail
+          # The run takes a private network namespace as an unprivileged user.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          scripts/ci per 2>&1 | tee reports/per-checks.log
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

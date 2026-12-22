@@ -1,0 +1,249 @@
+"""PLT-COM-T07's Theia half: PER on the locked Theia with etcd away at boot, a
+write while it is away, a restart of PER and its resynchronisation.
+
+Evidence on the locked Theia, never the gate: T07's "fail closed for
+permissions and mappings" needs IVX's own configuration class in PER (M1),
+so the gate stays BLOCKED in the ledger. Each step records what PER answered;
+the checks say which of T07's words that answer meets.
+
+Starts its own per and etcd; run it in a private network namespace (TIPC
+names and ports are per namespace), as scripts/sitl-per does:
+  run_t07.py <per binary> <etcd binary> <theia root> <report dir> [mem]
+
+With "mem" PER runs on its in-memory store (THEIA_PER_BACKEND=mem): writes
+are accepted and lost with the process, which the checks must catch (exit 1).
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+per_bin, etcd_bin, theia, out = (Path(a).resolve() for a in sys.argv[1:5])
+from artheia.gen_server.probe import ArtheiaContext  # noqa: E402  (PYTHONPATH: the locked artheia)
+
+NODE, NEVER = "ivx_t07", "ivx_t07_never_written"
+PORT = 2379
+tmp = Path(tempfile.mkdtemp(prefix="t07."))
+steps, checks, findings = [], [], []
+
+
+def step(name, **seen):
+    steps.append({"step": name, "t": round(time.time(), 3), **seen})
+    print(f"step  {name}: {json.dumps(seen, default=str)[:220]}", flush=True)
+
+
+def check(name, ok, detail=""):
+    """One of T07's words, met or not."""
+    checks.append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
+
+
+def finding(name, seen, detail, why):
+    """What PER does that T07's words do not decide, recorded for the M1 PER class: `seen` says whether the
+    behaviour was observed on this run (so a Theia change shows up as `seen: false`)."""
+    findings.append({"finding": name, "seen": bool(seen), "detail": detail, "why": why})
+
+
+b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+
+
+def etcd_up():
+    log = open(tmp / "etcd.log", "a")
+    p = subprocess.Popen([str(etcd_bin), "--data-dir", str(tmp / "etcd-data"),
+                          "--listen-client-urls", f"http://127.0.0.1:{PORT}",
+                          "--advertise-client-urls", f"http://127.0.0.1:{PORT}",
+                          "--listen-peer-urls", "http://127.0.0.1:2380"], stdout=log, stderr=log)
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=1).read()
+            return p
+        except OSError:
+            time.sleep(0.1)
+    raise SystemExit("etcd did not start: " + (tmp / "etcd.log").read_text()[-800:])
+
+
+def etcd_req(path, body):
+    r = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(body).encode())
+    return json.loads(urllib.request.urlopen(r, timeout=3).read())
+
+
+def etcd_get(node):
+    got = etcd_req("/v3/kv/range", {"key": b64(f"/theia/config/{node}".encode())})
+    kv = (got.get("kvs") or [None])[0]
+    if not kv:
+        return None
+    digest, _, config = base64.b64decode(kv["value"]).partition(b"\0")
+    return {"config": config, "digest": digest.decode(), "mod_rev": int(kv["mod_revision"])}
+
+
+def etcd_put(node, digest, config):
+    etcd_req("/v3/kv/put", {"key": b64(f"/theia/config/{node}".encode()), "value": b64(digest + b"\0" + config)})
+
+
+per_log = open(tmp / "per.log", "a")
+env = dict(os.environ, THEIA_NETGRAPH=str(theia / "services/per/test/per_netgraph.json"))
+env.pop("THEIA_PER_BACKEND", None)
+mutant = sys.argv[5] if len(sys.argv) > 5 else ""
+if mutant == "mem":
+    env["THEIA_PER_BACKEND"] = "mem"
+elif mutant:
+    raise SystemExit(f"unknown mutant {mutant!r}")
+
+
+def per_up():
+    return subprocess.Popen([str(per_bin)], stdout=per_log, stderr=per_log, env=env, cwd=tmp)
+
+
+def wait_connected(since, timeout=40):
+    """Until per's log, past offset `since`, says it reached etcd."""
+    t = time.time()
+    while time.time() - t < timeout:
+        if ": connected" in (tmp / "per.log").read_text()[since:]:
+            return round(time.time() - t, 1)
+        time.sleep(0.2)
+    return None
+
+
+def as_bytes(v):
+    return v if isinstance(v, (bytes, bytearray)) else (v or "").encode()
+
+
+ctx = ArtheiaContext(str(theia / "system/services/per/package.art"), proto_root=str(theia / "platform/proto"))
+per = per_up()
+e = None
+probe = ctx.probe_external(0x800100FF, 0, name="test_sub").start()
+try:
+    # A: no etcd at boot.
+    time.sleep(3)
+    alive = per.poll() is None
+    step("A1 per started with no etcd", per_pid=per.pid, alive=alive)
+    check("etcd unavailable at boot: per stays up", alive, f"pid {per.pid}")
+    check("per says it is degraded while etcd does not answer",
+          "not answering" in (tmp / "per.log").read_text() or "unreachable" in (tmp / "per.log").read_text())
+
+    away_read = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
+    step("A2 a read while etcd is away", reply={k: away_read.get(k) for k in ("config", "digest", "mod_rev")})
+    away_put = probe.call("PerClient", "PutConfig", timeout=5, target_node=NODE, config=b"written-while-away",
+                          digest="d1", expect_rev=0)
+    step("A3 a write while etcd is away", reply=away_put)
+    check("a write while etcd is away is not accepted (status non-zero)", away_put.get("status", 0) != 0,
+          f"status {away_put.get('status')}, message {away_put.get('message')!r}")
+    finding("a write refused because etcd is away is answered as a compare-and-set conflict",
+            "cas" in (away_put.get("message") or "").lower(),
+            f"status {away_put.get('status')}, message {away_put.get('message')!r}",
+            "a caller that retries on a conflict after reading again cannot tell an outage from a lost race")
+
+    # B: etcd comes up.
+    mark = len((tmp / "per.log").read_text())
+    e = etcd_up()
+    took = wait_connected(mark, 8 if mutant else 40)
+    step("B0 etcd started late", per_connected_after_s=took)
+    check("etcd started late: per reaches it", took is not None, f"{took} s")
+    back = etcd_get(NODE)
+    after = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
+    step("B1 etcd up: is the outage's write anywhere?", etcd=back, per_reply_mod_rev=after.get("mod_rev"))
+    check("the write made while etcd was away is not durable: not in etcd, not served",
+          back is None and not as_bytes(after.get("config")) and int(after.get("mod_rev") or 0) == 0)
+    never = probe.call("PerClient", "GetConfig", timeout=5, target_node=NEVER, want_digest="")
+    same = (as_bytes(never.get("config")), int(never.get("mod_rev") or 0)) == \
+           (as_bytes(away_read.get("config")), int(away_read.get("mod_rev") or 0))
+    step("B2 a key never written, etcd up", reply={k: never.get(k) for k in ("config", "digest", "mod_rev")})
+    finding("a read while etcd is away is answered exactly as a key that was never written", same,
+            "both: empty config, empty digest, mod_rev 0" if same else "they differ",
+            "fail closed: a reader of permissions or mappings that treats absent as 'no grant' is safe, one that "
+            "treats absent as 'defaults apply' is not; PER's reply alone does not say which case it is")
+
+    put1 = probe.call("PerClient", "PutConfig", timeout=5, target_node=NODE, config=b"durable-1", digest="d1",
+                      expect_rev=0)
+    stored = etcd_get(NODE)
+    step("B3 a write with etcd up", reply=put1, etcd=stored)
+    check("a write with etcd up is durable: in etcd at the revision per gave",
+          put1.get("status") == 0 and stored is not None and stored["config"] == b"durable-1"
+          and stored["mod_rev"] == int(put1.get("mod_rev") or -1),
+          f"per rev {put1.get('mod_rev')}, etcd rev {stored and stored['mod_rev']}")
+
+    probe.arm_cast("ConfigUpdated")
+    probe.call("PerClient", "WatchConfig", timeout=5, target_node=NODE, subscriber_node="test_sub", want_digest="")
+
+    # C: per restarted; the key changed in etcd meanwhile.
+    old = per.pid
+    per.kill()
+    per.wait(10)
+    etcd_put(NODE, b"d1", b"changed-while-per-was-down")
+    truth = etcd_get(NODE)
+    probe.stop()  # its connection went with the old per
+    mark = len((tmp / "per.log").read_text())
+    per = per_up()
+    wait_connected(mark, 8 if mutant else 40)
+    time.sleep(0.5)
+    # The same subscriber address, not registered with the new per.
+    probe = ctx.probe_external(0x800100FF, 0, name="test_sub").start()
+    probe.arm_cast("ConfigUpdated")
+    resync = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
+    step("C1 per killed, the key changed in etcd, per started again", old_pid=old, new_pid=per.pid,
+         etcd=truth, per_reply={k: resync.get(k) for k in ("config", "mod_rev")})
+    check("restart: a new per process", per.poll() is None and per.pid != old, f"{old} -> {per.pid}")
+    check("resynchronisation verified: the new per serves etcd's value at etcd's revision",
+          as_bytes(resync.get("config")) == truth["config"] and int(resync.get("mod_rev") or 0) == truth["mod_rev"],
+          f"rev {resync.get('mod_rev')} against etcd {truth['mod_rev']}")
+
+    def pushed(timeout):
+        try:
+            return as_bytes(probe.await_cast("ConfigUpdated", timeout=timeout).get("config"))
+        except TimeoutError as x:
+            return repr(x)
+
+    etcd_put(NODE, b"d1", b"after-restart-1")
+    got = pushed(5)
+    step("C2 a change after the restart, the subscriber not registered again", pushed=got)
+    finding("per keeps no subscription across its restart, and tells no subscriber it restarted",
+            got != b"after-restart-1", f"no push within 5 s: {got!r}" if got != b"after-restart-1" else "pushed",
+            "a subscriber that only waits for ConfigUpdated holds an old value until it registers again; "
+            "it has to learn of per's restart from elsewhere (the supervisor)")
+    probe.arm_cast("ConfigUpdated")
+    probe.call("PerClient", "WatchConfig", timeout=5, target_node=NODE, subscriber_node="test_sub", want_digest="")
+    got1 = pushed(10)
+    step("C3 the subscriber registers again (want_digest empty)", pushed=got1)
+    check("registering again after the restart delivers the value changed meanwhile", got1 == b"after-restart-1",
+          repr(got1))
+    probe.arm_cast("ConfigUpdated")
+    etcd_put(NODE, b"d1", b"after-restart-2")
+    got2 = pushed(10)
+    step("C4 another change", pushed=got2)
+    check("the watch is live again after registering", got2 == b"after-restart-2", repr(got2))
+
+    per.terminate()
+    try:
+        check("per stops cleanly on SIGTERM", per.wait(10) == 0)
+    except subprocess.TimeoutExpired:
+        check("per stops cleanly on SIGTERM", False, "not within 10 s")
+finally:
+    probe.stop()
+    for p in (per, e):
+        if p and p.poll() is None:
+            p.kill()
+
+name = "t07" + (f"-mutant-{mutant}" if mutant else "")
+(out / f"{name}-per.log").write_text((tmp / "per.log").read_text())
+# What T07 asks, and which checks answer it; the gate itself stays BLOCKED.
+report = {"test": "PLT-COM-T07", "part": "Theia half (evidence on the locked Theia, not the gate)",
+          "gate": "BLOCKED: fail closed for permissions and mappings needs IVX's PER configuration class (M1)",
+          "not_run": ["fail closed for permissions and mappings: IVX has no PER configuration class for them yet",
+                      "per's in-memory fallback when the etcd client cannot be made (read in the code only)",
+                      "per under the supervisor (T01's workspace has no services; this run starts per alone)"],
+          "per": str(per_bin.name), "etcd": str(etcd_bin.name), "steps": steps, "checks": checks,
+          "findings": findings}
+report["mutant"] = mutant or None
+(out / f"{name}.json").write_text(json.dumps(report, indent=1, default=str) + "\n")
+for c in checks:
+    print(f"{c['result']:4}  {c['check']}  {c['detail']}")
+for f in findings:
+    print(f"{'SEEN' if f['seen'] else 'GONE'}  finding: {f['finding']}  {f['detail']}")
+fails = sum(c["result"] != "PASS" for c in checks)
+print(json.dumps({"test": "PLT-COM-T07 (Theia half)", "checks": len(checks), "pass": len(checks) - fails,
+                  "fail": fails, "findings_seen": sum(f["seen"] for f in findings)}))
+sys.exit(1 if fails else 0)

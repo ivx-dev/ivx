@@ -1,0 +1,76 @@
+#!/bin/bash
+# PLT-COM-T07's Theia half (sitl/per/README.md): the locked Theia's per and
+# the etcd release the image ships, in a private network namespace. Evidence
+# on the locked Theia, not the gate: T07 stays BLOCKED on IVX's own PER
+# configuration class (M1).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=$root/reports/per
+mkdir -p "$out"
+scripts/bootstrap >/dev/null
+work="${IVX_WORKSPACE:-$root/../.ivx-work}"
+work=$(cd "$work" && pwd)
+src="$work/$(sha256sum manifests/sources.lock.json | cut -d' ' -f1)/src"
+theia="$src/theia"
+venv=$(scripts/remote-env)
+
+# etcd: the version and hash the image's recipe (the locked meta-ivx) names.
+recipe=$(ls "$src"/meta-ivx/recipes-support/ivx-etcd/ivx-etcd_*.bb)
+version=$(basename "$recipe" .bb | sed 's/^ivx-etcd_//')
+sha=$(sed -n 's/^SRC_URI\[amd64.sha256sum\] = "\([0-9a-f]*\)"/\1/p' "$recipe")
+[ -n "$sha" ] || { echo "no amd64 sha256 in $recipe" >&2; exit 1; }
+etcd_dir="$work/etcd-v$version"
+if [ ! -x "$etcd_dir/etcd" ]; then
+  mkdir -p "$etcd_dir"
+  tarball="$etcd_dir/etcd.tar.gz.part"
+  curl -sSfL "https://github.com/etcd-io/etcd/releases/download/v$version/etcd-v$version-linux-amd64.tar.gz" -o "$tarball"
+  echo "$sha  $tarball" | sha256sum -c --quiet
+  tar -xzf "$tarball" -C "$etcd_dir" --strip-components=1 "etcd-v$version-linux-amd64/etcd"
+  mv "$tarball" "$etcd_dir/etcd-v$version-linux-amd64.tar.gz"
+fi
+
+# per, built from the locked Theia with its own generators on PATH, in a
+# checkout of its own: per links Theia's vendored etcd client, a submodule
+# the bootstrap does not fetch. Taken at the gitlink the locked commit names.
+shims="$work/remote-shims"
+[ -x "$shims/bazel" ] || { echo "run scripts/ci remote first (it makes $shims)" >&2; exit 1; }
+rev=$(git -C "$theia" rev-parse HEAD)
+pt="$work/t07-theia-$rev"
+if [ ! -e "$pt/.complete" ]; then
+  [ -d "$pt/.git" ] || git clone -q --no-checkout "$theia" "$pt"
+  git -C "$pt" checkout -q --force "$rev"
+  link=$(git -C "$pt" ls-tree "$rev" third_party/etcd-cpp-apiv3 | awk '{print $3}')
+  url=$(git -C "$pt" config -f .gitmodules submodule.third_party/etcd-cpp-apiv3.url)
+  sub="$pt/third_party/etcd-cpp-apiv3"
+  [ -d "$sub/.git" ] || git clone -q --no-checkout "$url" "$sub"
+  git -C "$sub" fetch -q origin "$link" 2>/dev/null || true
+  git -C "$sub" checkout -q --force "$link"
+  [ "$(git -C "$sub" rev-parse HEAD)" = "$link" ] || { echo "etcd-cpp-apiv3 is not at $link" >&2; exit 1; }
+  touch "$pt/.complete"
+fi
+( cd "$pt" && PATH="$shims:$venv/bin:$PATH" nice bazel build --jobs=12 //services/per/main:per ) > "$out/per-build.log" 2>&1 ||
+  { tail -20 "$out/per-build.log" >&2; exit 1; }
+per="$pt/bazel-bin/services/per/main/per"
+theia="$pt"
+printf '{"etcd":"v%s","etcd_sha256":"%s","recipe":"%s","theia":"%s","etcd_cpp_apiv3":"%s"}\n' "$version" "$sha" \
+  "${recipe#"$src"/}" "$rev" "$(git -C "$pt/third_party/etcd-cpp-apiv3" rev-parse HEAD)" > "$out/pins.json"
+
+# Both runs in their own network namespace: TIPC names and port 2379 are
+# private there, so nothing of another stack on this host is touched.
+ns() { unshare -Urn sh -c 'ip link set lo up && exec "$@"' sh "$@"; }
+export PYTHONPATH="$src/artheia"
+set +e
+ns "$venv/bin/python" "$theia/services/per/test/per_etcd_outage.py" "$per" "$etcd_dir/etcd" > "$out/theia-outage-test.log" 2>&1
+theia_rc=$?
+ns "$venv/bin/python" sitl/per/run_t07.py "$per" "$etcd_dir/etcd" "$theia" "$out" > "$out/t07-run.txt" 2>&1
+rc=$?
+# The negative: PER on its in-memory store must fail the checks.
+ns "$venv/bin/python" sitl/per/run_t07.py "$per" "$etcd_dir/etcd" "$theia" "$out" mem > "$out/t07-mutant-mem-run.txt" 2>&1
+mem_rc=$?
+set -e
+grep -v '^step' "$out/t07-run.txt"
+echo "Theia's per_etcd_outage.py on the same binaries (exit $theia_rc):"
+grep -E '^(ok|FAIL|not ok)' "$out/theia-outage-test.log" || tail -5 "$out/theia-outage-test.log"
+echo "negative, PER on its in-memory store: exit $mem_rc (must be 1); $(tail -1 "$out/t07-mutant-mem-run.txt")"
+[ "$rc" = 0 ] && [ "$theia_rc" = 0 ] && [ "$mem_rc" = 1 ]
