@@ -3,7 +3,7 @@
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "target/agl",
     "commit": "8271ecea38ddaa606f493be5bfa7485da3bec986",
-    "state": "local branch, unpushed"
+    "state": "pushed as a branch on 2026-12-22, not merged; Theia's own tests not run on it (s-e6ae0573)"
   },
   "origin": {
     "rpm": "bazel build --config=agl //packaging/theia:rpms, against the emulator image's SDK",

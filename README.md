@@ -94,7 +94,7 @@ colon-separated; AGL's public mirror is always used), `IVX_THEIA_DIST`,
 
 The emulator profile can be fetched on the build machine only: `meta-ivx-emu`
 has no remote yet, and Theia's packages ([record](manifests/theia-emu.json))
-come from an unpushed branch. The Pi 4 image has no build or boot
+come from a branch that is not merged. The Pi 4 image has no build or boot
 qualification. Nothing here flashes media. Recipe downloads, licensing and
 release reproducibility remain separate work.
 
