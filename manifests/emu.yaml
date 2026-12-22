@@ -1,0 +1,4 @@
+formatVersion: 1
+manifestId: emu
+target: emu
+lock: sources.lock.json

@@ -26,12 +26,12 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "4861c76bde0e33121c0b9eff47e513d68e42be50",
+    "sha": "f5d671b6ebd2e0985616635c0b0fc3b491106431",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
-    "sha": "5885132237bbe8db6b697c3939fc4c22edca919a",
+    "sha": "566939ab52d35a9055975d8ac27c631fe5f26ce1",
     "role": "board-layer"
   },
   "theia": {
@@ -68,5 +68,15 @@
     "remote": "https://git.yoctoproject.org/meta-lts-mixins",
     "sha": "6ad95d00531b32ec01792ab496718943dc95277b",
     "role": "vendor-reference"
+  },
+  "meta-ivx-emu": {
+    "remote": "file:///bigdata/work/ivx-emu/meta-ivx-emu",
+    "sha": "c71147f95fb2d577155d5b89554eda1645837300",
+    "role": "emulator-layer"
+  },
+  "meta-mender": {
+    "remote": "https://github.com/mendersoftware/meta-mender.git",
+    "sha": "d26bb90ce024edf56edddff3a8283e7918b327e9",
+    "role": "emulator-update-client"
   }
 }

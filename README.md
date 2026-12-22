@@ -67,13 +67,36 @@ its own profile immediately before its preflight. The Q6A profile
 fetches the Radxa candidate, Qualcomm comparison and firmware mixin separately.
 Both candidate BSPs register `qcom`. Combining them or building Q6A is blocked.
 
-On a dedicated Yocto-equipped builder with approved access, ample disk and
-network capacity, `scripts/build-image pi4 --fetch-layers` prepares the 34 locked
-reference projects. Then `scripts/build-image pi4 --build` verifies every source,
-creates a new build directory, sets up AGL and the two IVX layers, checks
-machine and distro and requests the upstream Qt demo. This experimental
-handoff has no build or boot qualification. It does not flash media. Recipe
-downloads, licensing and release reproducibility remain separate work.
+### Building an image
+
+On a dedicated Yocto-equipped builder with approved access, ample disk (about
+60 GB for a first build) and network capacity:
+
+```sh
+scripts/bootstrap emu                          # or pi4
+scripts/build-image emu --fetch-layers         # the 34 locked AGL projects
+scripts/build-image emu --build                # the image
+scripts/build-image emu --build --sdk          # its SDK
+scripts/build-image emu --build --recipe mpd   # one recipe, in the same directory
+```
+
+A build starts only from a committed ivx checkout and from layers that are at
+their pin with no local change; both are checked again when BitBake ends. The
+build directory's `conf/` is generated on every run and never edited. Beside
+the image, `<image>.sources.json` lists every layer's commit, this repository's
+commit and, for the emulator, the SHA-256 of Theia's packages.
+
+The builder's own paths come from the environment: `IVX_WORKSPACE`,
+`IVX_BUILD_DIR` (kept across lock changes, so a rebuild is incremental),
+`DL_DIR`, `SSTATE_DIR`, `IVX_SSTATE_MIRRORS` (local sstate directories,
+colon-separated; AGL's public mirror is always used), `IVX_THEIA_DIST`,
+`BB_NUMBER_THREADS`, `PARALLEL_MAKE`.
+
+The emulator profile can be fetched on the build machine only: `meta-ivx-emu`
+has no remote yet, and Theia's packages ([record](manifests/theia-emu.json))
+come from an unpushed branch. The Pi 4 image has no build or boot
+qualification. Nothing here flashes media. Recipe downloads, licensing and
+release reproducibility remain separate work.
 
 ## Updating the workspace
 

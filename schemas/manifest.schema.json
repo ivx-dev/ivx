@@ -5,19 +5,19 @@
   "required": ["formatVersion","manifestId","target","lock","repositories"],
   "properties": {
     "formatVersion": {"const": 1},
-    "manifestId": {"enum": ["dev","ci","pi4","q6a"]},
-    "target": {"enum": ["host","pi4","q6a"]},
+    "manifestId": {"enum": ["dev","ci","pi4","q6a","emu"]},
+    "target": {"enum": ["host","pi4","q6a","emu"]},
     "lock": {"const": "sources.lock.json"},
     "repositories": {
       "type": "object",
-      "required": [".github","ivx-docs","ivx-device","ivx-hmi","meta-ivx","meta-ivx-bsp","agl","artheia","theia","rf-theia","radxa","meta-qcom","firmware-mixin"],
+      "required": [".github","ivx-docs","ivx-device","ivx-hmi","meta-ivx","meta-ivx-bsp","agl","artheia","theia","rf-theia","radxa","meta-qcom","firmware-mixin","meta-ivx-emu","meta-mender"],
       "propertyNames": {"pattern": "^(?:[a-z][a-z0-9-]*|\\.github)$", "not": {"const": "ivx-experience"}},
       "additionalProperties": {
         "type":"object",
         "additionalProperties":false,
         "required":["remote","sha","role"],
         "properties":{
-          "remote":{"type":"string","pattern":"^https://(github\\.com|gerrit\\.automotivelinux\\.org|git\\.yoctoproject\\.org)/[a-zA-Z0-9._/-]+$"},
+          "remote":{"type":"string","pattern":"^https://(github\\.com|gerrit\\.automotivelinux\\.org|git\\.yoctoproject\\.org)/[a-zA-Z0-9._/-]+$|^file:///bigdata/work/ivx-emu/meta-ivx-emu$"},
           "sha":{"type":"string","pattern":"^[a-f0-9]{40}$"},
           "role":{"type":"string","minLength":1}
         }

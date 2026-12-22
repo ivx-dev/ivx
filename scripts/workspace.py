@@ -17,8 +17,11 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ["IVX_WORKSPACE"])
 MANIFESTS = ROOT / "manifests"
-PROFILES = {"dev": "host", "ci": "host", "pi4": "pi4", "q6a": "q6a"}
-VENDOR = {"radxa", "meta-qcom", "firmware-mixin"}
+PROFILES = {"dev": "host", "ci": "host", "pi4": "pi4", "q6a": "q6a", "emu": "emu"}
+# Sources only one target needs. meta-ivx-emu has no remote yet, so its pin can be
+# fetched on the build machine only; no other profile may depend on it.
+ONLY = {"radxa": "q6a", "meta-qcom": "q6a", "firmware-mixin": "q6a",
+        "meta-ivx-emu": "emu", "meta-mender": "emu"}
 
 
 def unique(pairs):
@@ -94,13 +97,13 @@ def doctor():
         versions[program] = sp.check_output([program, "--version"], text=True).splitlines()[0]
     for name in PROFILES:
         manifest(name)
-    print("Validated four profiles.", versions)
+    print(f"Validated {len(PROFILES)} profiles.", versions)
     return versions
 
 
 def sources(profile):
     lock = profile["repositories"]
-    return {k: v for k, v in lock.items() if k not in VENDOR or profile["target"] == "q6a"}
+    return {k: v for k, v in lock.items() if ONLY.get(k, profile["target"]) == profile["target"]}
 
 
 def verify_callers(owner, workflow):
@@ -174,13 +177,19 @@ def main():
     parser.add_argument("profile", choices=PROFILES, nargs="?", default="dev")
     parser.add_argument("--check", action="store_true", help="verify existing checkouts without fetching")
     parser.add_argument("--build", action="store_true", help="explicitly request an image build")
-    parser.add_argument("--fetch-layers", action="store_true", help="download locked Pi sources")
+    parser.add_argument("--fetch-layers", action="store_true", help="download the locked AGL projects")
+    parser.add_argument("--sdk", action="store_true", help="with --build: the image's SDK instead of the image")
+    parser.add_argument("--recipe", help="with --build: one recipe instead of the image")
     parser.add_argument("--bootstrap", action="store_true", help="fetch the host sources before testing")
     args = parser.parse_args()
     if args.bootstrap and args.command != "run-host-tests":
         parser.error("--bootstrap requires run-host-tests")
     if args.command != "build-image" and (args.fetch_layers or args.build):
         parser.error("image options require build-image")
+    if (args.sdk or args.recipe) and not args.build:
+        parser.error("--sdk and --recipe require --build")
+    if args.sdk and args.recipe:
+        parser.error("choose --sdk or --recipe")
     if args.check and args.command not in ("doctor", "bootstrap"):
         parser.error("--check applies to doctor or bootstrap")
     if args.command == "run-host-tests":
@@ -192,10 +201,16 @@ def main():
             record["checks"]["preflight"] = "PASS"
             host(ROOT, src, record, run_dir)
         return
+    workspace = None
+    if args.build:
+        # The build configuration comes from this checkout, so it is a source too.
+        if git(ROOT, "status", "--porcelain", "--untracked-files=all"):
+            raise ValueError("an image is built from a committed ivx checkout: commit or remove local changes")
+        workspace = git(ROOT, "rev-parse", "HEAD")
     prepared = prepare(args)
     if args.command == "build-image":
         src, profile = prepared
-        image(src, profile["target"], args.build, args.fetch_layers, fetch, verify)
+        image(src, profile["target"], args, fetch, verify, profile["repositories"], workspace)
 
 
 if __name__ == "__main__":

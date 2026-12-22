@@ -1,15 +1,19 @@
 """Static checks stay separate from an explicit candidate image build."""
+from datetime import datetime, timezone
 from pathlib import Path
+import hashlib
 import json
+import os
 import re
 import subprocess as sp
 import xml.etree.ElementTree as ET
 
 
 def plan(src, target):
-    if target not in ("pi4", "q6a"):
-        raise ValueError("choose pi4 or q6a")
-    profile = json.loads((src / f"meta-ivx-bsp/targets/{target}.json").read_text())
+    if target not in ("pi4", "q6a", "emu"):
+        raise ValueError("choose pi4, q6a or emu")
+    owner = "meta-ivx-emu" if target == "emu" else "meta-ivx-bsp"
+    profile = json.loads((src / f"{owner}/targets/{target}.json").read_text())
     reference = ET.parse(src / "agl/vimba_22.0.1.xml")
     remotes = {r.attrib["name"]: r.attrib["fetch"] for r in reference.findall("remote")}
     projects = json.loads((src / "meta-ivx/release/vimba-22.0.1.json").read_text())
@@ -38,18 +42,115 @@ def plan(src, target):
     return profile, projects
 
 
-def image(src, target, build, fetch_layers, checkout, verify):
+def theia_files(directory, pins):
+    """The hand-made Theia packages are exactly the recorded files, no more and no fewer."""
+    if not directory.is_dir():
+        raise ValueError(f"no Theia packages at {directory} (IVX_THEIA_DIST)")
+    found = {str(f.relative_to(directory)): hashlib.sha256(f.read_bytes()).hexdigest()
+             for f in directory.rglob("*") if f.is_file()}
+    wrong = sorted(name for name in found.keys() | pins["files"].keys()
+                   if found.get(name) != pins["files"].get(name))
+    if wrong:
+        raise ValueError(f"Theia packages at {directory} differ from the lock: {', '.join(wrong)}")
+
+
+def settings(target, work, theia):
+    """local.conf lines that belong to the build machine, not to a layer."""
+    env = os.environ.get
+    state = env("SSTATE_DIR") or str(work / f"sstate-{target}")
+    mirrors = [f"file://.* file://{path}/PATH" for path in env("IVX_SSTATE_MIRRORS", "").split(":") if path]
+    mirrors.append("file://.* https://download.automotivelinux.org/sstate-mirror/vimba/${DEFAULTTUNE}/PATH")
+    values = {
+        "DL_DIR": env("DL_DIR") or str(work / "downloads"),
+        "SSTATE_DIR": state,
+        "BB_HASHSERVE_DB_DIR": "${SSTATE_DIR}",
+        "SSTATE_MIRRORS": " ".join(mirrors),
+        "BB_NUMBER_THREADS": env("BB_NUMBER_THREADS") or "8",
+        "PARALLEL_MAKE": env("PARALLEL_MAKE") or "-j 12",
+        "BB_PRESSURE_MAX_MEMORY": "20000",
+    }
+    if theia:
+        values["THEIA_DIST"] = str(theia)
+    lines = ["", "# --- ivx scripts/build-image: generated, do not edit ---"]
+    lines += [f'{key} = "{value}"' for key, value in values.items()]
+    lines.append('INHERIT += "rm_work"')
+    if target == "emu":
+        lines.append("require conf/ivx-emu.inc")
+    return "\n".join(lines) + "\n"
+
+
+def image(src, target, options, checkout, verify, lock, workspace):
     profile, projects = plan(src, target)
     print(json.dumps(profile, indent=2), flush=True)
+    wanted = options.build or options.fetch_layers
     if target == "q6a" or profile["status"] != "reference":
-        if build or fetch_layers:
+        if wanted:
             raise ValueError("BLOCKED: no qualified AGL composition for this board")
         return
-    if not (build or fetch_layers):
+    if not wanted:
         return
     layers = src.parent / "agl-tree"
     for path, pin in sorted(projects.items()):
-        (checkout if fetch_layers else verify)(layers / path, pin)
-    if build:
-        sp.run(["bash", "scripts/bitbake-pi4", layers, src, profile["setup"],
-                profile["machine"], profile["image"], *profile["features"]], check=True)
+        (checkout if options.fetch_layers else verify)(layers / path, pin)
+    if options.build:
+        build(src, target, options, profile, projects, layers, verify, lock, workspace)
+
+
+def build(src, target, options, profile, projects, layers, verify, lock, workspace):
+    work = src.parent.parent
+    names = ["meta-ivx", "meta-ivx-bsp"]
+    paths = [src / name for name in names]
+    theia = pins = None
+    if target == "emu":
+        names += ["meta-ivx-emu", "meta-mender"]
+        paths += [src / "meta-ivx-emu", src / "meta-mender/meta-mender-core"]
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "manifests/theia-emu.json").read_text())
+        theia = Path(os.environ.get("IVX_THEIA_DIST") or work / "theia-dist")
+
+    def check():
+        for name in names:
+            verify(src / name, lock[name])
+        for path, pin in sorted(projects.items()):
+            verify(layers / path, pin)
+        if theia:
+            theia_files(theia, pins)
+
+    check()
+    out = Path(os.environ.get("IVX_BUILD_DIR") or work / f"build-{target}").resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    local, extra = out / "ivx-local.conf", out / "ivx-bblayers.conf"
+    local.write_text(settings(target, work, theia))
+    extra.write_text('BBLAYERS += "' + " ".join(map(str, paths)) + '"\n')
+    if options.recipe:
+        request = [options.recipe]
+    elif options.sdk:
+        request = [profile["image"], "-c", "populate_sdk"]
+    else:
+        request = [profile["image"]]
+    started = datetime.now(timezone.utc)
+    sp.run(["bash", "scripts/bitbake-image", layers, out, profile["setup"], local, extra,
+            profile["machine"], profile["image"], *profile["features"], "--", *request], check=True)
+    # A layer edited while BitBake ran would make the record below untrue.
+    check()
+    if options.recipe:
+        return
+    record = {
+        "built": started.strftime("%Y-%m-%dT%H:%M:%SZ"), "target": target, "request": request,
+        "ivx": workspace,
+        "layers": {name: lock[name] for name in names},
+        "agl": projects,
+        "theia": pins,
+        "configuration": {name: hashlib.sha256((out / "conf" / name).read_bytes()).hexdigest()
+                          for name in ("local.conf", "bblayers.conf")},
+    }
+    deploy = out / "tmp/deploy" / ("sdk" if options.sdk else f"images/{profile['machine']}")
+    suffix = ".target.manifest" if options.sdk else ".manifest"
+    newest = max((f for f in deploy.glob(f"*{suffix}") if not f.is_symlink()),
+                 key=lambda f: f.stat().st_mtime, default=None)
+    if newest is None:
+        raise ValueError(f"BitBake succeeded but left no manifest in {deploy}")
+    record["manifest"] = {"name": newest.name, "sha256": hashlib.sha256(newest.read_bytes()).hexdigest()}
+    target_file = deploy / (newest.name[:-len(suffix)] + ".sources.json")
+    target_file.write_text(json.dumps(record, indent=2) + "\n")
+    print("Sources recorded in", target_file, flush=True)
