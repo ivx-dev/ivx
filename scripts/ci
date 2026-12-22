@@ -10,7 +10,7 @@ case "${1:-host}" in
     ;;
   emu) shift; exec python3 integration/emu/run.py "$@" ;;
   image-plan)
-    for target in pi4 q6a; do
+    for target in pi4 q6a emu; do
       scripts/bootstrap "$target"
       scripts/build-image "$target"
     done

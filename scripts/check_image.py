@@ -31,6 +31,10 @@ def plan(src, target):
         pin = projects[path]
         if pin["remote"] != url or not re.fullmatch("[0-9a-f]{40}", pin["sha"]):
             raise ValueError(f"invalid project lock for {path}")
+    layers = ["meta-ivx", "meta-ivx-bsp"] + (["meta-ivx-emu"] if target == "emu" else [])
+    python = product_check.python_users([src / layer for layer in layers])
+    if python:
+        raise ValueError("no Python on the device (IVX image composition §1):\n  " + "\n  ".join(python))
     if target == "q6a":
         checks = {
             "radxa/conf/layer.conf": 'BBFILE_COLLECTIONS += "qcom"',

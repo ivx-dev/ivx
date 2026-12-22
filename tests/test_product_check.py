@@ -1,9 +1,10 @@
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from product_check import findings, listens_beyond_loopback
+from product_check import findings, listens_beyond_loopback, python_users
 
 SOCKET = "[Socket]\nListenStream=%t/mpd/socket\n"
 CLEAN = {"base-files": {"/etc/hosts": ""},
@@ -33,6 +34,36 @@ class ProductCheck(unittest.TestCase):
                 found = check({**CLEAN, **packages})
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(expected, found[0])
+
+    def test_python_is_one_finding(self):
+        found = check({**CLEAN, "python3-core": {}, "libpython3.14-1.0": {}, "pythonic-font": {}})
+        self.assertEqual(found, ["Python on the device, 2 packages: libpython3.14-1.0 python3-core"])
+
+    def layer(self, files):
+        with TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                path = Path(tmp) / "meta-x" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            return python_users([Path(tmp) / "meta-x"])
+
+    def test_a_layer_without_python(self):
+        self.assertEqual(self.layer({
+            "recipes-a/a/a.bb": 'DEPENDS = "python3-native"\ninherit python3native\n# RDEPENDS:${PN} = "python3-core"\n'
+                                'RDEPENDS:${PN} = "bash mpd"\nIMAGE_INSTALL:remove = "kuksa-client"\n',
+            "recipes-a/a/files/run": "#!/bin/sh\nexec a\n",
+            "scripts/ci": "#!/usr/bin/env python3\n"}), [])
+
+    def test_python_in_a_layer(self):
+        for name, text in {
+                "recipes-a/a/a.bb": 'RDEPENDS:${PN} = "bash \\\n    python3-json"\n',
+                "recipes-a/a/b.bbappend": 'RRECOMMENDS:${PN}:append = " kuksa-client"\n',
+                "dynamic-layers/q/recipes-a/i/i.bbappend": 'IMAGE_INSTALL:append = " python3-core"\n',
+                "recipes-a/i/w.bb": 'RDEPENDS:${PN} ?= "python3"\n',
+                "recipes-a/a/files/tool.py": "pass\n",
+                "recipes-a/a/files/tool": "#!/usr/bin/env python3\n"}.items():
+            with self.subTest(name):
+                self.assertEqual(len(self.layer({name: text})), 1)
 
     def test_open_logins(self):
         for feature in ("empty-root-password", "allow-empty-password", "debug-tweaks"):

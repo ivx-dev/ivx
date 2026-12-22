@@ -102,7 +102,7 @@ class Workspace(unittest.TestCase):
                 command.chmod(0o755)
             calls = sp.check_output([scripts / "ci", "image-plan"], text=True).splitlines()
             self.assertEqual(calls, ["bootstrap pi4", "build-image pi4",
-                                     "bootstrap q6a", "build-image q6a"])
+                                     "bootstrap q6a", "build-image q6a", "bootstrap emu", "build-image emu"])
 
     def test_workflow_pins_in_both_extensions(self):
         with TemporaryDirectory() as tmp:
