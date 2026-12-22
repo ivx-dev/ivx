@@ -207,6 +207,14 @@ pv::CarState car(Rig& rig, uint64_t now, bool* known = nullptr) {
   });
 }
 
+// Whether L8 has a park-lock reading at `now`.
+bool park_known(Rig& rig, uint64_t now) {
+  return inspect(rig.policy, [now](auto& s) {
+    double v = -1;
+    return car_reading(s, "Vehicle.Powertrain.Transmission.IsParkLockEngaged", now, &v);
+  });
+}
+
 // One TuneStep cast to the provider; the outcomes it answered, from its log.
 std::vector<TuneOutcome> submit(Rig& rig, const TuneStep& t) {
   const unsigned before = read(rig.radio).sent_count;
@@ -406,10 +414,13 @@ void s06() {
   gw.session(7, false);  // the gateway goes away
   check(car(rig, 112, &known) == CarState::state_unknown && !known,
         "S06: the car's state outlived the gateway");
+  check(!park_known(rig, 112), "S06: the park reading outlived the gateway");
   gw.sample(7, 3, 200);  // late, from the session that ended
   check(car(rig, 113) == CarState::state_unknown, "S06: a sample after the outage");
   gw.session(8, true);
-  check(car(rig, 114) == CarState::state_unknown, "S06: a new session kept old state");
+  check(car(rig, 114, &known) == CarState::state_unknown && !known,
+        "S06: a new session kept old state");
+  check(!park_known(rig, 114), "S06: a new session kept the old park reading");
   gw.sample(7, 4, 200);  // the old session again
   check(car(rig, 115) == CarState::state_unknown,
         "S06: a sample from another session taken");

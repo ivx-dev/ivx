@@ -37,6 +37,7 @@ M = [(name, "handlers.cc", old, new, STACK) for name, old, new in M] + [
  ("S06 expiry not on L8's clock", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns &&", "  return o.sample_revision &&", SCENARIOS),
  ("S06 a reading kept after expiry", "provisional_ports.cc", "  if (!o || !fresh(*o, now)) return false;", "  if (!o) return false;", SCENARIOS),
  ("S06 a session change keeps the samples", "provisional_ports.cc", "  s.car.speed = s.car.park = {};\n", "", SCENARIOS),
+ ("S06 a session change keeps the park reading", "provisional_ports.cc", "  s.car.speed = s.car.park = {};\n", "  s.car.speed = {};\n", SCENARIOS),
  ("S06 a sample from another session taken", "provisional_ports.cc", "  if (!s.car.session || o.vehicle_session != s.car.session) return;", "  if (!s.car.session) return;", SCENARIOS),
  ("S06 standing without the lock is started", "provisional_ports.cc", "  return c.park.value == 1 ? pv::CarState::parked : pv::CarState::driving;", "  return c.park.value == 1 ? pv::CarState::parked : pv::CarState::started;", SCENARIOS),
  ("S06 a non-finite speed taken", "provisional_ports.cc", "  if (!std::isfinite(c.speed.value)) return pv::CarState::state_unknown;\n", "", SCENARIOS),

@@ -124,7 +124,7 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; with the scenario mutations, 36 of 36 were killed on 22 December 2026.
+and expects the stack test to fail; with the scenario mutations, 37 of 37 were killed on 22 December 2026.
 It builds the stack once per mutation, too slow for every push, so it is not
 part of `scripts/ci`: it is run before each M0 close step report, and the
 report gives its result.
@@ -210,7 +210,7 @@ v0.3 in M1 once the audio port (s-231e13df) and the vehicle projection
 (s-6cc9d47a) have settled.
 
 `mutate.py` also breaks one scenario rule at a time (S01 ×2, S02 ×4, S05 ×5,
-S06 ×10) and expects `scenario_test` to fail. A mutation that breaks the build
+S06 ×11) and expects `scenario_test` to fail. A mutation that breaks the build
 (the read-only gateway check) counts as caught.
 
 ## Transport per connection, today
