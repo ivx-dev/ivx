@@ -119,8 +119,6 @@ def verify_callers(owner, workflow):
     required = {"host"}
     if owner == ROOT:
         required.add("image-plan")
-    elif owner.name == "ivx-experience":
-        required.add("stress")
     if required - found:
         raise ValueError(f"Missing workflow modes at {owner}: {sorted(required - found)}")
 
@@ -129,9 +127,23 @@ def verify_pins(src, lock):
     for name in ("artheia", "rf-theia"):
         if git(src / "theia", "rev-parse", f"HEAD:{name}") != lock[name]["sha"]:
             raise ValueError(f"Theia gitlink mismatch for {name}")
-    owners = ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience", "ivx-toolchain", "ivx-hmi"]
+    owners = ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-toolchain", "ivx-hmi"]
     for owner in [ROOT, *(src / name for name in owners)]:
         verify_callers(owner, lock[".github"]["sha"])
+
+
+# L8 attention selection lives in ivx-hmi since ivx-m0-close step 1; an
+# ivx-hmi pin from before that move has none of these files.
+L8 = ("experience/attention/policy.hpp", "experience/attention/policy.cpp",
+      "experience/attention/policy_test.cpp", "experience/attention/fuzz.cpp",
+      "experience/attention/fuzz_main.cpp", "experience/attention/replay.py")
+
+
+def verify_l8(hmi):
+    missing = [name for name in L8 if not (hmi / name).is_file()]
+    if missing:
+        raise ValueError(f"ivx-hmi at {hmi} has no L8 attention selection ({', '.join(missing)}): "
+                         "the pin predates ivx-m0-close step 1")
 
 
 def prepare(args, evidence=None):
@@ -151,6 +163,7 @@ def prepare(args, evidence=None):
         else:
             verify(src / name, item)
     verify_pins(src, profile["repositories"])
+    verify_l8(src / "ivx-hmi")
     print("Verified", src, flush=True)
     return src, profile
 

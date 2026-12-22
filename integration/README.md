@@ -1,7 +1,8 @@
 # M0 integration evidence
 
 The [scenario inputs](scenarios/m0.json) are ordered test stimuli for the
-[host simulator](https://github.com/ivx-dev/ivx-experience/pull/1).
+[host simulator](https://github.com/ivx-dev/ivx-hmi/blob/main/experience/attention/replay.py)
+(ivx-hmi `experience/attention`, moved from ivx-experience in ivx-m0-close step 1).
 The [fixture](fixtures/host.json) seeds the authenticated caller’s request
 allocator. IVX-API supplies the device, initial binding, clock and fake radio
 scope. Compare every observation with the [expected trace](expected/m0.json)

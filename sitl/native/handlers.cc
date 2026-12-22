@@ -1,7 +1,7 @@
 // Fixed IVX-API-001 host fixture. No sockets, physical devices or vehicle
 // commands.
 #include "fixture.hh"
-#include "policy.hpp"
+#include "experience/attention/policy.hpp"
 
 #include <algorithm>
 #include <cstdio>

@@ -27,6 +27,46 @@ class Workspace(unittest.TestCase):
                     with self.assertRaises((ValueError, fastjsonschema.JsonSchemaException)):
                         ws.manifest("ci")
 
+    def test_l8_moved_to_hmi(self):
+        # ivx-experience is no longer a source: a lock that still names it is refused.
+        with TemporaryDirectory() as directory:
+            dest = Path(directory)
+            (dest / "ci.yaml").write_bytes((ws.MANIFESTS / "ci.yaml").read_bytes())
+            lock = ws.read_json(ws.MANIFESTS / "sources.lock.json")
+            lock["ivx-experience"] = {"remote": "https://github.com/ivx-dev/ivx-experience.git",
+                                      "sha": "881b437029137744d69e8705d6d8e1880665cd3f",
+                                      "role": "policy"}
+            (dest / "sources.lock.json").write_text(json.dumps(lock))
+            with patch.object(ws, "MANIFESTS", dest):
+                with self.assertRaises(fastjsonschema.JsonSchemaException):
+                    ws.manifest("ci")
+
+    def test_hmi_pin_without_l8(self):
+        # An ivx-hmi tree from before the move fails the preflight; one file missing is enough.
+        with TemporaryDirectory() as tmp:
+            hmi = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "predates ivx-m0-close step 1"):
+                ws.verify_l8(hmi)
+            for name in ws.L8:
+                (hmi / name).parent.mkdir(parents=True, exist_ok=True)
+                (hmi / name).write_text("")
+            ws.verify_l8(hmi)
+            (hmi / ws.L8[-1]).unlink()
+            with self.assertRaisesRegex(ValueError, "replay.py"):
+                ws.verify_l8(hmi)
+
+    def test_locked_hmi_has_l8(self):
+        # The locked ivx-hmi commit itself carries L8: checked in the bootstrapped
+        # checkout, by commit, so a stale pin fails here and not only at preflight.
+        lock = ws.read_json(ws.MANIFESTS / "sources.lock.json")
+        hmi = ws.WORK / ws.digest(ws.MANIFESTS / "sources.lock.json") / "src/ivx-hmi"
+        if not (hmi / ".git").is_dir():
+            self.skipTest("no bootstrapped ivx-hmi checkout")
+        for name in ws.L8:
+            with self.subTest(name=name):
+                sp.run(["git", "-C", str(hmi), "cat-file", "-e", f"{lock['ivx-hmi']['sha']}:{name}"],
+                       check=True)
+
     def test_duplicate_keys(self):
         with self.assertRaises(ValueError):
             yaml.load("target: pi4\ntarget: q6a", Loader=ws.Loader)

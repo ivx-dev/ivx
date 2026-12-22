@@ -69,17 +69,19 @@ sources.repo(
     build_file = "//bazel/overlays:ivx_docs.BUILD",
     lock_key = "ivx-docs",
 )
+# ivx-hmi for L8 attention selection only (//experience/attention, its own
+# BUILD file); the overlay replaces just the root BUILD.
 sources.repo(
-    name = "ivx_experience",
-    build_file = "//bazel/overlays:ivx_experience.BUILD",
-    lock_key = "ivx-experience",
+    name = "ivx_hmi",
+    build_file = "//bazel/overlays:ivx_hmi.BUILD",
+    lock_key = "ivx-hmi",
 )
 sources.repo(
     name = "artheia",
     build_file = "//bazel/overlays:artheia.BUILD",
     lock_key = "artheia",
 )
-use_repo(sources, "artheia", "ivx_docs", "ivx_experience")
+use_repo(sources, "artheia", "ivx_docs", "ivx_hmi")
 
 # Same release as the locked Theia build. Build codec and generator together.
 http_archive(

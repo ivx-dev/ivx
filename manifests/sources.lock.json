@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "6d743954342f1e0c52d8aebc0467796989ab6e7f",
+    "sha": "cb8b18607107923a326b95a9769a12d536160ba2",
     "role": "presentation"
   },
   "ivx-toolchain": {
@@ -33,11 +33,6 @@
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
     "sha": "5885132237bbe8db6b697c3939fc4c22edca919a",
     "role": "board-layer"
-  },
-  "ivx-experience": {
-    "remote": "https://github.com/ivx-dev/ivx-experience.git",
-    "sha": "881b437029137744d69e8705d6d8e1880665cd3f",
-    "role": "policy"
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",

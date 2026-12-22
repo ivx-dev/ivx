@@ -10,8 +10,8 @@
     "lock": {"const": "sources.lock.json"},
     "repositories": {
       "type": "object",
-      "required": [".github","ivx-docs","ivx-device","ivx-hmi","ivx-experience","meta-ivx","meta-ivx-bsp","agl","artheia","theia","rf-theia","radxa","meta-qcom","firmware-mixin"],
-      "propertyNames": {"pattern": "^(?:[a-z][a-z0-9-]*|\\.github)$"},
+      "required": [".github","ivx-docs","ivx-device","ivx-hmi","meta-ivx","meta-ivx-bsp","agl","artheia","theia","rf-theia","radxa","meta-qcom","firmware-mixin"],
+      "propertyNames": {"pattern": "^(?:[a-z][a-z0-9-]*|\\.github)$", "not": {"const": "ivx-experience"}},
       "additionalProperties": {
         "type":"object",
         "additionalProperties":false,

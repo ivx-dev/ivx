@@ -77,7 +77,7 @@ def host_record(root, profile):
 def host(root, src, evidence, run_dir):
     docs = src / "ivx-docs"
     api = docs / "architecture/interfaces/v0.1"
-    engine = src / "ivx-experience"
+    engine = src / "ivx-hmi/experience/attention"
     traces = run_dir / "traces.jsonl"
     evidence["requirements_sha256"] = hashlib.sha256(
         (root / "scripts/requirements.lock").read_bytes()).hexdigest()
@@ -95,12 +95,24 @@ def host(root, src, evidence, run_dir):
     run("workspace", [sys.executable, "-m", "unittest", "discover", "-s", "tests"])
     run("register", [sys.executable, "validation/check_register.py"], docs)
     run("fm", [sys.executable, "research/infotainment/check_radio.py"], docs)
-    for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp", "ivx-experience"]:
+    for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp"]:
         run(repo, ["scripts/ci", "host"], src / repo)
     env = dict(os.environ, PYTHONPATH=str(src / "artheia"))
     run("protocol", ["sh", "check.sh"], api, env=env)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
+        # L8 attention selection from the pinned ivx-hmi, with the flags of its
+        # //experience/attention BUILD: both tests, then the shared library the
+        # replay loads.
+        cxx = [os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
+        policy = str(engine / "policy.cpp")
+        run("l8-build", [*cxx, "-I", str(engine), policy, str(engine / "policy_test.cpp"),
+                         "-o", str(out / "policy_test")])
+        run("l8-build-fuzz", [*cxx, "-I", str(engine), policy, str(engine / "fuzz.cpp"),
+                              str(engine / "fuzz_main.cpp"), "-o", str(out / "fuzz_test")])
+        run("l8-policy", [str(out / "policy_test")])
+        run("l8-fuzz", [str(out / "fuzz_test")])
+        run("l8-library", [*cxx, "-shared", "-fPIC", policy, "-o", str(out / "libivx_policy.so")])
         proto = out / "schema"
         run("generate", [sys.executable, "-m", "artheia.cli", "proto", "emit",
                          "package.art", "--out", proto], api, env=env, stdout=sp.PIPE)
@@ -110,8 +122,9 @@ def host(root, src, evidence, run_dir):
         evidence["checks"]["inputs"] = "FAIL"
         integration_inputs(root)
         evidence["checks"]["inputs"] = "PASS"
-        trace = run("replay", [sys.executable, engine / "simulator/replay.py",
-                               api, out, root / "integration"], stdout=sp.PIPE)
+        trace = run("replay", [sys.executable, engine / "replay.py",
+                               api, out, root / "integration"], stdout=sp.PIPE,
+                    env=dict(os.environ, IVX_POLICY_LIB=str(out / "libivx_policy.so")))
         print(trace, end="")
         traces.write_text(trace)
         evidence["trace_sha256"] = hashlib.sha256(trace.encode()).hexdigest()

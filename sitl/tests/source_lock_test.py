@@ -5,7 +5,7 @@ import unittest
 
 from ivx_sitl.paths import locate
 
-REPOS = {"ivx_docs": "ivx-docs", "ivx_experience": "ivx-experience", "artheia": "artheia"}
+REPOS = {"ivx_docs": "ivx-docs", "ivx_hmi": "ivx-hmi", "artheia": "artheia"}
 MODULES = {"pero_theia": "theia", "ivx_toolchain": "ivx-toolchain"}
 
 

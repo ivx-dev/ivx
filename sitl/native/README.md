@@ -20,7 +20,7 @@ The second command runs the native scenario once. Each invocation starts fresh.
 
 ## Generated boundary
 
-The source lock selects ivx-docs, Artheia, Theia and ivx-experience.
+The source lock selects ivx-docs, Artheia, Theia and ivx-hmi (for L8 attention selection in `experience/attention`).
 The input is architecture/interfaces/v0.1 in the locked ivx-docs repository.
 
 | Build step | Output and check |

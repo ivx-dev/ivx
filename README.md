@@ -28,7 +28,7 @@ The [dev](manifests/dev.yaml) and [ci](manifests/ci.yaml) profiles share
 the integration revision. The loader joins each profile with the lock, checks
 the [manifest schema](schemas/manifest.schema.json) and validates Theia gitlinks
 and workflow pins. The workflow check reads job calls in both YAML extensions
-in ivx, ivx-device, meta-ivx, meta-ivx-bsp and ivx-experience. Its scope is the
+in ivx, ivx-device, meta-ivx, meta-ivx-bsp, ivx-toolchain and ivx-hmi. Its scope is the
 shared host workflow in those repositories. The integration checkout records
 its own SHA. Set `IVX_EXPECTED_SHA` to require a specific clean host checkout.
 On Actions the default expected SHA is `GITHUB_SHA`.
@@ -92,6 +92,6 @@ Keep successful commit objects reachable when merging across repositories.
 | [meta-ivx](https://github.com/ivx-dev/meta-ivx) | AGL downstream Yocto distribution and integration recipes | P0 |
 | [meta-ivx-bsp](https://github.com/ivx-dev/meta-ivx-bsp) | Hardware-specific configurations and BSP integration | P0 |
 | [ivx-device](https://github.com/ivx-dev/ivx-device) | Hardware design, CAD, schematics, BOM and assembly | P0 |
-| [ivx-hmi](https://github.com/ivx-dev/ivx-hmi) | Qt/QML cockpit, Neptune-derived components, templates and native application UIs | P0 |
+| [ivx-hmi](https://github.com/ivx-dev/ivx-hmi) | Qt/QML cockpit, Neptune-derived components, templates and native application UIs; L8 experience in `experience/`, including the attention-selection reducer and the M0 host simulator | P0 |
 | [.github](https://github.com/ivx-dev/.github) | Organization profile, shared workflows and contribution templates | P0 |
-| [ivx-experience](https://github.com/ivx-dev/ivx-experience) | Native L8 policy and deterministic simulation | P0 |
+| [ivx-experience](https://github.com/ivx-dev/ivx-experience) | Retired from the lock: its L8 policy and simulator moved to ivx-hmi `experience/attention` | — |
