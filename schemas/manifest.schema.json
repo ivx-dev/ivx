@@ -17,7 +17,7 @@
         "additionalProperties":false,
         "required":["remote","sha","role"],
         "properties":{
-          "remote":{"type":"string","pattern":"^https://(github\\.com|gerrit\\.automotivelinux\\.org|git\\.yoctoproject\\.org)/[a-zA-Z0-9._/-]+$|^file:///bigdata/work/ivx-emu/meta-ivx-emu$"},
+          "remote":{"type":"string","pattern":"^https://(github\\.com|gerrit\\.automotivelinux\\.org|git\\.yoctoproject\\.org)/[a-zA-Z0-9._/-]+$"},
           "sha":{"type":"string","pattern":"^[a-f0-9]{40}$"},
           "role":{"type":"string","minLength":1}
         }

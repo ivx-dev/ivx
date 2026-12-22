@@ -25,8 +25,8 @@ class Image(unittest.TestCase):
                 self.assertEqual(local & selected, local if name == "emu" else set())
         self.assertFalse({"radxa", "meta-qcom"} & ws.sources(ws.manifest("emu")).keys())
 
-    def test_only_the_emulator_layer_may_be_local(self):
-        for remote in ("file:///bigdata/work/ivx-emu/other", "file:///etc"):
+    def test_no_source_is_a_local_path(self):
+        for remote in ("file:///srv/meta-ivx", "/srv/meta-ivx"):
             with self.subTest(remote=remote), TemporaryDirectory() as tmp:
                 dest = Path(tmp)
                 (dest / "emu.yaml").write_bytes((ws.MANIFESTS / "emu.yaml").read_bytes())

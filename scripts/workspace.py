@@ -18,8 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ["IVX_WORKSPACE"])
 MANIFESTS = ROOT / "manifests"
 PROFILES = {"dev": "host", "ci": "host", "pi4": "pi4", "q6a": "q6a", "emu": "emu"}
-# Sources only one target needs. meta-ivx-emu has no remote yet, so its pin can be
-# fetched on the build machine only; no other profile may depend on it.
+# Sources only one target needs.
 ONLY = {"radxa": "q6a", "meta-qcom": "q6a", "firmware-mixin": "q6a",
         "meta-ivx-emu": "emu", "meta-mender": "emu"}
 

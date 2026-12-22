@@ -100,8 +100,7 @@ The builder's own paths come from the environment: `IVX_WORKSPACE`,
 colon-separated; AGL's public mirror is always used), `IVX_THEIA_DIST`,
 `BB_NUMBER_THREADS`, `PARALLEL_MAKE`.
 
-The emulator profile can be fetched on the build machine only: `meta-ivx-emu`
-has no remote yet, and Theia's packages ([record](manifests/theia-emu.json))
+The emulator image can be built on the build machine only: Theia's packages ([record](manifests/theia-emu.json))
 come from a branch that is not merged. The Pi 4 image has no build or boot
 qualification. Nothing here flashes media. Recipe downloads, licensing and
 release reproducibility remain separate work.

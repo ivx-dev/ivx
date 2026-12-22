@@ -70,7 +70,7 @@
     "role": "vendor-reference"
   },
   "meta-ivx-emu": {
-    "remote": "file:///bigdata/work/ivx-emu/meta-ivx-emu",
+    "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
     "sha": "247065f92a5beb9e04ff1b3d4a1e6470fe06f114",
     "role": "emulator-layer"
   },
