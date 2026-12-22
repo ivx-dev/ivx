@@ -56,10 +56,16 @@ The exit code is 0 only when every case is PASS or BLOCKED. When a boot has a FA
 `reports/emu/last-failed-overlay/` (the last failing boot only; `FROM` names the run), and the result names its path.
 
 **The build machine's load.** A sound case on the VM is timed against the machine's own clock and sound card, so it
-is not judged when the machine is too busy: above a 1-minute load of `IVX_EMU_MAX_LOAD` (default twice the cores)
+is not judged when the machine is too busy: above a 1-minute load of `IVX_EMU_MAX_LOAD` (default the cores' count: 32 on
+pascal)
 before the case it is NOT_RUN, and a FAIL is not kept when the load rose past it during the case (a PASS is kept).
 Every case's `commands.jsonl` records the load before and after (ivx-image, s-63459f43: E03 failed 4 of 6 boots at
 load 85-98 on 32 cores, on an image that passes when the machine is quieter).
+
+The default was twice the cores (64) until 23 December. On image 20261222232518, E03's host recording went silent for
+2.2 s at load 50-54, and was clean in three boots at load 23-30 (run 20261222T234959Z). So the limit is the cores'
+count (ivx-controller, s-223d3b6a), until the highest load with three clean boots is measured. That waits for the
+second writer of the radio's StreamMute to be gone (s-231e13df).
 
 ## Evidence
 

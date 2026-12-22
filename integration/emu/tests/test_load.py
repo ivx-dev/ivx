@@ -68,8 +68,8 @@ class LoadTest(unittest.TestCase):
     def test_control_the_board_is_judged(self):
         self.assertEqual(judged([90.0, 90.0], Mod(status=C.FAIL), Target("board")).status, C.FAIL)
 
-    def test_the_limit_is_twice_the_cores_unless_set(self):
-        self.assertEqual(run.max_load({}), 2.0 * os.cpu_count())
+    def test_the_limit_is_the_cores_unless_set(self):
+        self.assertEqual(run.max_load({}), 1.0 * os.cpu_count())
         self.assertEqual(run.max_load({"IVX_EMU_MAX_LOAD": "40"}), 40.0)
 
 

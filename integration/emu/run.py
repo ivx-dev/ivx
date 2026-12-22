@@ -112,9 +112,11 @@ def evidence(target, rec, mod, mark):
 def max_load(env):
     """Above this 1-minute load of the build machine a sound case on the VM is not judged: its timing is the machine's,
     not the image's (ivx-image, s-63459f43: E03 failed 4 of 6 boots at load 85-98 on 32 cores, on an image that passes
-    when the machine is quieter). IVX_EMU_MAX_LOAD, else twice the cores."""
+    when the machine is quieter; nina-controller, s-223d3b6a: the host's recording went silent for 2.2 s at load 50-54
+    and stayed clean in three boots at 23-30). IVX_EMU_MAX_LOAD, else the cores' count: ivx-controller's ruling of 23
+    December, until the highest load with three clean boots is measured."""
     v = env.get("IVX_EMU_MAX_LOAD", "")
-    return float(v) if v else 2.0 * (os.cpu_count() or 1)
+    return float(v) if v else 1.0 * (os.cpu_count() or 1)
 
 
 def judged_load(target, mod, rec, limit, when):
