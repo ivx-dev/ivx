@@ -3,10 +3,12 @@
 
 #include <pb_decode.h>
 
+#include <cstdlib>
 #include <cstring>
 
 #include "fixture.hh"
 #include "nina/panel.pb.h"
+#include "provisional_ports.hh"
 
 namespace system_ivxapi {
 namespace {
@@ -30,6 +32,14 @@ bool nina_frame(ExperienceState& s, const uint8_t* bytes, size_t size,
       return false;
     }
     if (!s.nina.session) s.nina.session = ++s.nina.sessions;
+    return true;
+  }
+  // S05 (provisional): her tool call for the car's volume, {level}.
+  if (e.which_kind == fsttm_panel_v1_Event_tool_tag &&
+      !std::strcmp(e.kind.tool.name, "car_volume")) {
+    for (pb_size_t i = 0; i < e.kind.tool.args_count; ++i)
+      if (!std::strcmp(e.kind.tool.args[i].key, "level"))
+        audio_request(s, std::atoi(e.kind.tool.args[i].value), now);
     return true;
   }
   if (e.which_kind == fsttm_panel_v1_Event_ui_card_tag && s.nina.session) {

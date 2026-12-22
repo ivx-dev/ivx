@@ -29,6 +29,16 @@ M = [(name, "handlers.cc", old, new, STACK) for name, old, new in M] + [
  ("S02 her card outlives her stream", "nina_port.cc", "  s.nina.card = false;\n", "", SCENARIOS),
  ("S02 a card without a session is offered", "nina_port.cc", "e.which_kind == fsttm_panel_v1_Event_ui_card_tag && s.nina.session)", "e.which_kind == fsttm_panel_v1_Event_ui_card_tag)", SCENARIOS),
  ("S02 old FM grant kept", "handlers.cc", "    s.grants[c] = {};\n}", "    (void)0;\n}", SCENARIOS),
+ ("S05 L8 does not deny over the ceiling", "provisional_ports.cc", "if (!s.nina.session || level < 0 || level > nina_volume_ceiling) {", "if (!s.nina.session) {", SCENARIOS),
+ ("S05 the denial is not recorded (D1)", "provisional_ports.cc", "    r.phase = denied;  // L8's own refusal, recorded (D1)\n", "", SCENARIOS),
+ ("S05 an acknowledgement told as done", "provisional_ports.cc", "  else if (o.phase == acknowledged)\n    tell(s, o.request_id, \"pending\");", "  else if (o.phase == acknowledged)\n    tell(s, o.request_id, \"done\");", SCENARIOS),
+ ("S05 a terminal record reopened", "provisional_ports.cc", "  if (!r || terminal(r->phase) || o.outcome_revision <= r->outcome_revision ||", "  if (!r || o.outcome_revision <= r->outcome_revision ||", SCENARIOS),
+ ("S05 the provider applies an old effect", "scenarios.cc", "    if (v.expected_state_revision != state_revision) {", "    if (false) {", SCENARIOS),
+ ("S06 expiry not on L8's clock", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns;", "  return o.sample_revision;", SCENARIOS),
+ ("S06 a reading kept after expiry", "provisional_ports.cc", "  if (!o || !fresh(*o, now)) return false;", "  if (!o) return false;", SCENARIOS),
+ ("S06 a session change keeps the samples", "provisional_ports.cc", "  s.car.speed = s.car.park = {};\n", "", SCENARIOS),
+ ("S06 a sample from another session taken", "provisional_ports.cc", "  if (!s.car.session || o.vehicle_session != s.car.session) return;", "  if (!s.car.session) return;", SCENARIOS),
+ ("S06 a write route to the gateway", "provisional.hh", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n    {\"vehicle\", \"gateway\", Kind::Request, \"VehicleCommand\"},\n", SCENARIOS),
 ]
 survivors = []
 for name, f, old, new, test in M:
@@ -41,10 +51,15 @@ for name, f, old, new, test in M:
                             "//sitl/native:" + test], capture_output=True, text=True)
     finally:
         F.write_text(orig)
-    log = pathlib.Path("bazel-testlogs/sitl/native") / test / "test.log"
-    why = [l for l in log.read_text().splitlines() if "SITL failure" in l] if log.exists() else []
+    out = r.stdout + r.stderr
+    if "FAILED TO BUILD" in out:
+        errors = [l.split("error: ", 1)[1] for l in out.splitlines() if "error: " in l]
+        why = ["build failed: " + (errors[0] if errors else "")]
+    else:
+        log = pathlib.Path("bazel-testlogs/sitl/native") / test / "test.log"
+        why = [l for l in log.read_text().splitlines() if "SITL failure" in l] if log.exists() else []
     killed = r.returncode != 0
-    print(("killed  " if killed else "SURVIVED"), name, "|", (why[0] if why else ("build failed" if "FAILED TO BUILD" in r.stdout + r.stderr else "")), flush=True)
+    print(("killed  " if killed else "SURVIVED"), name, "|", (why[0] if why else ""), flush=True)
     if not killed: survivors.append(name)
 print(f"{len(M)-len(survivors)} of {len(M)} native mutations killed")
 sys.exit(1 if survivors else 0)

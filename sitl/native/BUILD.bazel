@@ -52,7 +52,7 @@ genrule(
 cc_library(
     name = "nodes",
     srcs = ["system/ivxapi/ivxapi.pb.c"],
-    hdrs = HEADERS + STATES,
+    hdrs = HEADERS + STATES + ["provisional.hh"],
     includes = ["."],
     deps = ["@nanopb//:runtime", "@pero_theia//platform/runtime"],
 )
@@ -94,8 +94,8 @@ CXX = ["-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wno-error=un
 
 cc_library(
     name = "fixture",
-    srcs = ["handlers.cc", "nina_port.cc"],
-    hdrs = ["fixture.hh", "nina_port.hh"],
+    srcs = ["handlers.cc", "nina_port.cc", "provisional_ports.cc"],
+    hdrs = ["fixture.hh", "nina_port.hh", "provisional_ports.hh"],
     copts = CXX,
     deps = [":nodes", ":panel", "@ivx_hmi//experience/attention:policy"],
 )

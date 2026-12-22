@@ -6,7 +6,12 @@
 #include <pb_encode.h>
 
 #include "nina/panel.pb.h"
+#include <deque>
+#include <mutex>
+#include <string>
+
 #include "nina_port.hh"
+#include "provisional_ports.hh"
 #include "rig.hh"
 
 namespace {
@@ -60,7 +65,144 @@ struct NinaDouble {
     });
     read(rig.shell);
   }
+  // Her tool call for the car's volume (S05), as her stream carries it.
+  bool volume(int level) {
+    fsttm_panel_v1_Event e = fsttm_panel_v1_Event_init_zero;
+    e.which_kind = fsttm_panel_v1_Event_tool_tag;
+    std::snprintf(e.kind.tool.name, sizeof e.kind.tool.name, "car_volume");
+    e.kind.tool.args_count = 1;
+    std::snprintf(e.kind.tool.args[0].key, sizeof e.kind.tool.args[0].key, "level");
+    std::snprintf(e.kind.tool.args[0].value, sizeof e.kind.tool.args[0].value,
+                  "%d", level);
+    return send(e);
+  }
 };
+
+namespace pv = ivx::provisional;
+constexpr auto acknowledged = system_ivxapi_Phase_Phase_ACKNOWLEDGED;
+constexpr auto denied = system_ivxapi_Phase_Phase_DENIED;
+
+// The audio provider (S05, provisional messages). It answers when the driver
+// says so: the acknowledgement and the effect are asynchronous. A manual
+// change at the provider raises its state revision; an effect for an older
+// revision is STALE and changes nothing.
+struct AudioDouble {
+  explicit AudioDouble(Rig& r) : rig(r) {}
+  Rig& rig;
+  std::mutex mu;
+  std::deque<pv::VolumeStep> inbox;
+  unsigned received = 0;
+  uint64_t state_revision = 29;
+  int32_t level = 10;
+  void attach() {
+    inspect(rig.policy, [this](auto& s) {
+      s.audio.provider = [this](const pv::VolumeStep& v) {
+        std::lock_guard<std::mutex> lock(mu);
+        inbox.push_back(v);
+        ++received;
+      };
+      audio_change(s, {1, 7, state_revision, level, false});
+      return 0;
+    });
+  }
+  void to_l8(const pv::VolumeOutcome& o) {
+    inspect(rig.policy, [o](auto& s) {
+      audio_outcome(s, o);
+      return 0;
+    });
+  }
+  void changed(bool manual) {
+    const pv::AudioChange c{1, 7, state_revision, level, manual};
+    inspect(rig.policy, [c](auto& s) {
+      audio_change(s, c);
+      return 0;
+    });
+  }
+  pv::VolumeStep front() {
+    std::lock_guard<std::mutex> lock(mu);
+    check(!inbox.empty(), "audio double: nothing to answer");
+    return inbox.front();
+  }
+  void ack() {
+    const auto v = front();
+    to_l8({v.request_id, 1, 7, 2, 1, 2, acknowledged, ok, 0, 0});
+  }
+  void manual(int32_t to) {
+    level = to;
+    ++state_revision;
+    changed(true);
+  }
+  void effect() {
+    const auto v = front();
+    {
+      std::lock_guard<std::mutex> lock(mu);
+      inbox.pop_front();
+    }
+    if (v.expected_state_revision != state_revision) {
+      to_l8({v.request_id, 1, 7, 2, 1, 3, denied, stale, 0, 0});
+      return;
+    }
+    level = v.level;
+    ++state_revision;
+    changed(false);
+    to_l8({v.request_id, 1, 7, 2, 1, 3, confirmed, ok, state_revision, 11});
+  }
+};
+
+// The gateway (S06, provisional messages): simulated VSS samples and its
+// session with the car. It counts everything the receiver sends it; anything
+// but a read or a subscription would be a write.
+struct GatewayDouble {
+  explicit GatewayDouble(Rig& r) : rig(r) {}
+  Rig& rig;
+  std::mutex mu;
+  unsigned subscriptions = 0, reads = 0, writes = 0;
+  void count(pv::Kind k) {
+    std::lock_guard<std::mutex> lock(mu);
+    if (k == pv::Kind::Subscribe) ++subscriptions;
+    else if (k == pv::Kind::Read) ++reads;
+    else ++writes;
+  }
+  void attach() {
+    inspect(rig.policy, [this](auto& s) {
+      s.car.subscribe = [this](const pv::SubscribeVehicle& m) { count(m.kind); };
+      car_start(s);
+      return 0;
+    });
+  }
+  void session(uint64_t id, bool up) {
+    const pv::GatewaySession g{id, up};
+    inspect(rig.policy, [g](auto& s) {
+      car_session(s, g);
+      return 0;
+    });
+  }
+  void observe(uint64_t session, const char* signal, double value,
+               uint64_t revision, uint64_t valid_until) {
+    pv::VehicleObservation o{session, revision, valid_until, {}, value};
+    std::snprintf(o.signal, sizeof o.signal, "%s", signal);
+    inspect(rig.policy, [o](auto& s) {
+      car_observation(s, o);
+      return 0;
+    });
+  }
+  void sample(uint64_t session, uint64_t revision, uint64_t valid_until) {
+    observe(session, "Vehicle.Speed", 0, revision, valid_until);
+    observe(session, "Vehicle.Powertrain.Transmission.IsParkLockEngaged", 1,
+            revision, valid_until);
+  }
+};
+
+// The car's state and the speed reading, by L8's clock `now`.
+pv::CarState car(Rig& rig, uint64_t now, bool* known = nullptr) {
+  return inspect(rig.policy, [now, known](auto& s) {
+    double v = -1;
+    const bool k = car_reading(s, "Vehicle.Speed", now, &v);
+    if (known) *known = k;
+    check(!k || v == 0, "S06: a speed reading not from the gateway");
+    return car_state(s, now);
+  });
+}
 
 // One TuneStep cast to the provider; the outcomes it answered, from its log.
 std::vector<TuneOutcome> submit(Rig& rig, const TuneStep& t) {
@@ -175,17 +317,119 @@ void s02() {
         "S02: a delayed request under 41 was not refused");
   pass("S02");
 }
+// S05 · Denial against confirmation: Nina asks for a volume over her
+// ceiling and L8 denies it; she asks again, the provider acknowledges and
+// only later answers; meanwhile a manual change raises the audio state
+// revision, and the old effect loses. Manual state wins (AI §4, EXP-T17-19).
+// Host path, hand-written provisional messages, not contract-generated.
+void s05() {
+  std::puts("{\"scenario\":\"S05\",\"name\":\"denial against confirmation\","
+            "\"messages\":\"provisional\"}");
+  Rig rig;
+  NinaDouble nina{rig};
+  AudioDouble audio{rig};
+  audio.attach();
+  nina.status(true);
+  auto told = [&](uint64_t id) {
+    return std::string(inspect(rig.policy, [id](auto& s) {
+      return std::string(audio_told(s, id));
+    }));
+  };
+  auto record = [&](uint64_t id) {
+    return inspect(rig.policy, [id](auto& s) {
+      const auto* r = audio_record(s, id);
+      return r ? *r : pv::VolumeOutcome{};
+    });
+  };
+  nina.volume(40);  // over her ceiling
+  auto r = record(1);
+  check(r.phase == denied && r.reason == system_ivxapi_Reason_Reason_FORBIDDEN &&
+            told(1) == "denied" && audio.received == 0,
+        "S05: the denial is not L8's recorded outcome");
+  nina.volume(20);
+  check(audio.received == 1 && told(2) == "pending", "S05: request not sent");
+  audio.ack();
+  r = record(2);
+  auto mirror = inspect(rig.policy, [](auto& s) { return s.audio.mirror; });
+  check(r.phase == acknowledged && told(2) == "pending" && mirror.level == 10,
+        "S05: an acknowledgement shown as an effect");
+  audio.manual(14);
+  audio.effect();  // the effect for revision 29 arrives after the change
+  r = record(2);
+  mirror = inspect(rig.policy, [](auto& s) { return s.audio.mirror; });
+  check(r.phase == denied && r.reason == stale && told(2) == "stale",
+        "S05: the old effect not refused STALE");
+  check(audio.level == 14 && mirror.level == 14 && mirror.state_revision == 30 &&
+            mirror.manual,
+        "S05: the manual change lost");
+  audio.to_l8({2, 1, 7, 2, 1, 4, confirmed, ok, 31, 12});  // late, after terminal
+  check(record(2).phase == denied && told(2) == "stale",
+        "S05: a late outcome changed a terminal record");
+  const bool any = inspect(rig.policy, [](auto& s) {
+    for (const auto& x : s.audio.records)
+      if (x.phase == confirmed) return true;
+    return false;
+  });
+  check(!any, "S05: a false CONFIRMED");
+  std::printf("{\"stage\":\"S05 outcome\",\"level\":%d,\"revision\":%llu,"
+              "\"requests\":%u}\n",
+              mirror.level, static_cast<unsigned long long>(mirror.state_revision),
+              audio.received);
+  pass("S05");
+}
+
+// S06 · Vehicle stale: a valid cabin sample expires by L8's own clock, then
+// the gateway goes away and comes back with a new session. The car's state
+// stays state_unknown (behaving as driving) until a fresh sample, a reading
+// is unknown rather than old, and nothing but subscriptions reaches the
+// gateway (VEH, EXP-T29-30). Host path, provisional messages.
+void s06() {
+  std::puts("{\"scenario\":\"S06\",\"name\":\"vehicle stale\","
+            "\"messages\":\"provisional\"}");
+  using pv::CarState;
+  Rig rig;
+  GatewayDouble gw{rig};
+  gw.attach();
+  check(gw.subscriptions == 2, "S06: the receiver did not subscribe");
+  gw.session(7, true);
+  gw.sample(7, 1, 110);
+  bool known = false;
+  check(car(rig, 100, &known) == CarState::parked && known, "S06: fresh sample");
+  check(car(rig, 110, &known) == CarState::state_unknown && !known &&
+            behaves_as_driving(car(rig, 110)),
+        "S06: an expired sample still stands by the car's state");
+  gw.sample(7, 2, 120);
+  check(car(rig, 111) == CarState::parked, "S06: a fresh sample not taken");
+  gw.session(7, false);  // the gateway goes away
+  check(car(rig, 112, &known) == CarState::state_unknown && !known,
+        "S06: the car's state outlived the gateway");
+  gw.sample(7, 3, 200);  // late, from the session that ended
+  check(car(rig, 113) == CarState::state_unknown, "S06: a sample after the outage");
+  gw.session(8, true);
+  check(car(rig, 114) == CarState::state_unknown, "S06: a new session kept old state");
+  gw.sample(7, 4, 200);  // the old session again
+  check(car(rig, 115) == CarState::state_unknown,
+        "S06: a sample from another session taken");
+  gw.sample(8, 1, 200);
+  check(car(rig, 116) == CarState::parked, "S06: the new session's sample");
+  check(gw.writes == 0 && gw.reads == 0, "S06: the write counter is not zero");
+  static_assert(pv::gateway_read_only(), "a route to the gateway carries a write");
+  std::printf("{\"stage\":\"S06 gateway\",\"subscriptions\":%u,\"reads\":%u,"
+              "\"writes\":%u}\n",
+              gw.subscriptions, gw.reads, gw.writes);
+  pass("S06");
+}
 }  // namespace
 
 int main() {
   s01();
   s02();
+  s05();
+  s06();
   not_run("S03", "M2/M4: the audio capture owner and the phone call service (IMP-WP12/13)");
   not_run("S04", "M2: the audio focus service (IMP-WP12)");
-  not_run("S05", "M0: Nina's volume request has no contract yet; decision asked on s-5d76309d");
-  not_run("S06", "M0: the vehicle observation has no contract yet; decision asked on s-5d76309d");
   not_run("S07", "M3/M4: profile identity and contact scope (AI §10, IMP-WP13/15)");
   not_run("S08", "M5: the Theia package journal (IMP-WP16)");
-  std::puts("{\"result\":\"PASS\",\"scope\":\"integrated-host\",\"run\":\"S01 S02\"}");
+  std::puts("{\"result\":\"PASS\",\"scope\":\"integrated-host\",\"run\":\"S01 S02 S05 S06\"}");
   return 0;
 }

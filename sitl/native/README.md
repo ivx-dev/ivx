@@ -124,7 +124,7 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; with the scenario mutations, 21 of 21 were killed on 22 December 2026.
+and expects the stack test to fail; with the scenario mutations, 31 of 31 were killed on 22 December 2026.
 It builds the stack once per mutation, too slow for every push, so it is not
 part of `scripts/ci`: it is run before each M0 close step report, and the
 report gives its result.
@@ -138,8 +138,9 @@ real consumer.
 
 `//sitl/native:scenarios` runs the M0 scenarios of IVX-IMP v0.2 §5.0
 through the same generated stack and the shared L8 reducer, with explicit
-doubles: the host stream, the radio provider, and Nina as her own panel
-stream (`nina/`, her schema unchanged). The driver only delivers input and
+doubles: the host stream, the radio provider, Nina as her own panel
+stream (`nina/`, her schema unchanged), and for S05 and S06 an audio
+provider and a gateway. The driver only delivers input and
 reads; it never sets a node's state to fake an outcome. `scripts/ci sitl`
 runs it twice, compares the two outputs, and keeps the result as
 `reports/sitl/scenarios.jsonl`. Each scenario prints PASS or NOT_RUN with
@@ -165,12 +166,44 @@ its milestone.
   working FM binding, not as a second dial. In the oracle, L7 drops Nina's
   bindings itself (`lose_nina`). Here L8 learns of the loss on her port and
   withdraws them; the contract carries no Nina session to L7.
+- **S05, denial against confirmation.** Host path, hand-written provisional
+  messages, not contract-generated. Nina asks, through her stream's `tool`
+  event, for a volume over her ceiling. L8 denies it: a recorded terminal
+  outcome (D1), and nothing reaches the provider. She asks again:
+  - The provider acknowledges first; her tool result stays pending and L8
+    shows no new level.
+  - A manual change at the provider then raises the audio state revision.
+  - The late effect for the older revision is refused STALE and changes
+    nothing, and a later outcome cannot reopen the record.
+  - No record is ever CONFIRMED, and the manual level stands.
+- **S06, vehicle stale.** Host path, provisional messages. The gateway double
+  feeds simulated VSS samples and its session.
+  - A fresh sample gives `parked`.
+  - When its validity passes on L8's own clock, the car's state is
+    `state_unknown` (it behaves as driving), and the speed reading is
+    unknown, not the old value.
+  - After the gateway goes away, and after it comes back with a new
+    session, everything stays unknown until a fresh sample of the new
+    session; samples from the ended session are refused.
+  - The gateway double counts all it receives: two subscriptions, no read,
+    no write.
+  - There is no write message type at all (IVX-VEH is read-only), and
+    `provisional.hh` checks at compile time that every route to the gateway
+    carries only a read or a subscription.
 - **S03, S04, S07, S08:** NOT_RUN, with the milestone from
-  `integration/m0-audit.md`. **S05, S06:** NOT_RUN until their contract is
-  decided (s-5d76309d).
+  `integration/m0-audit.md`.
 
-`mutate.py` also breaks one scenario rule at a time (S01 ×2, S02 ×4) and
-expects `scenario_test` to fail.
+`provisional.hh` is ONE header of hand-written messages for S05 and S06,
+named provisional. IVX-API-001 v0.2 does not model them, and by
+ivx-controller's decision (s-5d76309d) there is no profile v0.3 in M0. Their
+fields follow the v0.2 rulings (request ID, scope, expected state revision,
+deadline from the budget, TuneOutcome's phases), so they can be lifted into
+v0.3 in M1 once the audio port (s-231e13df) and the vehicle projection
+(s-6cc9d47a) have settled.
+
+`mutate.py` also breaks one scenario rule at a time (S01 ×2, S02 ×4, S05 ×5,
+S06 ×5) and expects `scenario_test` to fail. A mutation that breaks the build
+(the read-only gateway check) counts as caught.
 
 ## Transport per connection, today
 

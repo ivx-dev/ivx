@@ -1,4 +1,7 @@
 #pragma once
+#include <functional>
+
+#include "provisional.hh"
 #include <array>
 #include <cstdint>
 
@@ -29,5 +32,20 @@ struct ExperienceState {
     char plugin[64]{}, title[64]{};
     unsigned withdrawn{};  // BindingWithdrawn sent to L7 for her bindings
   } nina{};
+  // S05, provisional (provisional.hh): L8's side of the audio provider.
+  struct Audio {
+    std::function<void(const ivx::provisional::VolumeStep&)> provider;
+    ivx::provisional::AudioChange mirror{};  // the newest state it reported
+    uint64_t next_request{};                 // one allocator for Nina (D3)
+    std::array<ivx::provisional::VolumeOutcome, 8> records{};  // per request
+    unsigned record_count{};
+    std::array<char[16], 8> told{};  // what her tool result says, per request
+  } audio{};
+  // S06, provisional: L8's vehicle receiver and the car's state.
+  struct Car {
+    std::function<void(const ivx::provisional::SubscribeVehicle&)> subscribe;
+    uint64_t session{};
+    ivx::provisional::VehicleObservation speed{}, park{};  // 0 revision: none
+  } car{};
 };
 }  // namespace system_ivxapi
