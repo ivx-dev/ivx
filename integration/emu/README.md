@@ -64,6 +64,7 @@ reports/emu/<UTC stamp>-<image>[-ALTERED]/
   <case>/boot-<n>/target-journal.txt   journalctl -b from the target
   <case>/boot-<n>/target-pw-dump.json  sound cases
   <case>/boot-<n>/host-speaker.wav     sound cases on the VM: what the sound card played during the case
+  E03/boot-<n>/host-duck.{wav,json}   the tool's run alone, its phases, ratios and alignment; host-duck-levels.csv its windows
   <case>/boot-<n>/host-screen.png      screen cases (the compositor's screenshot, or QMP's screendump)
 ```
 
@@ -77,7 +78,7 @@ case on the subject.
 |---|---|---|
 | E01 boot | vm, board | PipeWire, WirePlumber and agl-compositor active, AGL's audiomixer disabled and inactive. Unit names are read from the target by family (the image masks `wireplumber.service` and runs `wireplumber@<profile>` instances); "unit not found" is reported differently from "inactive" |
 | E02 audio hook | vm, board | `aud-graph-check --hook-check`: a stream nobody registered is muted |
-| E03 audio duck | vm | `aud-graph-check`: 9 of 9 checks, plus the recorded WAV against the tool's own timeline (to be written) |
+| E03 audio duck | vm | `aud-graph-check`: 9 of 9 checks. Then `wav.py` reads this case's WAV (`host-duck.wav`) against the tool's own `events.txt`: the phases come from the events, with a 0.15 s guard band, never from the levels. The WAV clock is anchored on the radio's first sound and proven on the prompt's two edges (within 0.1 s). Each phase is judged against the reference: own ×0.5, ducked ×0.125, restored ×0.5, each ± 0.01. The 880 Hz prompt must be heard only while ducked. Evidence: `host-duck.json` and `host-duck-levels.csv` |
 | E04 audio duck on the board | board | E03 on the Pi 4, recorded as found (to be written) |
 | E05 System UI | vm, board | BLOCKED while `ivx-system-ui` (ivx-hmi) is not in the image. The emulator's own `ivx-shell` is not the System UI |
 | E06 Nina's window | vm, board | BLOCKED while `nina-car-core` and `nina-car` are not in the image. Once they are: her `ivx.persona/1 ready … nopos` and `applied` lines |
