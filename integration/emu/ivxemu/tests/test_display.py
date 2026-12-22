@@ -43,10 +43,10 @@ def test_compositor_mode(emu):
 
 
 def test_shell_layout(emu):
-    assert emu.exec("systemctl is-active ivx-shell").stdout.strip() == "active"
+    assert emu.exec("systemctl is-active ivx-system-ui").stdout.strip() == "active"
     assert emu.exec("systemctl is-active homescreen").stdout.strip() != "active"
     assert log(emu, "-t agl-compositor", "Usable area").endswith(f"Usable area: {W}x{H}+0,0")
-    assert log(emu, "ivx-shell", "background on").endswith(f"background on {OUTPUT} ({W}x{H})")
+    assert log(emu, "ivx-system-ui", "background on").endswith(f"background on {OUTPUT} ({W}x{H})")
 
 
 def test_screen(emu):
@@ -57,7 +57,7 @@ def test_screen(emu):
     assert (w, h) == (W, H)
     im = Image.open(io.BytesIO(png)).convert("RGB")
     assert im.size == (W, H)
-    # the shell's background (#101418, dithered) reaches every edge: no client-side frame
+    # the System UI's dark surfaces reach every edge: no client-side frame
     # (a light title bar), no panel strip
     near_bg = lambda p: all(abs(c - r) <= 12 for c, r in zip(p, (16, 20, 24)))
     edges = [(x, y) for x in range(0, W, 8) for y in (0, 1, H - 2, H - 1)] + \

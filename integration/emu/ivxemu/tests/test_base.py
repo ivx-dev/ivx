@@ -142,12 +142,12 @@ def test_side_package_through_the_agent(emu, mender, device):
     assert d["status"] == "success", (d["status"], mender.device_log(dep, device) if d.get("log") else "")
     assert sh(emu, "rpm -q --qf '%{VERSION}-%{RELEASE}' launcher").endswith(".ivx1.0"), \
         sh(emu, "rpm -q launcher")
-    # Its package enables and starts its unit; ivx-shell activates its window.
+    # Its package enables and starts its unit; the System UI activates its window.
     deadline = time.monotonic() + 30
     while not sh(emu, "pidof launcher") and time.monotonic() < deadline:
         time.sleep(1)
     assert sh(emu, "pidof launcher"), sh(emu, "journalctl -u launcher -b --no-pager | tail -20")
-    assert "ivx-shell: launcher activated" in sh(emu, "journalctl -b -t ivx-shell --no-pager")
+    assert "ivx-system-ui: launcher activated" in sh(emu, "journalctl -b -u ivx-system-ui --no-pager")
     # Leave the guest as found (the other tests expect the bare shell): removing the
     # package stops its unit.
     emu.exec("rpm -e launcher", check=True)
