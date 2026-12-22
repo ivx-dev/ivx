@@ -169,6 +169,8 @@ def main():
     ap.add_argument("--cases", default="", help="default: every case that runs on the target's kind")
     ap.add_argument("--boots", type=int, default=3, help="boots in a row a PASS needs (board: runs, no reboot)")
     ap.add_argument("--artifact", action="append", default=[], metavar="NAME=PATH@COMMIT")
+    ap.add_argument("--prepare-timeout", type=int, default=120, metavar="S",
+                    help="how long --prepare may take, in seconds (default 120)")
     ap.add_argument("--prepare", default="", help="a shell line run on the target after each boot, before the "
                     "cases: a DELIBERATE ALTERATION (the red demonstration), recorded in run.json")
     env = local_env()
@@ -228,7 +230,7 @@ def main():
                 continue
             if args.prepare:
                 brec.note("target", "DELIBERATE ALTERATION follows (--prepare)")
-                target.ssh(brec, args.prepare, timeout=120)
+                target.ssh(brec, args.prepare, timeout=args.prepare_timeout)
             placed = install(target, brec, arts)
             for c in case_ids:
                 outcome, rec = run_case(target, c, mods[c], boot, out, arts, placed, max_load(env))

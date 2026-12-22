@@ -39,7 +39,7 @@ this public repository. Set `IVX_DEPLOY` and `IVX_ARTIFACTS` in the environment,
   - The emulator's guest takes root over ssh with no password (the AGL demo image's development setting, acceptable
     on the emulator only). Host-key checking is off for that throwaway guest on 127.0.0.1.
   - The board keeps normal host-key checking: accepted on first use.
-- **`--prepare "shell line"`** runs on the target after each boot, before the cases. It is a deliberate alteration,
+- **`--prepare "shell line"`** runs on the target after each boot, before the cases, for at most `--prepare-timeout` seconds (default 120). It is a deliberate alteration,
   used for the demonstration that the rig can go red. It is recorded in `run.json`, and the run's folder ends in
   `-ALTERED`.
 
