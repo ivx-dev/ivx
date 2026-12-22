@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "0b9fd2d5f530b2aeaf91dc5a712ba325b2e032f4",
+    "sha": "543089eb918c4328aeab50cc39b27a1ffd1a9a8f",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "313c1fed1b8ddbbe297585ba8cefe7002b9b0623",
+    "sha": "25552fbe533359f0b5ca40e78facdd57e503bd33",
     "role": "emulator-layer"
   },
   "meta-mender": {
