@@ -24,7 +24,8 @@ touch "$out/conf/ivx-generated"
 cat "$extra" >>"$out/conf/bblayers.conf"
 cat "$settings" >>"$out/conf/local.conf"
 cd "$out"
-bitbake -e "$image" >"$out/image.env"
+# 9>&-: the server that bitbake leaves running for a while must not keep our lock.
+bitbake -e "$image" >"$out/image.env" 9>&-
 grep -Fx "MACHINE=\"$machine\"" "$out/image.env"
 grep -Fx 'DISTRO="agl"' "$out/image.env"
-bitbake "$@"
+bitbake "$@" 9>&-
