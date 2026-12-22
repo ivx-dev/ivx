@@ -36,12 +36,12 @@
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "6f4c4d991d7e229252c1fc46a70fafd5f5419c7c",
+    "sha": "e99e18e06c3ebb4a717a54eff71b63f5f9f1f53b",
     "role": "middleware-reference"
   },
   "artheia": {
     "remote": "https://github.com/perotheia/artheia.git",
-    "sha": "d210760983964d32170952e872aa094625d49aa0",
+    "sha": "82dbf93b9f7ed7311e888fb3605a55dfc6103ba2",
     "role": "contract-generator"
   },
   "rf-theia": {

@@ -97,6 +97,6 @@ http_archive(
 bazel_dep(name = "pero_theia", version = "0.1.0")
 git_override(
     module_name = "pero_theia",
-    commit = "6f4c4d991d7e229252c1fc46a70fafd5f5419c7c",
+    commit = "e99e18e06c3ebb4a717a54eff71b63f5f9f1f53b",
     remote = "https://github.com/perotheia/theia.git",
 )
