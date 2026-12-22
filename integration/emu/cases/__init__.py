@@ -5,9 +5,9 @@ import importlib
 from dataclasses import dataclass, field
 
 PASS, FAIL, BLOCKED, NOT_RUN = "PASS", "FAIL", "BLOCKED", "NOT_RUN"
-ORDER = ["E01", "E02", "E03", "E04", "E05", "E06"]
+ORDER = ["E01", "E02", "E03", "E04", "E05", "E06", "E07"]
 MODULES = {"E01": "e01_boot", "E02": "e02_hook", "E03": "e03_duck", "E04": "e04_board_duck",
-           "E05": "e05_system_ui", "E06": "e06_nina_window"}
+           "E05": "e05_system_ui", "E06": "e06_nina_window", "E07": "e07_scenarios"}
 
 
 @dataclass
