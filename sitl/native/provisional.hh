@@ -58,6 +58,11 @@ struct AudioChange {
 
 // ---- Vehicle (S06) -----------------------------------------------------
 
+// An observation's quality, as the vehicle projection carries it (IVX-AI
+// §4.0, IVX-VEH). Fresh is not valid: anything but valid stands for nothing.
+// The zero value is unknown.
+enum class Quality : uint8_t { unknown = 0, valid, invalid, not_available };
+
 // The gateway → the vehicle receiver: one signal's sample, as simulated VSS.
 struct VehicleObservation {
   static constexpr Kind kind = Kind::Observation;
@@ -66,6 +71,7 @@ struct VehicleObservation {
   uint64_t valid_until_ns;  // on the receiver's clock (D9: CLOCK_BOOTTIME)
   char signal[64];          // a VSS path
   double value;
+  Quality quality;
 };
 
 // The gateway → the vehicle receiver: its session with the car, or its end.
@@ -86,7 +92,9 @@ struct ReadVehicle {
 };
 
 // The car's state for IVX (IVX-EXP v0.2 §9): four values and no other.
-// state_unknown behaves as driving everywhere.
+// state_unknown behaves as driving everywhere. The S06 double reads speed and
+// the park lock only, which cannot show the drive is ready, so it never
+// gives `started` (standing and secured, drive ready).
 enum class CarState { state_unknown, parked, started, driving };
 
 // ---- Routes ------------------------------------------------------------

@@ -6,6 +6,7 @@
 #include <pb_encode.h>
 
 #include "nina/panel.pb.h"
+#include <cmath>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -178,17 +179,20 @@ struct GatewayDouble {
     });
   }
   void observe(uint64_t session, const char* signal, double value,
-               uint64_t revision, uint64_t valid_until) {
-    pv::VehicleObservation o{session, revision, valid_until, {}, value};
+               uint64_t revision, uint64_t valid_until,
+               pv::Quality quality = pv::Quality::valid) {
+    pv::VehicleObservation o{session, revision, valid_until, {}, value, quality};
     std::snprintf(o.signal, sizeof o.signal, "%s", signal);
     inspect(rig.policy, [o](auto& s) {
       car_observation(s, o);
       return 0;
     });
   }
-  void sample(uint64_t session, uint64_t revision, uint64_t valid_until) {
-    observe(session, "Vehicle.Speed", 0, revision, valid_until);
-    observe(session, "Vehicle.Powertrain.Transmission.IsParkLockEngaged", 1,
+  void sample(uint64_t session, uint64_t revision, uint64_t valid_until,
+              double speed = 0, double lock = 1,
+              pv::Quality quality = pv::Quality::valid) {
+    observe(session, "Vehicle.Speed", speed, revision, valid_until, quality);
+    observe(session, "Vehicle.Powertrain.Transmission.IsParkLockEngaged", lock,
             revision, valid_until);
   }
 };
@@ -199,7 +203,6 @@ pv::CarState car(Rig& rig, uint64_t now, bool* known = nullptr) {
     double v = -1;
     const bool k = car_reading(s, "Vehicle.Speed", now, &v);
     if (known) *known = k;
-    check(!k || v == 0, "S06: a speed reading not from the gateway");
     return car_state(s, now);
   });
 }
@@ -412,6 +415,39 @@ void s06() {
         "S06: a sample from another session taken");
   gw.sample(8, 1, 200);
   check(car(rig, 116) == CarState::parked, "S06: the new session's sample");
+  // What the samples say, each from a fresh revision of session 8, by L8's
+  // mapping (IVX-EXP §9): only a valid, known, standing and locked car is
+  // parked; standing unlocked or moving either way is driving; anything the
+  // mapping does not know, or not valid, is unknown.
+  struct Row {
+    const char* what;
+    double speed, lock;
+    pv::Quality quality;
+    CarState expect;
+  };
+  const Row rows[] = {
+      {"standing without the park lock", 0, 0, pv::Quality::valid, CarState::driving},
+      {"a signed reverse speed, the lock reported", -1.5, 1, pv::Quality::valid, CarState::driving},
+      {"moving with the lock reported", 3, 1, pv::Quality::valid, CarState::driving},
+      {"a speed that is not a number", NAN, 1, pv::Quality::valid, CarState::state_unknown},
+      {"an infinite speed", INFINITY, 1, pv::Quality::valid, CarState::state_unknown},
+      {"a lock value the mapping does not know", 0, 2, pv::Quality::valid, CarState::state_unknown},
+      {"a negative lock value", 0, -1, pv::Quality::valid, CarState::state_unknown},
+      {"a fresh speed of invalid quality", 0, 1, pv::Quality::invalid, CarState::state_unknown},
+      {"a fresh speed of unknown quality", 0, 1, pv::Quality::unknown, CarState::state_unknown},
+      {"a fresh speed not available", 0, 1, pv::Quality::not_available, CarState::state_unknown},
+  };
+  uint64_t revision = 1;
+  for (const auto& row : rows) {
+    gw.sample(8, ++revision, 300, row.speed, row.lock, row.quality);
+    char stage[96];
+    std::snprintf(stage, sizeof stage, "S06: %s", row.what);
+    check(car(rig, 117, &known) == row.expect, stage);
+    if (row.quality != pv::Quality::valid)
+      check(!known, "S06: a reading of a sample that is not valid");
+  }
+  gw.sample(8, ++revision, 300);
+  check(car(rig, 118) == CarState::parked, "S06: back to a valid locked sample");
   check(gw.writes == 0 && gw.reads == 0, "S06: the write counter is not zero");
   static_assert(pv::gateway_read_only(), "a route to the gateway carries a write");
   std::printf("{\"stage\":\"S06 gateway\",\"subscriptions\":%u,\"reads\":%u,"

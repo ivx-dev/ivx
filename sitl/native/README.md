@@ -124,7 +124,7 @@ and every request's deadline is send time plus the operation budget (D9).
 Their output lines are the same as under v0.1.
 
 `python3 sitl/native/mutate.py` reverts one ruling at a time in handlers.cc
-and expects the stack test to fail; with the scenario mutations, 31 of 31 were killed on 22 December 2026.
+and expects the stack test to fail; with the scenario mutations, 36 of 36 were killed on 22 December 2026.
 It builds the stack once per mutation, too slow for every push, so it is not
 part of `scripts/ci`: it is run before each M0 close step report, and the
 report gives its result.
@@ -179,6 +179,14 @@ its milestone.
 - **S06, vehicle stale.** Host path, provisional messages. The gateway double
   feeds simulated VSS samples and its session.
   - A fresh sample gives `parked`.
+  - The mapping to IVX-EXP §9's values is one function (`car_state`). Only a
+    valid, finite, standing and locked sample is `parked`. Standing without
+    the park lock, or any non-zero speed (a signed reverse too), is
+    `driving`. A non-finite speed, a lock value the mapping does not know,
+    or a sample whose quality is not valid (fresh is not valid) is
+    `state_unknown`. With speed and the lock alone the double cannot show
+    the drive is ready, so it never says `started`. Each rule has a row in
+    S06.
   - When its validity passes on L8's own clock, the car's state is
     `state_unknown` (it behaves as driving), and the speed reading is
     unknown, not the old value.
@@ -202,7 +210,7 @@ v0.3 in M1 once the audio port (s-231e13df) and the vehicle projection
 (s-6cc9d47a) have settled.
 
 `mutate.py` also breaks one scenario rule at a time (S01 ×2, S02 ×4, S05 ×5,
-S06 ×5) and expects `scenario_test` to fail. A mutation that breaks the build
+S06 ×10) and expects `scenario_test` to fail. A mutation that breaks the build
 (the read-only gateway check) counts as caught.
 
 ## Transport per connection, today
