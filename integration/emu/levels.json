@@ -15,5 +15,9 @@
  "agl-ivi-demo-qt-ivx-emu-20261222205916": {
   "reference_440": 0.3129,
   "from": "ivx-image, 3 boots 0.3129 with the machine quieter (s-63459f43, 2026-12-22); not yet re-measured here: pascal's load was above the new limit"
+ },
+ "agl-ivi-demo-qt-ivx-emu-20261222215849": {
+  "reference_440": 0.3129,
+  "from": "ivx-image, 2 boots at load about 25, with the manager socket (s-223d3b6a, 2026-12-22)"
  }
 }

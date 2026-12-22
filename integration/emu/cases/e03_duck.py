@@ -18,7 +18,11 @@ ID, TITLE = "E03", "audio duck: 9 of 9 checks, and the duck read from the record
 TARGETS = {"vm"}                   # the board's is E04 (no sound card recorded from outside)
 NEEDS = ["aud-graph-check"]
 SOUND, SCREEN = True, False
-ENV = "PIPEWIRE_RUNTIME_DIR=/run/pipewire"
+# PipeWire's manager socket where the image has one: from 20261222215849 its ordinary socket lets no client change
+# another's stream (ivx-image, s-223d3b6a), and the tool must, to show the duck. Older images: the ordinary one.
+MANAGER = "/run/pipewire/pipewire-0-manager"
+ENV = (f"env PIPEWIRE_RUNTIME_DIR=/run/pipewire "
+       f"$([ -S {MANAGER} ] && echo PIPEWIRE_REMOTE=pipewire-0-manager)")
 OUT = "/tmp/aud-p07"
 CHECKS = 9
 
@@ -64,6 +68,9 @@ def judge(ctx):
     # the image's audio service writes the same mutes as the tool's policy: beside it, the tool's 'no second writer'
     # names its writes (ivx-plugin, ivx-hmi b2a8284). Stopped for the tool's run, started again after it, whatever
     # the run did; a service that will not stop is a red check, not a run to judge.
+    rc_m, _, _ = t.ssh(rec, f"test -S {MANAGER}", timeout=15)
+    rec.note("target", "PipeWire socket for the tool: " + ("the manager's (pipewire-0-manager)" if rc_m == 0
+                                                         else "the ordinary one (this image has no manager socket)"))
     was = audiod_quiet(t, rec)
     try:
         # a fresh folder: the tool writes into it and does not make it (without it, it exits 0 having written nothing)
