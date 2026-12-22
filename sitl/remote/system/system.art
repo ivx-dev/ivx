@@ -1,0 +1,17 @@
+// ivxapi — Theia consuming-workspace aggregator. `theia manifest` walks this file.
+//
+// It imports ONLY this workspace's own app package (system/ivxapi). The supervisor
+// is a DEPLOY-time fabric — `theia manifest`/`install` stage it from the fixed
+// framework target (//platform/supervisor/main:supervisor, $THEIA_ROOT), NOT from
+// ART — so there is no system.supervisor import and no system/{platform,supervisor}
+// symlink in a bare workspace.
+//
+// EMPTY-workspace shape: an empty Applications cluster. Add your app by declaring a
+// `composition` in system/ivxapi/component.art and `cluster Applications { composition
+// <Yours> <id> }` — it flows here via the import below, no edit needed.
+
+package system
+
+import system.ivxapi.*       // THIS workspace's app package (system/ivxapi, real dir)
+
+cluster Applications { }     // empty until you add a composition in system/ivxapi/

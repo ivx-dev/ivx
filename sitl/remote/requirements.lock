@@ -1,0 +1,17 @@
+# The wheels Theia's CLI and probe need beside scripts/requirements.lock, for
+# scripts/sitl-remote (PLT-COM-T01). Hashes of the PyPI wheels for CPython
+# 3.10 to 3.13 on manylinux x86_64; installed with --no-deps --require-hashes.
+grpcio==1.71.2 \
+    --hash=sha256:5dd5b7179f9fadc817eaa62c36c964ef72f56d74ab4945089d336650a6eab049 \
+    --hash=sha256:e043fa4ffda1e8d16320cde3be1c922e69f6919681eee06ef1acfcd06fdae4a9 \
+    --hash=sha256:bf224bf8a8d85914f171c4dd028a86325f063e1661f3bef9960f4f73dc8b71d3 \
+    --hash=sha256:6900598663eeca1a4fe028e346476845eaff54f1797a447ff62fce35ff25ed50
+grpcio-tools==1.71.2 \
+    --hash=sha256:393a9c80596aa2b3f05af854e23336ea8c295593bbb35d9adae3d8d7943672bd \
+    --hash=sha256:9bac95662dc69338edb9eb727cc3dd92342131b84b12b3e8ec6abe973d4cbf1b \
+    --hash=sha256:b19c083198f5eb15cc69c0a2f2c415540cbc636bfe76cea268e5894f34023b40 \
+    --hash=sha256:4bd9ed12ce93b310f0cef304176049d0bc3b9f825e9c8c6a23e35867fed6affd
+nanopb==0.4.9.3 \
+    --hash=sha256:90f3832cf8e8861c4ce769d787a2beab935867eb333aeebb7dade1379472ffb0
+setuptools==80.9.0 \
+    --hash=sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922

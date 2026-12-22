@@ -8,6 +8,9 @@ case "${1:-host}" in
   sitl)
     exec scripts/sitl
     ;;
+  remote)
+    exec scripts/sitl-remote
+    ;;
   emu) shift; exec python3 integration/emu/run.py "$@" ;;
   image-plan)
     for target in pi4 q6a emu; do
