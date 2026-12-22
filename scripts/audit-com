@@ -20,12 +20,17 @@ scripts/bazel query --lockfile_mode=error --keep_going 'deps(//...)' --output=la
 qrc=$?
 set -e
 [ "$qrc" -eq 0 ] || [ "$qrc" -eq 3 ] || { cat "$out/bazel-query.log" >&2; exit 1; }
-bins=()
-for b in "$work"/remote-ws/install/central/current/bin/* "$work/remote-ws/install/central/supervisor" \
-         "$work/t02-build/t02-client" \
-         bazel-bin/sitl/native/stack bazel-bin/sitl/native/scenarios; do
-  [ -f "$b" ] && [ -x "$b" ] && bins+=("$b")
-done
+# The binaries it must read: the rig's and T02's (scripts/ci remote and grpc
+# build them) and the native stack's, built here. A missing one fails.
+scripts/bazel build --lockfile_mode=error //sitl/native:stack //sitl/native:scenarios > "$out/bazel-build.log" 2>&1
+bins=("$work/remote-ws/install/central/current/bin/console" "$work/remote-ws/install/central/current/bin/tuner"
+      "$work/remote-ws/install/central/supervisor" "$work/t02-build/t02-client"
+      bazel-bin/sitl/native/stack bazel-bin/sitl/native/scenarios)
 "$venv/bin/python" sitl/audit/com_deps.py "$out" "$src" "$root" "$out/bazel-deps.txt" \
   "$work/remote-ws/dist/manifest/central" "${bins[@]}" | tee "$out/t05-checks.txt"
+rc=${PIPESTATUS[0]}
+# The audit's own test: copies of these inputs broken one way each must fail.
+[ "$rc" -eq 0 ] || exit "$rc"
+"$venv/bin/python" sitl/audit/com_deps_test.py "$out" "$src" "$root" "$out/bazel-deps.txt" \
+  "$work/remote-ws/dist/manifest/central" "${bins[@]}" | tee -a "$out/t05-checks.txt"
 exit "${PIPESTATUS[0]}"

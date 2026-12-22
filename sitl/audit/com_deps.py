@@ -111,6 +111,12 @@ def closure(b):
 
 bins = []
 for b in binaries:
+    # Every binary given is one the audit must read: a missing one is a
+    # problem, never a smaller audit.
+    if not b.is_file():
+        problems.append(f"binaries: {b.name} is missing ({b}): run scripts/ci remote and grpc first")
+        bins.append({"binary": b.name, "path_kind": b.parent.name, "missing": True})
+        continue
     how, libs = closure(b)
     syms = subprocess.run(f"readelf -W --dyn-syms '{b}' | c++filt", shell=True, capture_output=True, text=True).stdout
     sym_hits = sorted({m.group(0) for m in re.finditer(r"\S*(?:ara::com|someip|commonapi)\S*", syms, re.I)})
@@ -127,7 +133,9 @@ for f in sorted(manifests.glob("*.json")):
     for m in re.finditer(r'"binding":\s*"([^"]*)"', f.read_text()):
         found[m.group(1)] = found.get(m.group(1), 0) + 1
 report["sides"]["bindings"] = {"manifests": str(manifests.name), "bindings": found}
-if set(found) - {"tipc"} or not found:
+if not found:
+    problems.append(f"bindings: none found in {manifests}: run scripts/ci remote and grpc first")
+elif set(found) - {"tipc"}:
     problems.append(f"bindings: {found}")
 
 report["result"] = "PASS" if not problems else "FAIL"
@@ -139,6 +147,9 @@ for name, s in srcs.items():
 print(f"bazel    {len(labels)} labels in deps(//...), {len(repos)} external repositories, {len(bad)} matching, "
       f"not loaded: {unloaded}")
 for b in bins:
+    if b.get("missing"):
+        print(f"binary   {b['binary']:12} MISSING")
+        continue
     print(f"binary   {b['binary']:12} {len(b['libraries']):3} libraries ({b['closure']}), "
           f"{len(b['matching_libraries'])} matching, {len(b['matching_symbols'])} matching symbols")
 print(f"bindings {found}")
