@@ -1,0 +1,120 @@
+#!/bin/bash
+# PLT-COM-T01 on one host: IVX-API-001 profile v0.2 deployed as two processes
+# (Console: host, policy, shell, camera; Tuner: radio) under ONE Theia
+# supervisor, the routes between them generated from the cluster's connects,
+# over AF_TIPC. sitl/remote/README.md says what each step shows.
+#
+# Uses the locked Theia (manifests/sources.lock.json) as THEIA_ROOT, the
+# locked ivx-docs' v0.2 package.art unchanged, and the hash-locked wheels of
+# sitl/remote/requirements.lock. Generates and builds in the work area, never
+# in this tree. Needs AF_TIPC (the tipc module); without it the run is
+# BLOCKED, never replaced by an in-process path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=$root/reports/remote
+mkdir -p "$out"
+
+blocked() {
+  printf '{"test":"PLT-COM-T01","result":"BLOCKED","why":"%s"}\n' "$1" | tee "$out/t01.json"
+  exit 3
+}
+python3 -c 'import socket; socket.socket(socket.AF_TIPC, socket.SOCK_RDM).close()' 2>/dev/null ||
+  blocked "no AF_TIPC on this host (load the tipc module)"
+
+scripts/bootstrap >/dev/null
+work="${IVX_WORKSPACE:-$root/../.ivx-work}"
+work=$(cd "$work" && pwd)
+src="$work/$(sha256sum manifests/sources.lock.json | cut -d' ' -f1)/src"
+theia="$src/theia"
+[ -x "$theia/theia" ] || { echo "no Theia checkout at $theia" >&2; exit 1; }
+
+# Python: the integration lock plus what Theia's CLI and probe need, hashed.
+req=sitl/remote/requirements.lock
+venv="$work/remote-env-$(cat scripts/requirements.lock "$req" | sha256sum | cut -c1-16)"
+if [ ! -e "$venv/.complete" ]; then  # a venv cannot move: built in place, marked when whole
+  python3 -m venv --clear "$venv"
+  "$venv/bin/python" -m pip install -q --disable-pip-version-check --only-binary=:all: \
+    --no-deps --require-hashes -r scripts/requirements.lock -r "$req"
+  "$venv/bin/python" -m pip check
+  touch "$venv/.complete"
+fi
+
+# Tools on PATH: Theia's own launchers, Artheia from the lock (the same commit
+# as Theia's gitlink, which the preflight checks), the pinned Bazel without a
+# personal rc, and a sudo that refuses (theia install would setcap the
+# supervisor; it runs without realtime priority instead).
+shims="$work/remote-shims"
+mkdir -p "$shims"
+scripts/bazel version >/dev/null  # fetches and checks the pinned Bazel once
+bazel_bin="$work/tools/bazel-$(cat .bazelversion)-linux-x86_64"
+[ "$(cat .bazelversion)" = "$(cat "$theia/.bazelversion")" ] ||
+  { echo "Theia wants Bazel $(cat "$theia/.bazelversion"), ivx pins $(cat .bazelversion)" >&2; exit 1; }
+[ -x "$bazel_bin" ] || { echo "no pinned Bazel at $bazel_bin" >&2; exit 1; }
+printf '#!/bin/sh\nexec "%s/bin/python" -m artheia.cli "$@"\n' "$venv" > "$shims/artheia"
+printf '#!/bin/sh\nexec "%s" --nohome_rc "$@"\n' "$bazel_bin" > "$shims/bazel"
+printf '#!/bin/sh\nexec "%s/bin/python" "%s/tools/tdb/tdb.py" "$@"\n' "$venv" "$theia" > "$shims/tdb"
+printf '#!/bin/sh\necho "sitl-remote: sudo refused: $*" >&2\nexit 1\n' > "$shims/sudo"
+chmod +x "$shims"/*
+export PATH="$shims:$venv/bin:$theia:$PATH"
+export PYTHONPATH="$src/artheia"
+export THEIA_ROOT="$theia"
+
+# The workspace: this tree's hand-owned files, v0.2's package, Theia's path.
+ws="$work/remote-ws"
+mkdir -p "$ws"
+rsync -a --delete --exclude 'bazel-*' --exclude MODULE.bazel.lock --exclude /dist/ \
+  --exclude /install/ --exclude /deploy/certs/ --exclude 'apps/*/lib/' --exclude 'apps/*/main/' \
+  sitl/remote/ "$ws/"
+cp "$src/ivx-docs/architecture/interfaces/v0.2/package.art" "$ws/system/ivxapi/package.art"
+sed "s#@THEIA_ROOT@#$theia#" sitl/remote/MODULE.bazel.in > "$ws/MODULE.bazel"
+printf 'THEIA_ROOT=%s\nname=ivxapi\n' "$theia" > "$ws/.theia"
+export THEIA_WORKSPACE="$ws" THEIA_INVOCATION_CWD="$ws"
+
+# A supervisor instance no other stack on this host holds (CI: the first).
+instance=""
+for n in ${IVX_REMOTE_INSTANCE:-7 8 9 10 11 12 13 14 15}; do
+  if ! tipc nametable show 2>/dev/null | awk -v n="$n" '$1==2147614721 && $2==n {f=1} END {exit !f}'; then
+    instance=$n; break
+  fi
+done
+[ -n "$instance" ] || blocked "no free Theia supervisor instance"
+
+cd "$ws"
+artheia gen-fc system/ivxapi/component.art --out apps --proto-out proto > "$out/gen-fc.log"
+artheia gen-manifest system/ivxapi/component.art manifest/ivxapi/manifest.py > "$out/gen-manifest.log"
+theia manifest ivxapi > "$out/manifest.log" 2>&1
+nice theia install ivxapi > "$out/install.log" 2>&1
+cp dist/manifest/central/executor.json "$out/executor.json"
+
+trace="$ws/install/central/ivx-t01.jsonl"
+: > "$trace"
+stop() { theia stop --instance "$instance" >/dev/null 2>&1 || true; }
+trap stop EXIT
+theia start -d --instance "$instance" > "$out/start.log" 2>&1
+N=$instance TRACE="$trace" bash "$root/sitl/remote/t01-steps.sh" > "$out/steps.log" 2>&1
+stop
+cp "$trace" "$out/t01-trace.jsonl"
+cp "$ws/install/central/supervisor.log" "$out/supervisor.log" 2>/dev/null || true
+
+# The route removed: without the cluster connects the generator writes no
+# route from the Shell to the Radio, and the Shell cannot be built. (Done in
+# the same workspace, after the run; the next run regenerates it.)
+sed -i '/^    connect \(shell\.\(tune\|describe\|read\|lookup\) to radio\|radio\..* to shell\|policy\.service to radio\)\./d' \
+  system/ivxapi/component.art
+grep -c '^    connect' system/ivxapi/component.art > "$out/noroute-connects.txt"
+artheia gen-fc system/ivxapi/component.art --out apps --proto-out proto > /dev/null
+set +e
+nice bazel build //apps/Console/... > "$out/noroute-build.log" 2>&1
+neg_rc=$?
+set -e
+cd "$root"
+
+# The judge, then the judge's own test: copies of this run's trace broken one
+# way each (an in-process answer, an answer with the tuner stopped, ...) must fail.
+set +e
+"$venv/bin/python" sitl/remote/check_t01.py "$out" "$neg_rc" "$instance" | tee "$out/t01-checks.txt"
+rc=${PIPESTATUS[0]}
+set -e
+[ "$rc" -eq 0 ] && "$venv/bin/python" sitl/remote/check_t01_test.py "$out" | tee -a "$out/t01-checks.txt"
+exit "$rc"
