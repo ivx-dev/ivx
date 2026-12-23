@@ -85,6 +85,18 @@ class Demo(unittest.TestCase):
             self.assertFalse(demo.stop(self.run_dir))
         self.assertFalse(self.run_dir.exists())
 
+    def test_the_key_goes_in_on_input_only(self):
+        cfg = demo.config("/images/x.wic.vmdk", run=self.run_dir)
+        with mock.patch.object(demo.subprocess, "run") as run:
+            demo.give_key(cfg, " SECRET\n")
+            self.assertNotIn("SECRET", " ".join(run.call_args.args[0]))
+            self.assertEqual(run.call_args.kwargs["input"], b"SECRET\n")
+            run.reset_mock()
+            for wrong in ("", "two words"):
+                with self.assertRaises(RuntimeError):
+                    demo.give_key(cfg, wrong)
+            run.assert_not_called()
+
     def test_stop_removes_what_start_made_and_nothing_else(self):
         for name in ("disk.qcow2", "serial.log", "somebody.txt"):
             (self.run_dir / name).write_text("")

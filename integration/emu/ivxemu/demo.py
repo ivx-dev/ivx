@@ -1,8 +1,10 @@
 """ivxemu.demo: the IVX image in a window, to show it to a person. One command starts it, one ends it.
 
     integration/emu/demo start [--image X.wic.vmdk] [--full-screen]
+    integration/emu/demo key            Nina's key: typed or pasted here, not shown, kept in the guest only
+    integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
     integration/emu/demo status
-    integration/emu/demo stop
+    integration/emu/demo stop           the guest ends, and her key with its disk
 
 A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
 (a cold start each time). The window takes the mouse as a finger; sound goes to this machine's speaker and,
@@ -13,8 +15,10 @@ environment or in local.env. --tcg runs without KVM and --headless without a win
 """
 import argparse
 import fcntl
+import getpass
 import os
 import pathlib
+import shlex
 import signal
 import subprocess
 import sys
@@ -28,6 +32,8 @@ from ivxemu.vm import Vm, VmConfig
 
 RUN = place("IVXEMU_DEMO_RUN", "demo-run")
 KVM_CREATE_VM = 0xAE01
+KEY = "/var/lib/nina/.config/fsttm/gemini.key"
+ASK = "nina-car-try -sock /run/nina/core.sock"
 
 
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
@@ -60,6 +66,20 @@ def running(run=RUN):
     return pid if str(run / "disk.qcow2").encode() in b" ".join(line) else 0
 
 
+def ssh(cfg):
+    return ["ssh", "-q", "-p", str(cfg.ssh_port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ControlPath=none", "root@127.0.0.1"]
+
+
+def give_key(cfg, key):
+    """Nina's key goes to the guest on ssh's input: on no command line, in no file and no log of this machine."""
+    if not key.strip() or len(key.split()) != 1:
+        raise RuntimeError("that is not a key: nothing was changed")
+    d = os.path.dirname(KEY)
+    subprocess.run([*ssh(cfg), f"umask 077; mkdir -p {d} && cat > {KEY} && chown -R nina:nina {d} && "
+                               "systemctl restart nina-car-core"], input=key.strip().encode() + b"\n", check=True)
+
+
 class Guest:
     """What pki.provision needs of a guest, over ssh."""
     def __init__(self, vm):
@@ -72,9 +92,7 @@ class Guest:
         return types.SimpleNamespace(returncode=rc, stdout=out, stderr=err)
 
     def put_file(self, path, data, mode="644"):
-        subprocess.run(["ssh", "-q", "-p", str(self.vm.cfg.ssh_port), "-o", "StrictHostKeyChecking=no",
-                        "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "root@127.0.0.1",
-                        f"cat > {path} && chmod {mode} {path}"], input=data, check=True)
+        subprocess.run([*ssh(self.vm.cfg), f"cat > {path} && chmod {mode} {path}"], input=data, check=True)
 
 
 def wait(what, true, seconds, vm):
@@ -113,7 +131,15 @@ def start(cfg):
         said("Home is on the screen")
         wait("radio", lambda: ok("journalctl -b -u theia-supervisor --no-pager | grep -q 'IVI Core knows this plugin now'"),
              60 * slow, vm)
-        said("the radio is there. Ready.")
+        said("the radio is there")
+        # An image without her has no such program.
+        if ok("command -v nina-car-try"):
+            wait("Nina's window", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'ivx-nina started'"),
+                 60 * slow, vm)
+            if cfg.mic:
+                wait("Nina's microphone", lambda: ok(f"{ASK} -do 'mic on'"), 30 * slow, vm)
+            said("Nina is there. She talks once she has her key: demo key")
+        said("Ready.")
     except BaseException:
         stop(run)
         raise
@@ -151,11 +177,27 @@ def main(argv=None):
     s.add_argument("--no-mic", action="store_true")
     s.add_argument("--headless", action="store_true")
     s.add_argument("--tcg", action="store_true")
+    sub.add_parser("key")
+    say = sub.add_parser("say")
+    say.add_argument("text")
     sub.add_parser("status")
     sub.add_parser("stop")
     a = p.parse_args(argv)
     if a.cmd == "stop":
         print("ended" if stop() else "it was not running")
+    elif a.cmd in ("key", "say"):
+        if not running():
+            print("demo: it does not run: demo start", file=sys.stderr)
+            return 1
+        cfg = config("")
+        if a.cmd == "say":
+            return subprocess.run([*ssh(cfg), f"{ASK} -ask {shlex.quote(a.text)}"]).returncode
+        try:
+            give_key(cfg, getpass.getpass("Nina's key (not shown): "))
+        except (RuntimeError, subprocess.SubprocessError) as e:
+            print(f"demo: {e}", file=sys.stderr)
+            return 1
+        print("Nina has her key and starts again")
     elif a.cmd == "status":
         print("runs" if running() else "does not run")
         return 0 if running() else 3

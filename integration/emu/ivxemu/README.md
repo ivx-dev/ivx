@@ -33,7 +33,7 @@ the toolbar follows the guest's window with `xdotool` (X11).
   console display: one size/refresh for the virtio-gpu and the kernel mode, the same
   numbers as the image's `IVX_DISPLAY_*` (meta-ivx-emu weston-ini-conf).
 - `demo.py`: the image in a window with this machine's speaker and microphone, to show it to a
-  person: `integration/emu/demo start | status | stop`, a guest of its own, each time a cold start.
+  person: `integration/emu/demo start | key | say | status | stop`, a guest of its own, each time a cold start.
 - `godwit.py`: an emulated Godwit dial (USB HID 303a:4005 over usb-redir).
 - `service.py`: the service; `client.py`: the test library;
   `console.py`: the text console.
