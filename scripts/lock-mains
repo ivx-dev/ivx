@@ -3,9 +3,10 @@
 
 We work on the mains (the owner, 2026-12-23): an image is built from them, and the
 lock says which commits they were. Vendor sources (AGL, Mender, boards) stay.
-Theia's submodules follow its commit. Prints what moved; commits nothing."""
+Theia's submodules follow its commit, and MODULE.bazel the lock. Prints what moved; commits nothing."""
 import json
 from pathlib import Path
+import re
 import subprocess as sp
 import tempfile
 
@@ -27,3 +28,11 @@ for name, sha in new.items():
         print(f"{name} {lock[name]['sha'][:7]} -> {sha[:7]}")
         lock[name]["sha"] = sha
 path.write_text(json.dumps(lock, indent=2) + "\n")
+# MODULE.bazel repeats two of them, because a git_override cannot read the lock.
+module = path.parents[1] / "MODULE.bazel"
+text = module.read_text()
+for name, key in {"pero_theia": "theia", "ivx_toolchain": "ivx-toolchain"}.items():
+    text, count = re.subn(rf'(module_name = "{name}",\n    commit = ")[0-9a-f]{{40}}', rf'\g<1>{lock[key]["sha"]}', text)
+    if count != 1:
+        raise SystemExit(f"MODULE.bazel: no single git_override for {name}")
+module.write_text(text)

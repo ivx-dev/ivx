@@ -21,7 +21,7 @@ bazel_dep(name = "ivx_toolchain", version = "0.1.0")
 # //sitl:source_lock_test enforces it.
 git_override(
     module_name = "ivx_toolchain",
-    commit = "29d0b25d94f96e5b856b62585579b271c996625a",
+    commit = "783ddc0fb43eb0f7376f63cc6bf0e3e2d1479f13",
     remote = "https://github.com/ivx-dev/ivx-toolchain.git",
 )
 
@@ -97,6 +97,6 @@ http_archive(
 bazel_dep(name = "pero_theia", version = "0.1.0")
 git_override(
     module_name = "pero_theia",
-    commit = "9f76ff12bb51d74d064203d1d8159ad605f3f0e4",
+    commit = "3f8031d4d3a0c9eb0429ec69fd32cdd72c5e784d",
     remote = "https://github.com/perotheia/theia.git",
 )
