@@ -100,7 +100,10 @@ class Vm:
             a += ["-audiodev", f"wav,id=snd0,path={c.speaker_wav}",
                   "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
         elif c.audio == "host":
-            a += ["-audiodev", "pa,id=snd0", "-device", "ich9-intel-hda",
+            # The guest's own samples, not mixed by QEMU: its mixer makes 44.1 kHz of 48 and a steady
+            # tone then jumps every two seconds (measured: 10 to 15 in 21 s, 0 this way, also under load).
+            a += ["-audiodev", "pa,id=snd0,out.mixing-engine=off,out.latency=60000,in.mixing-engine=off",
+                  "-device", "ich9-intel-hda",
                   "-device", f"{'hda-duplex' if c.mic else 'hda-output'},audiodev=snd0"]
         a += ["-device", "virtio-serial-pci,id=vser0",
               "-chardev", f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1",

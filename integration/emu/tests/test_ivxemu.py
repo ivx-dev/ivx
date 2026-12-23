@@ -67,6 +67,7 @@ class Demo(unittest.TestCase):
         for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-duplex", "/images/bzImage"):
             self.assertIn(part, line)
         self.assertNotIn("wav", line)
+        self.assertIn("out.mixing-engine=off", line)    # QEMU's mixer makes the sound jump
         self.assertNotIn("hda-duplex", self.line(mic=False))
         self.assertIn("full-screen=on", self.line(full_screen=True))
         self.assertIn("tcg", self.line(tcg=True))
@@ -84,6 +85,14 @@ class Demo(unittest.TestCase):
         with mock.patch.object(demo.os, "kill", side_effect=AssertionError("killed another process")):
             self.assertFalse(demo.stop(self.run_dir))
         self.assertFalse(self.run_dir.exists())
+
+    def test_a_taken_port_is_said_before_anything_starts(self):
+        with demo.socket.create_server(("127.0.0.1", 0)) as other:
+            cfg = demo.config("/etc/hostname", run=self.run_dir, tcg=True)
+            cfg.kernel, cfg.ssh_port = "/etc/hostname", other.getsockname()[1]
+            with mock.patch.object(demo, "Vm", side_effect=AssertionError("started")):
+                with self.assertRaisesRegex(RuntimeError, "taken"):
+                    demo.start(cfg)
 
     def test_the_key_goes_in_on_input_only(self):
         cfg = demo.config("/images/x.wic.vmdk", run=self.run_dir)

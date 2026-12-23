@@ -20,6 +20,7 @@ import os
 import pathlib
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -31,6 +32,7 @@ from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
 
 RUN = place("IVXEMU_DEMO_RUN", "demo-run")
+PORT = int(os.environ.get("IVXEMU_DEMO_PORT", 2272))     # the guest's ssh; a second demo needs its own, and its own run
 KVM_CREATE_VM = 0xAE01
 KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
@@ -40,7 +42,7 @@ def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=Fals
     display = "none" if headless else "gtk,gl=on,zoom-to-fit=on" + (",full-screen=on" if full_screen else "")
     return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
-                    ssh_port=2272, forwards={}, dial_ports={}, flexgw_port=4199, audio="host", mic=mic,
+                    ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, audio="host", mic=mic,
                     accel="tcg" if tcg else "kvm")
 
 
@@ -115,6 +117,9 @@ def start(cfg):
             raise RuntimeError(f"not there: {f}")
     if cfg.accel == "kvm" and (why := kvm_problem()):
         raise RuntimeError(why)
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", cfg.ssh_port)) == 0:
+            raise RuntimeError(f"port {cfg.ssh_port} is taken: another demo runs, started from elsewhere")
     slow = 6 if cfg.accel == "tcg" else 1
     t0 = time.monotonic()
     said = lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True)
