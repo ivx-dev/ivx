@@ -1,0 +1,36 @@
+// What the Vehicle Observer answers to a plugin that asks (the ledger's vehicle-observer; the observer itself:
+// IVX-VEH §4.0). It is the only reader of the vehicle's signals.
+//
+// The car's place is asked for, not told: an event would go to everybody who joined its type, and a trace of places is
+// what this must not make. The answer is coarse already. No operation gives a plugin the exact place.
+package system.vehicle_observer
+
+enum CarAreaSource {
+    CAR_AREA_SOURCE_UNKNOWN = 0
+    CAR_AREA_VEHICLE = 1            // the car's own signal
+    CAR_AREA_SIMULATED = 2          // a simulated vehicle, through the same Databroker
+    CAR_AREA_STAND_IN = 3           // a fixed place, for tests and the emulator: whoever shows it says so
+}
+// Rounded to whole tenths of a degree: about 11 km from north to south, less from east to west.
+message CarAreaCell {
+    sint32 latitude_tenths          // -900 to 900, north is positive
+    sint32 longitude_tenths         // -1800 to 1800, east is positive
+}
+message CarArea {
+    CarAreaSource source
+    repeated CarAreaCell cell [max_count:1]     // no element: not known. Never a zero for it
+    uint32 age_s                    // since the car was seen there; nothing without a cell
+}
+message CarAreaGet { }
+
+interface clientServer CarPlace {
+    operation AreaGet(in request: CarAreaGet) returns CarArea
+}
+
+node atomic VehicleObserver {
+    tipc type=0xd0495201 instance=0
+    reporting = true
+    ports {
+        server place provides CarPlace
+    }
+}

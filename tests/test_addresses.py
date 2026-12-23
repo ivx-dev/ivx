@@ -83,7 +83,7 @@ class Models(unittest.TestCase):
         self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
 
     def test_a_shared_package_is_declared_once(self):
-        self.assertEqual([p.name for p in SHARED], ["ivi_core.art", "ivx_plugin.art", "nina_port.art"])
+        self.assertEqual([p.name for p in SHARED], ["ivi_core.art", "ivx_plugin.art", "nina_port.art", "vehicle_observer.art"])
         texts = [p.read_text() for p in SHARED]
         self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
         for source, text in zip(SHARED, texts):
@@ -105,6 +105,10 @@ class Models(unittest.TestCase):
         problems = self.problems(port, art("system.web_radio", ("NinaAgent", "0xd0495305", 0)))
         self.assertIn("used twice", problems)
         self.assertIn("is nina-port's, package system.nina_port", problems)
+
+    def test_nobody_else_answers_for_the_observer(self):
+        self.assertIn("is vehicle-observer's, package system.vehicle_observer",
+                      self.problems(art("system.weather", ("Mine", "0xd0495201", 0))))
 
     def test_what_cannot_be_read_is_refused(self):
         self.assertIn("cannot be read", self.problems("node atomic N { tipc type=0xd0495303 instance=0 }\n"))
