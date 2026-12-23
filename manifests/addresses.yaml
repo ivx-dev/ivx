@@ -7,19 +7,20 @@ prefix: 0xd0495
 
 # instances: `zero` = only 0; `plugin` = a plugin's id; `core` = 0 is the core itself, N the view of plugin N.
 # state: `given` = a model may declare it; `reserved` = held, no model may declare it yet.
+# package: the one Artheia package whose node may have instance 0; null = not fixed here.
 roles:
-  - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
-  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
-  - {type: 0xd0495301, role: plugin, instances: plugin, state: given, for: "The lower nodes of all plugins"}
-  - {type: 0xd0495302, role: ivi-core, instances: core, state: given, for: "IVI Core and, in its process, the plugins' view nodes"}
-  - {type: 0xd0495303, role: audio, instances: zero, state: given, for: "The audio service, ivx-audiod"}
-  - {type: 0xd0495304, role: plugin-starter, instances: zero, state: given, for: "Starts the installed plugins"}
-  - {type: 0xd0495305, role: nina-port, instances: zero, state: reserved, for: "Nina's port; s-9421bfa0 defines it"}
+  - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: null, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
+  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, package: null, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
+  - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
+  - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: null, for: "IVI Core and, in its process, the plugins' view nodes"}
+  - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
+  - {type: 0xd0495304, role: plugin-starter, instances: zero, state: given, package: null, for: "Starts the installed plugins"}
+  - {type: 0xd0495305, role: nina-port, instances: zero, state: given, package: system.nina_port, for: "Nina's port, node NinaAgent in nina-car (s-9421bfa0)"}
 
 # id 0 is never a plugin. `package` is the Artheia package of the plugin's two nodes: the author fills it in with the
 # first model, and until then no model may use the id.
 plugins:
-  - {id: 1, name: web-radio, package: system.ivxradio}
+  - {id: 1, name: web-radio, package: system.web_radio}
   - {id: 2, name: cabin, package: null}
   - {id: 3, name: hvac, package: null}
   - {id: 4, name: climate, package: null}

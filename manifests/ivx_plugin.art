@@ -1,0 +1,41 @@
+// What every car plugin shares with the two that it serves: IVI Core (its view) and Nina (her voice). Both ask the
+// same things with the same messages (s-9421bfa0, steps/step1-spec.md 2.1). On the wire a message is known by its
+// package and name, so there is one copy of this package and nobody declares these messages again.
+package system.ivx_plugin
+
+// First field of every answer to a deed, and the whole answer to Attach.
+enum PluginReason {
+    PLUGIN_REASON_UNKNOWN = 0
+    PLUGIN_OK = 1
+    PLUGIN_REFUSED = 2          // its own no; what is wrong is in the plugin's own message
+    PLUGIN_INVALID = 3          // the request makes no sense
+    PLUGIN_NO_SUCH = 4          // nothing of that name; to Attach: no such plugin is installed
+    PLUGIN_OTHER_MODEL = 5      // to Attach: the node speaks other messages than the installed file says
+}
+
+// First field of every state. Another `start` is a new process; within one the higher revision is the newer.
+message PluginStamp {
+    string start [max_size:16]
+    uint64 revision
+}
+
+// A plugin's node says it is there: to each of the two, each time that one's address appears.
+message PluginAttach {
+    uint32 plugin                       // `id` in its plugin.yaml, and its node's instance
+    string name [max_size:32]           // `name` there
+    string start [max_size:16]
+    string version [max_size:24]
+    string model [max_size:17]          // first 16 hex digits of the SHA-256 of nina/messages.binpb
+}
+message PluginAttached {
+    PluginReason reason
+}
+
+// "My state changed." What it is now is asked.
+message PluginChanged {
+    uint32 plugin
+    PluginStamp stamp
+}
+
+interface clientServer   PluginCore    { operation Attach(in request: PluginAttach) returns PluginAttached }
+interface senderReceiver PluginChanges { data PluginChanged changed }

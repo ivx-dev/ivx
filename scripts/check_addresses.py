@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
+A copy of the package that all plugins share is manifests/ivx_plugin.art, byte for byte.
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -12,7 +13,8 @@ import sys
 import yaml
 
 LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
-FIELDS = {"roles": {"type", "role", "instances", "state", "for"}, "plugins": {"id", "name", "package"},
+SHARED = LEDGER.with_name("ivx_plugin.art")
+FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "package"},
           "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
@@ -78,6 +80,8 @@ class Ledger:
         if role["state"] == "reserved":
             return f"is reserved for {role['role']}"
         if instance == 0 and role["instances"] in ("zero", "core"):
+            if role["package"] not in (None, node.rpartition(".")[0]):
+                return f"is {role['role']}'s, package {role['package']}"
             return None
         if role["instances"] == "zero":
             return f"has role {role['role']}, whose only instance is 0"
@@ -100,17 +104,29 @@ def models(root):
     return sorted(root.rglob("*.art"))
 
 
+def bare(text):
+    """The model without its comments and without what its strings say."""
+    return TOKENS.sub(lambda m: '""' if m[0].startswith('"') else " ", text)
+
+
+def package_of(text):
+    """The package a model declares, or None."""
+    match = re.search(r"\bpackage\s+([\w.]+)", bare(text))
+    return match and match[1]
+
+
 def addresses(text):
     """(type, instance, package.Node) for each address; ValueError where one cannot be read."""
-    text = TOKENS.sub(lambda m: '""' if m[0].startswith('"') else " ", text)
-    package = re.search(r"\bpackage\s+([\w.]+)", text)
+    package, text = package_of(text), bare(text)
     found = []
     for at in re.finditer(r"\btipc\b", text):
         match = ADDRESS.match(text, at.start())
         nodes = re.findall(r"\bnode\s+(?:atomic\s+)?(\w+)", text[:at.start()])
         try:
+            if package is None:
+                raise ValueError("no package")
             kind, instance = int(match[1], 0), int(match[2], 0)
-            found.append((kind, instance, f"{package[1]}.{nodes[-1]}"))
+            found.append((kind, instance, f"{package}.{nodes[-1]}"))
         except (TypeError, IndexError, ValueError):
             line = text.count("\n", 0, at.start()) + 1
             raise ValueError(f"the address near line {line} cannot be read") from None
@@ -120,9 +136,13 @@ def addresses(text):
 def check(ledger, roots):
     """(problems, number of models, number of addresses)."""
     problems, owners, files, count = list(ledger.problems), {}, 0, 0
+    shared = SHARED.read_bytes()
+    shared_package = package_of(shared.decode())
     for root in roots:
         for path in models(root):
             files += 1
+            if package_of(path.read_text()) == shared_package and path.read_bytes() != shared:
+                problems.append(f"{path}: declares {shared_package} and is not {SHARED.name} of ivx, byte for byte")
             try:
                 found = addresses(path.read_text())
             except ValueError as error:

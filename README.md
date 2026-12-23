@@ -47,7 +47,9 @@ See [evidence output](integration/#reports).
 The [address ledger](manifests/addresses.yaml) gives out IVX's TIPC numbers and plugin ids. The same run holds it:
 [`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a
 model of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number
-there first, then use it in a model. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
+there first, then use it in a model. The package that every plugin shares with IVI Core and Nina has its one source in
+[`ivx_plugin.art`](manifests/ivx_plugin.art); other repositories copy it, and the check refuses a copy that differs by a
+byte. A change is made here first. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
 
 ## Native stack prototype
 

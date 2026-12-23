@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_addresses import LEDGER, Ledger, addresses, check  # noqa: E402
+from check_addresses import LEDGER, SHARED, Ledger, addresses, check  # noqa: E402
 
 TEXT = LEDGER.read_text()
 
@@ -48,7 +48,7 @@ class Models(unittest.TestCase):
                 (Path(tmp) / f"{number}.art").write_text(text)
             return "\n".join(check(Ledger(TEXT), [Path(tmp)])[0])
 
-    RADIO = art("system.ivxradio", ("RadioNode", "0xD0495301", 1), ("RadioView", "0xD0495302", 1))
+    RADIO = art("system.web_radio", ("RadioNode", "0xD0495301", 1), ("RadioView", "0xD0495302", 1))
     CORE = art("system.ivxcore", ("Core", "0xd0495302", 0))
 
     def test_the_radio_beside_the_core(self):
@@ -66,14 +66,32 @@ class Models(unittest.TestCase):
     def test_refused_addresses(self):
         for kind, instance, words in (
                 ("0xd0495306", 0, "not in the ledger"), ("0xd0500001", 1, "not in the ledger"),
-                ("0xd0495001", 0, "retired"), ("0xd0495305", 0, "reserved"),
+                ("0xd0495001", 0, "retired"), ("0xd0495305", 0, "is nina-port's, package system.nina_port"),
                 ("0xd0495303", 1, "only instance is 0"), ("0xd0495301", 0, "no plugin's id"),
                 ("0xd0495301", 9, "no plugin's id"), ("0xd0495301", 1, "plugin web-radio's"),
                 ("0xd0495301", 2, "does not name yet"), ("0xd0495704", 0, "belongs to system.ivxapi.Radio")):
             with self.subTest(kind=kind, instance=instance):
                 self.assertIn(words, self.problems(art("system.x", ("N", kind, instance))))
 
+    def test_a_reserved_role(self):
+        ledger = Ledger(TEXT.replace("role: audio, instances: zero, state: given", "role: audio, instances: zero, state: reserved"))
+        self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
+
+    def test_ninas_port_is_her_packages(self):
+        self.assertEqual(self.problems(art("system.nina_port", ("NinaAgent", "0xd0495305", 0))), "")
+
+    def test_a_copy_of_the_shared_package(self):
+        text = SHARED.read_text()
+        self.assertEqual(self.problems(text, "package system.x\nimport system.ivx_plugin.*\n"), "")
+        words = "not ivx_plugin.art of ivx, byte for byte"
+        for changed in (text.replace("PLUGIN_OTHER_MODEL = 5", "PLUGIN_OTHER_MODEL = 6"), text + "\n",
+                        text.replace("// First field", "// first field", 1), "package system.ivx_plugin\n"):
+            with self.subTest(changed=changed[-40:]):
+                self.assertNotEqual(changed, text)
+                self.assertIn(words, self.problems(text, changed))
+
     def test_what_cannot_be_read_is_refused(self):
+        self.assertIn("cannot be read", self.problems("node atomic N { tipc type=0xd0495303 instance=0 }\n"))
         self.assertIn("cannot be read", self.problems("package a\nnode atomic N { tipc type=RADIO instance=0 }\n"))
 
     def test_decimal_and_comments(self):
