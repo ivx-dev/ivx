@@ -6,7 +6,7 @@
   },
   "ivx-docs": {
     "remote": "https://github.com/ivx-dev/ivx-docs.git",
-    "sha": "4606310ac11a7c055f564f40572f6d779d7f6135",
+    "sha": "8e2944f920d831b35bcf51f21a8c5dd00cdc4c15",
     "role": "architecture"
   },
   "ivx-device": {
@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "e653de4c83624e9d226c4ed674aee2cf2ae063f9",
+    "sha": "7b01870ccccf194c08875ce3dbafdcace86f22c4",
     "role": "presentation"
   },
   "ivx-toolchain": {
