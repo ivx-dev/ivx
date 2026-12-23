@@ -3,6 +3,9 @@
 //
 // The car's place is asked for, not told: an event would go to everybody who joined its type, and a trace of places is
 // what this must not make. The answer is coarse already. No operation gives a plugin the exact place.
+//
+// Whether the car is parked, ready or driving is on no port here: the observer tells Theia's State Management
+// (VehicleObserved, at its gate), and who needs it reads it there (IVX-VEH §4.0, IVX-EXP §9).
 package system.vehicle_observer
 
 enum CarAreaSource {
@@ -29,6 +32,7 @@ interface clientServer CarPlace {
 
 node atomic VehicleObserver {
     tipc type=0xd0495201 instance=0
+    requires_timers
     reporting = true
     ports {
         server place provides CarPlace
