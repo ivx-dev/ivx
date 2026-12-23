@@ -28,6 +28,8 @@ from artheia.gen_server.probe import ArtheiaContext  # noqa: E402  (PYTHONPATH: 
 
 NODE, NEVER = "ivx_t07", "ivx_t07_never_written"
 PORT = 2379
+# PerReply and ConfigSnapshot status (Theia's package.art): 1 a CAS conflict, 4 the store did not answer.
+CONFLICT, UNAVAILABLE = 1, 4
 tmp = Path(tempfile.mkdtemp(prefix="t07."))
 steps, checks, findings = [], [], []
 
@@ -108,6 +110,11 @@ def wait_connected(since, timeout=40):
     return None
 
 
+def answer(reply):
+    """What a reader learns from a ConfigSnapshot: the value, its revision and whether the store answered."""
+    return {k: reply.get(k) for k in ("config", "digest", "mod_rev", "status")}
+
+
 def as_bytes(v):
     return v if isinstance(v, (bytes, bytearray)) else (v or "").encode()
 
@@ -126,14 +133,18 @@ try:
           "not answering" in (tmp / "per.log").read_text() or "unreachable" in (tmp / "per.log").read_text())
 
     away_read = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
-    step("A2 a read while etcd is away", reply={k: away_read.get(k) for k in ("config", "digest", "mod_rev")})
+    step("A2 a read while etcd is away", reply=answer(away_read))
+    check("a read while etcd is away says the store is unavailable, not that the key is absent",
+          away_read.get("status", 0) == UNAVAILABLE, f"status {away_read.get('status', 0)}")
     away_put = probe.call("PerClient", "PutConfig", timeout=5, target_node=NODE, config=b"written-while-away",
                           digest="d1", expect_rev=0)
     step("A3 a write while etcd is away", reply=away_put)
     check("a write while etcd is away is not accepted (status non-zero)", away_put.get("status", 0) != 0,
           f"status {away_put.get('status')}, message {away_put.get('message')!r}")
+    check("that refusal says the store is unavailable, not that the revision is wrong",
+          away_put.get("status", 0) == UNAVAILABLE, f"status {away_put.get('status', 0)}")
     finding("a write refused because etcd is away is answered as a compare-and-set conflict",
-            "cas" in (away_put.get("message") or "").lower(),
+            away_put.get("status", 0) == CONFLICT,
             f"status {away_put.get('status')}, message {away_put.get('message')!r}",
             "a caller that retries on a conflict after reading again cannot tell an outage from a lost race")
 
@@ -149,11 +160,14 @@ try:
     check("the write made while etcd was away is not durable: not in etcd, not served",
           back is None and not as_bytes(after.get("config")) and int(after.get("mod_rev") or 0) == 0)
     never = probe.call("PerClient", "GetConfig", timeout=5, target_node=NEVER, want_digest="")
-    same = (as_bytes(never.get("config")), int(never.get("mod_rev") or 0)) == \
-           (as_bytes(away_read.get("config")), int(away_read.get("mod_rev") or 0))
-    step("B2 a key never written, etcd up", reply={k: never.get(k) for k in ("config", "digest", "mod_rev")})
+    same = answer(never) == answer(away_read)
+    step("B2 a key never written, etcd up", reply=answer(never))
+    check("a key never written reads as answered and absent", never.get("status", 0) == 0
+          and not as_bytes(never.get("config")) and int(never.get("mod_rev") or 0) == 0,
+          f"status {never.get('status', 0)}, mod_rev {never.get('mod_rev')}")
     finding("a read while etcd is away is answered exactly as a key that was never written", same,
-            "both: empty config, empty digest, mod_rev 0" if same else "they differ",
+            "both: empty config, empty digest, mod_rev 0" if same else
+            f"status {away_read.get('status', 0)} against {never.get('status', 0)}",
             "fail closed: a reader of permissions or mappings that treats absent as 'no grant' is safe, one that "
             "treats absent as 'defaults apply' is not; PER's reply alone does not say which case it is")
 

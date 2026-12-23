@@ -74,7 +74,7 @@ children, Shell lines from the tuner's pid, a Shell that builds without the rout
   Then a second `tuner` with the supervisor child's executable, arguments and environment is started beside it,
   outside the supervisor, and the inventory must see it (the Radio's endpoint published twice).
 
-All of these are met by the locked Theia `bfa3cb40`. On `e99e18e0` a child held and started again stayed held (its
+All of these are met since Theia `bfa3cb40`. On `e99e18e0` a child held and started again stayed held (its
 next crash was logged `stopped (held path)`); Theia fixed it (`fix/rig-shutdown-and-permissions`, s-e6ae0573). A
 requirement the platform does not meet would be reported as EXPECTED_FAIL with the reason, and one that starts to
 pass as UNEXPECTED_PASS.

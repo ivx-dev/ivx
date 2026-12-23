@@ -21,24 +21,24 @@ PER configuration class (M1), so T07 stays BLOCKED in the [G0 ledger](../../inte
 
 | Step | What happens | Checks (T07's words) |
 |---|---|---|
-| A | per starts with no etcd; a read and a write follow | per stays up and says it is degraded; the write is refused |
-| B | etcd starts | per reaches it; the refused write is in neither etcd nor per; a new write lands in etcd at the revision per gave |
+| A | per starts with no etcd; a read and a write follow | per stays up and says it is degraded; both are answered "store unavailable" (status 4), the write is refused |
+| B | etcd starts | per reaches it; the refused write is in neither etcd nor per; a key never written reads as answered and absent (status 0, `mod_rev 0`); a new write lands in etcd at the revision per gave |
 | C | per is killed (SIGKILL); the key changes in etcd; per starts again | the new per serves etcd's value at etcd's revision; registering again delivers the change made meanwhile, and later changes after it; per ends cleanly on SIGTERM |
 
 **Negative:** the same run with `THEIA_PER_BACKEND=mem`, so PER accepts writes into memory and loses them with the
-process. It must exit 1. It does, with 8 of the 11 checks failing.
+process. It must exit 1.
 
 ## Findings (recorded, not judged by T07's words)
 
 The run records each as `seen` or not, so a change in Theia shows up:
 
-1. A write refused because etcd is away is answered `status 1, "rev mismatch (CAS)"`, the answer to a lost
-   compare-and-set race.
-2. A read while etcd is away is answered exactly as a key that was never written: empty config, empty digest,
-   `mod_rev 0`. A reader of permissions or mappings fails closed only if "absent" means "no grant" to it. PER's reply
-   alone does not say which case it is. This is the input to the M1 PER class.
+1. A write refused because etcd is away is answered as a lost compare-and-set race (status 1). Seen on Theia
+   `e99e18e0` and `bfa3cb40`; fixed in `9f76ff12`, which answers status 4.
+2. A read while etcd is away is answered exactly as a key that was never written. Seen on the same two; fixed in
+   `9f76ff12`: the reply has a `status`, and 4 means that the rest says nothing. A reader of permissions or mappings
+   fails closed on a status other than 0 and on a call without a reply. This is the input to the M1 PER class.
 3. per keeps no subscription across its own restart, and nothing tells a subscriber that it restarted. Registering
-   again works.
+   again works. By design, says Theia: a subscriber repeats `WatchConfig` (s-e6ae0573).
 
 ## Not run
 
