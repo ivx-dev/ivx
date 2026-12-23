@@ -1,47 +1,47 @@
 {
   ".github": {
     "remote": "https://github.com/ivx-dev/.github.git",
-    "sha": "253514c98d8752c0caa91ed0b9d471e6fe4c9b17",
+    "sha": "1b73ca4e78e13770ad5ed15d42ae4cd9d51d270f",
     "role": "workflow"
   },
   "ivx-docs": {
     "remote": "https://github.com/ivx-dev/ivx-docs.git",
-    "sha": "9bbbe243649899319743329b90b567bd24644383",
+    "sha": "2f719ade46f3338f6d5852f0b91f203b6d2b8eb7",
     "role": "architecture"
   },
   "ivx-device": {
     "remote": "https://github.com/ivx-dev/ivx-device.git",
-    "sha": "e3a8dee191a629a8de08656d1d838b80f3a5a836",
+    "sha": "264fd2a466255808d897cf2b9a08ba0af08d0416",
     "role": "inventory"
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "52f932d697e847be822bca81075d8a0874fcd2ed",
+    "sha": "44e8b30d72676ba2486031ff0272f94ebdceb29a",
     "role": "presentation"
   },
   "ivx-toolchain": {
     "remote": "https://github.com/ivx-dev/ivx-toolchain.git",
-    "sha": "29d0b25d94f96e5b856b62585579b271c996625a",
+    "sha": "783ddc0fb43eb0f7376f63cc6bf0e3e2d1479f13",
     "role": "toolchain"
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "c94a7f1dbef8c98fc48de84dbd9378c057d62ce1",
+    "sha": "d25a381fa455d1d709e0da417d938d2399cba813",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
-    "sha": "78f81d932d54f1ae43c7dcfa5ca25a43055c255c",
+    "sha": "a963bc039e78f313200a66d4d5aa8366603dfcc4",
     "role": "board-layer"
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "9f76ff12bb51d74d064203d1d8159ad605f3f0e4",
+    "sha": "3f8031d4d3a0c9eb0429ec69fd32cdd72c5e784d",
     "role": "middleware-reference"
   },
   "artheia": {
     "remote": "https://github.com/perotheia/artheia.git",
-    "sha": "58d458334f0efb8b134edbfa4045dcc3b6a03f80",
+    "sha": "e51ad204c8f2499d23491b84c91664c73ab44b0f",
     "role": "contract-generator"
   },
   "rf-theia": {

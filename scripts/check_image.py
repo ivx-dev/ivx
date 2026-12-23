@@ -60,8 +60,13 @@ def theia_files(directory, pins):
         raise ValueError(f"Theia packages at {directory} differ from the lock: {', '.join(wrong)}")
 
 
-def settings(target, work, theia):
-    """local.conf lines that belong to the build machine, not to a layer."""
+# Recipes that build our own sources, and the lock's name for each: the lock alone says
+# which commit goes into an image; the SRCREV in a recipe is for a build without ivx.
+OWN = {"ivx-hmi": "ivx-hmi", "ivx-plugin-tool": "ivx-hmi", "theia-node": "theia", "artheia-native": "artheia"}
+
+
+def settings(target, work, theia, lock):
+    """local.conf lines that belong to the build machine or the lock, not to a layer."""
     env = os.environ.get
     state = env("SSTATE_DIR") or str(work / f"sstate-{target}")
     mirrors = [f"file://.* file://{path}/PATH" for path in env("IVX_SSTATE_MIRRORS", "").split(":") if path]
@@ -75,6 +80,7 @@ def settings(target, work, theia):
         "PARALLEL_MAKE": env("PARALLEL_MAKE") or "-j 12",
         "BB_PRESSURE_MAX_MEMORY": "20000",
     }
+    values.update({f"SRCREV:pn-{recipe}": lock[repo]["sha"] for recipe, repo in OWN.items() if repo in lock})
     if theia:
         values["THEIA_DIST"] = str(theia)
     lines = ["", "# --- ivx scripts/build-image: generated, do not edit ---"]
@@ -126,7 +132,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     out = Path(os.environ.get("IVX_BUILD_DIR") or work / f"build-{target}").resolve()
     out.mkdir(parents=True, exist_ok=True)
     local, extra = out / "ivx-local.conf", out / "ivx-bblayers.conf"
-    local.write_text(settings(target, work, theia))
+    local.write_text(settings(target, work, theia, lock))
     extra.write_text('BBLAYERS += "' + " ".join(map(str, paths)) + '"\n')
     if options.recipe:
         request = [options.recipe]

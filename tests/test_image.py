@@ -57,15 +57,20 @@ class Image(unittest.TestCase):
                 check_image.theia_files(dist / "none", pins)
 
     def test_settings(self):
+        lock = {name: {"sha": name[0] * 40} for name in ("ivx-hmi", "theia", "artheia")}
         with patch.dict(os.environ, {"IVX_SSTATE_MIRRORS": "/a:/b", "DL_DIR": "/d"}, clear=True):
-            emu = check_image.settings("emu", Path("/w"), Path("/t"))
-            pi4 = check_image.settings("pi4", Path("/w"), None)
+            emu = check_image.settings("emu", Path("/w"), Path("/t"), lock)
+            pi4 = check_image.settings("pi4", Path("/w"), None, lock)
         self.assertIn('DL_DIR = "/d"\n', emu)
         self.assertIn('SSTATE_DIR = "/w/sstate-emu"\n', emu)
         self.assertIn('"file://.* file:///a/PATH file://.* file:///b/PATH file://.* https://', emu)
         self.assertIn('THEIA_DIST = "/t"\n', emu)
         self.assertIn("require conf/ivx-emu.inc\n", emu)
         self.assertNotIn("THEIA_DIST", pi4)
+        # The lock's commits, not a recipe's own.
+        for text in (emu, pi4):
+            self.assertIn(f'SRCREV:pn-ivx-hmi = "{"i" * 40}"\n', text)
+            self.assertIn(f'SRCREV:pn-theia-node = "{"t" * 40}"\n', text)
         self.assertNotIn("ivx-emu.inc", pi4)
 
     def build(self, tmp, during=None, unfit=(), development=False):

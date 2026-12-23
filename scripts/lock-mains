@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Move manifests/sources.lock.json to today's mains of our own repositories.
+
+We work on the mains (the owner, 2026-12-23): an image is built from them, and the
+lock says which commits they were. Vendor sources (AGL, Mender, boards) stay.
+Theia's submodules follow its commit. Prints what moved; commits nothing."""
+import json
+from pathlib import Path
+import subprocess as sp
+import tempfile
+
+path = Path(__file__).resolve().parents[1] / "manifests/sources.lock.json"
+lock = json.loads(path.read_text())
+ours = [n for n, item in lock.items()
+        if item["remote"].startswith("https://github.com/ivx-dev/") or n == "theia"]
+new = {n: sp.check_output(["git", "ls-remote", "--exit-code", lock[n]["remote"], "refs/heads/main"],
+                          text=True).split()[0] for n in ours}
+with tempfile.TemporaryDirectory() as tmp:
+    git = ["git", "-C", tmp]
+    sp.run([*git, "init", "-q"], check=True)
+    sp.run([*git, "fetch", "-q", "--depth=1", "--filter=blob:none", lock["theia"]["remote"], new["theia"]], check=True)
+    for line in sp.check_output([*git, "ls-tree", "FETCH_HEAD", "artheia", "rf-theia"], text=True).splitlines():
+        _, _, sha, name = line.split()
+        new[name] = sha
+for name, sha in new.items():
+    if lock[name]["sha"] != sha:
+        print(f"{name} {lock[name]['sha'][:7]} -> {sha[:7]}")
+        lock[name]["sha"] = sha
+path.write_text(json.dumps(lock, indent=2) + "\n")
