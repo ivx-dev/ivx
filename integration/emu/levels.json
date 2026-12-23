@@ -23,5 +23,9 @@
  "agl-ivi-demo-qt-ivx-emu-20261222232518": {
   "reference_440": 0.3129,
   "from": "20261222T234959Z, boots 1 and 3 at load 23-30 0.31285, every other check passing; boot 2 failed in the target (a foreign mute in the reference window), its host reference not used"
+ },
+ "agl-ivi-demo-qt-ivx-emu-20261223090823": {
+  "reference_440": 0.3129,
+  "from": "20261223T091748Z, 3 boots 0.3129 at load 12-18, every other check passing, aud-graph-check 8331b9f, no foreign mute after the grant"
  }
 }
