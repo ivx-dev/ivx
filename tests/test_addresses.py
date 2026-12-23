@@ -77,18 +77,23 @@ class Models(unittest.TestCase):
         ledger = Ledger(TEXT.replace("role: audio, instances: zero, state: given", "role: audio, instances: zero, state: reserved"))
         self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
 
-    def test_ninas_port_is_her_packages(self):
-        self.assertEqual(self.problems(art("system.nina_port", ("NinaAgent", "0xd0495305", 0))), "")
+    def test_a_shared_package_is_declared_once(self):
+        self.assertEqual([p.name for p in SHARED], ["ivx_plugin.art", "nina_port.art"])
+        texts = [p.read_text() for p in SHARED]
+        self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
+        for source, text in zip(SHARED, texts):
+            package = f"package system.{source.stem}\n"
+            self.assertIn(package, text)
+            for changed in (text + "\n", text.replace("// ", "//", 1), text.replace("}", " }", 1), package):
+                with self.subTest(source=source.name, changed=changed[-40:]):
+                    self.assertNotEqual(changed, text)
+                    self.assertIn(f"not {source.name} of ivx, byte for byte", self.problems(changed))
 
-    def test_a_copy_of_the_shared_package(self):
-        text = SHARED.read_text()
-        self.assertEqual(self.problems(text, "package system.x\nimport system.ivx_plugin.*\n"), "")
-        words = "not ivx_plugin.art of ivx, byte for byte"
-        for changed in (text.replace("PLUGIN_OTHER_MODEL = 5", "PLUGIN_OTHER_MODEL = 6"), text + "\n",
-                        text.replace("// First field", "// first field", 1), "package system.ivx_plugin\n"):
-            with self.subTest(changed=changed[-40:]):
-                self.assertNotEqual(changed, text)
-                self.assertIn(words, self.problems(text, changed))
+    def test_a_plugin_that_declares_ninas_node_again(self):
+        port = next(p for p in SHARED if p.stem == "nina_port").read_text()
+        problems = self.problems(port, art("system.web_radio", ("NinaAgent", "0xd0495305", 0)))
+        self.assertIn("used twice", problems)
+        self.assertIn("is nina-port's, package system.nina_port", problems)
 
     def test_what_cannot_be_read_is_refused(self):
         self.assertIn("cannot be read", self.problems("node atomic N { tipc type=0xd0495303 instance=0 }\n"))

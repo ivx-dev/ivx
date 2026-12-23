@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
-A copy of the package that all plugins share is manifests/ivx_plugin.art, byte for byte.
+The packages in manifests/*.art are declared there only: a file that declares one of them must equal it byte for byte.
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -13,7 +13,7 @@ import sys
 import yaml
 
 LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
-SHARED = LEDGER.with_name("ivx_plugin.art")
+SHARED = sorted(LEDGER.parent.glob("*.art"))
 FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "package"},
           "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
 # Strings first, so that "//" inside one starts no comment.
@@ -136,13 +136,13 @@ def addresses(text):
 def check(ledger, roots):
     """(problems, number of models, number of addresses)."""
     problems, owners, files, count = list(ledger.problems), {}, 0, 0
-    shared = SHARED.read_bytes()
-    shared_package = package_of(shared.decode())
+    shared = {package_of(source.read_text()): source for source in SHARED}
     for root in roots:
         for path in models(root):
             files += 1
-            if package_of(path.read_text()) == shared_package and path.read_bytes() != shared:
-                problems.append(f"{path}: declares {shared_package} and is not {SHARED.name} of ivx, byte for byte")
+            package = package_of(path.read_text())
+            if package in shared and path.read_bytes() != shared[package].read_bytes():
+                problems.append(f"{path}: declares {package} and is not {shared[package].name} of ivx, byte for byte")
             try:
                 found = addresses(path.read_text())
             except ValueError as error:

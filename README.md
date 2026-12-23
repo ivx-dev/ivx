@@ -45,12 +45,13 @@ fixtures, compiles the L8 policy, runs unit tests and compares eight replay trac
 See [evidence output](integration/#reports).
 
 The [address ledger](manifests/addresses.yaml) gives out IVX's TIPC numbers and plugin ids. The same run holds it:
-[`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a
-model of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number
-there first, then use it in a model. The package that every plugin shares with IVI Core and Nina has its one source in
-[`ivx_plugin.art`](manifests/ivx_plugin.art): other repositories import it from here and commit no copy, and a change is
-made here first. The check refuses a file that declares this package and differs by a byte; it skips files that Git
-ignores, so name the directory a build fetched it to as one more argument. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
+[`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a model
+of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number there
+first, then use it in a model. What a plugin shares with others is declared here only and imported everywhere: the
+messages in [`ivx_plugin.art`](manifests/ivx_plugin.art) and Nina's node in
+[`nina_port.art`](manifests/nina_port.art). A change is made here first. The check refuses a file that declares one of
+these packages and differs by a byte; it skips files that Git ignores, so name the directory a build fetched them to
+as one more argument. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
 
 ## Native stack prototype
 

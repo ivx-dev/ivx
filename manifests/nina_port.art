@@ -1,0 +1,14 @@
+// Nina's port in the car: the one address at which a plugin reaches her (the ledger's nina-port,
+// ivx manifests/addresses.yaml). She calls a plugin at the plugin's own address, with the plugin's own messages.
+package system.nina_port
+
+import system.ivx_plugin.*
+
+node atomic NinaAgent {
+    tipc type=0xd0495305 instance=0
+    reporting = true
+    ports {
+        server   core    provides PluginCore
+        receiver changes requires PluginChanges
+    }
+}
