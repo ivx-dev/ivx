@@ -46,7 +46,7 @@ def time_zone(link="/etc/localtime"):
 
 
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
-    display = "none" if headless else "gtk,gl=on,zoom-to-fit=on" + (",full-screen=on" if full_screen else "")
+    display = "none" if headless else "gtk,gl=on,zoom-to-fit=on,window-close=off" + (",full-screen=on" if full_screen else "")
     zone = time_zone()
     cfg = VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
