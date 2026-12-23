@@ -112,6 +112,17 @@ class Reference(unittest.TestCase):
         self.assertIn("no reference level kept for another-image", c["detail"])
         self.assertFalse(self.judge(0.3129, image=None)["pass"])
 
+    def test_a_new_image_is_judged_by_the_one_before_it(self):
+        new, last = "agl-ivi-demo-qt-ivx-emu-20990101000000", "agl-ivi-demo-qt-ivx-emu-20261223090823"
+        c = self.judge(0.31285, image=new)
+        self.assertTrue(c["pass"], c)
+        self.assertIn("previous image 0.3129, agl-ivi-demo-qt-ivx-emu-", c["detail"])
+        for level in (0.3129 * 1.02, 0.3129 * 0.98, 0.0626):
+            self.assertFalse(self.judge(level, image=new)["pass"], level)
+        # its own kept level doesn't cover a drift from the image before it
+        self.assertIn("232518", self.judge(0.31285, image=last)["detail"])
+        self.assertFalse(self.judge(0.3129 * 0.98, image=last)["pass"])
+
 
 if __name__ == "__main__":
     unittest.main()

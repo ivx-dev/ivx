@@ -3,15 +3,20 @@ the VM's sound card played (wav.py: the phases from the tool's own events, its c
 alignment proven, each phase against the reference: own x0.5, ducked x0.125, restored x0.5, within 0.01, the prompt
 heard only while ducked). Two readings the rig makes itself (step 2 review), since a ratio against a reference that is
 itself ducked passes: AGL's role loopbacks in every pw-dump of the run (cases/roles.py), and the reference's own level
-against the one kept for the image (levels.json, within 10 %)."""
+against the one kept for the image before it (levels.json, within 1 %) and its own (within 10 %)."""
 import json
 import os
+import re
 
 import wav
 from cases import NOT_RUN, Outcome, check, roles
 
 LEVELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "levels.json")
 REF_TOL = 0.10                     # the reference radio within 10 % of the level kept for its image
+# ... and within 1 % of the image before it: a level measured on an image and kept for it can't fail by itself
+# (ivx-controller, s-223d3b6a, 23 December). 0.31285 in every unaltered boot measured of the images from 20261222152314
+# to 20261223090823. A change beyond it is a finding for the image's maker, never a new level to keep.
+PREVIOUS_TOL = 0.01
 DUMPS = ("before", "during", "after")  # the tool's own pw-dumps, read here by the rig
 
 ID, TITLE = "E03", "audio duck: 9 of 9 checks, and the duck read from the recorded sound card (x0.125)"
@@ -155,16 +160,36 @@ def expected_reference(t):
     return kept["reference_440"], image
 
 
+def previous_reference(t):
+    """(level, image) kept for the newest image of the same name built before the target's, or (None, None)."""
+    build = re.compile(r"(.+)-(\d{14})")
+    this = build.fullmatch((getattr(t, "image", None) or {}).get("name") or "")
+    if not this:
+        return None, None
+    with open(LEVELS) as fh:
+        kept = json.load(fh)
+    before = [m[0] for m in map(build.fullmatch, kept) if m and m[1] == this[1] and m[2] < this[2]]
+    return (kept[max(before)]["reference_440"], max(before)) if before else (None, None)
+
+
 def reference_check(t, rec):
     """The reference radio's own level, not only the ratios against it."""
     want, image = expected_reference(t)
-    name = f"the reference radio's level within {int(REF_TOL * 100)} % of its image's"
-    if want is None:
+    prev, prev_image = previous_reference(t)
+    name = (f"the reference radio's level within {PREVIOUS_TOL * 100:g} % of the previous image's"
+            if prev is not None else f"the reference radio's level within {REF_TOL * 100:g} % of its image's")
+    if want is None and prev is None:
         return check(name, False, image)
     try:
         with open(rec.path("host-duck.json")) as fh:
             got = json.load(fh)["phases"]["reference"]["radio"]
     except (OSError, KeyError, ValueError):
         return check(name, False, "no reference level measured")
-    return check(name, abs(got - want) <= REF_TOL * want,
-                 f"440 Hz {got:.4f}; kept {want:.4f} for {image} (x{got / want:.3f})")
+    good, said = True, [f"440 Hz {got:.4f}"]
+    if prev is not None:
+        good = abs(got - prev) <= PREVIOUS_TOL * prev
+        said.append(f"previous image {prev:.4f}, {prev_image} (x{got / prev:.3f})")
+    if want is not None:
+        good = good and abs(got - want) <= REF_TOL * want
+        said.append(f"kept {want:.4f} for {image} (x{got / want:.3f})")
+    return check(name, good, "; ".join(said))
