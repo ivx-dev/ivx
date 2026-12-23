@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The IVX image in a window, to show it: demo start | status | stop (ivxemu/demo.py).
+cd "$(dirname "$0")" && PYTHONDONTWRITEBYTECODE=1 exec python3 -m ivxemu.demo "$@"

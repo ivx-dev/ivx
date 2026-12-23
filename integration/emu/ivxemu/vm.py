@@ -46,8 +46,12 @@ class VmConfig:
     gpu: str = "virtio-vga-gl"                      # with display none: virtio-vga
     qemu: str = "qemu-system-x86_64"
     # The guest's sound card (an HDA line out): "wav" writes what it plays to
-    # run/speaker.wav (levels measured from outside the guest); "none": no card.
+    # run/speaker.wav (levels measured from outside the guest); "host": this machine's
+    # speaker, and with mic its microphone (PulseAudio, the server of the environment);
+    # "none": no card.
     audio: str = "wav"
+    mic: bool = False
+    accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
 
     @property
     def overlay(self):
@@ -81,7 +85,8 @@ class Vm:
     def command_line(self):
         c = self.cfg
         w, h = c.display_size
-        a = [c.qemu, "-name", "ivx-emu", "-enable-kvm", "-machine", "q35", "-cpu", "host",
+        cpu = ["-accel", "tcg,thread=multi", "-cpu", "max"] if c.accel == "tcg" else ["-enable-kvm", "-cpu", "host"]
+        a = [c.qemu, "-name", "ivx-emu", *cpu, "-machine", "q35",
              "-smp", str(c.cpus), "-m", str(c.memory_mb),
              "-kernel", c.kernel, "-append", f"{c.append} video={c.display_output}:{w}x{h}@{c.display_hz}",
              "-drive", f"file={c.overlay},if=virtio,format=qcow2",
@@ -94,6 +99,9 @@ class Vm:
         if c.audio == "wav":
             a += ["-audiodev", f"wav,id=snd0,path={c.speaker_wav}",
                   "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
+        elif c.audio == "host":
+            a += ["-audiodev", "pa,id=snd0", "-device", "ich9-intel-hda",
+                  "-device", f"{'hda-duplex' if c.mic else 'hda-output'},audiodev=snd0"]
         a += ["-device", "virtio-serial-pci,id=vser0",
               "-chardev", f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1",
               "-device", "virtserialport,bus=vser0.0,chardev=flexgw,id=flexgwport,name=org.ivx.flexgw.0"]
@@ -115,7 +123,8 @@ class Vm:
             if fresh and os.path.exists(c.overlay):
                 os.unlink(c.overlay)
             if not os.path.exists(c.overlay):
-                subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw",
+                subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2",
+                                "-F", "vmdk" if c.image.endswith(".vmdk") else "raw",
                                 "-b", os.path.abspath(c.image), c.overlay], check=True)
             for p in (c.qmp_path, c.serial_log):
                 if os.path.exists(p):

@@ -10,7 +10,7 @@ from unittest import mock
 EMU = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EMU))
 
-from ivxemu import vm  # noqa: E402
+from ivxemu import demo, vm  # noqa: E402
 from ivxemu.places import place  # noqa: E402
 
 
@@ -47,6 +47,49 @@ class Places(unittest.TestCase):
                 text = f.read_text(encoding="utf-8")
                 for bad in ("/bigdata", "/home/", "192.168."):
                     self.assertNotIn(bad, text, f"{bad} in {f}")
+
+
+
+class Demo(unittest.TestCase):
+    """The command that shows the image to a person. CONTROLs: without the microphone no input device; another
+    process with the number in the pid file is not the demo; a file start did not make stays."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_dir = pathlib.Path(tmp.name) / "run"
+        self.run_dir.mkdir()
+
+    def line(self, **kw):
+        return " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=self.run_dir, **kw), None).command_line())
+
+    def test_window_speaker_and_microphone(self):
+        line = self.line()
+        for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-duplex", "/images/bzImage"):
+            self.assertIn(part, line)
+        self.assertNotIn("wav", line)
+        self.assertNotIn("hda-duplex", self.line(mic=False))
+        self.assertIn("full-screen=on", self.line(full_screen=True))
+        self.assertIn("tcg", self.line(tcg=True))
+        self.assertNotIn("-enable-kvm", self.line(tcg=True))
+
+    def test_a_virtualbox_machine_is_named_and_kvm_is_not_touched(self):
+        found = mock.Mock(returncode=0)
+        with mock.patch.object(demo.subprocess, "run", return_value=found), \
+             mock.patch("builtins.open", side_effect=AssertionError("KVM was opened")):
+            self.assertIn("VirtualBox", demo.kvm_problem())
+
+    def test_another_process_with_the_number_is_not_the_demo(self):
+        (self.run_dir / "pid").write_text(str(os.getpid()))
+        self.assertEqual(demo.running(self.run_dir), 0)
+        with mock.patch.object(demo.os, "kill", side_effect=AssertionError("killed another process")):
+            self.assertFalse(demo.stop(self.run_dir))
+        self.assertFalse(self.run_dir.exists())
+
+    def test_stop_removes_what_start_made_and_nothing_else(self):
+        for name in ("disk.qcow2", "serial.log", "somebody.txt"):
+            (self.run_dir / name).write_text("")
+        demo.stop(self.run_dir)
+        self.assertEqual([f.name for f in self.run_dir.iterdir()], ["somebody.txt"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,173 @@
+"""ivxemu.demo: the IVX image in a window, to show it to a person. One command starts it, one ends it.
+
+    integration/emu/demo start [--image X.wic.vmdk] [--full-screen]
+    integration/emu/demo status
+    integration/emu/demo stop
+
+A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
+(a cold start each time). The window takes the mouse as a finger; sound goes to this machine's speaker and,
+unless --no-mic, its microphone goes into the guest. stop ends the guest and removes what start made.
+
+The image and its kernel (bzImage-qemux86-64.bin in the same folder) are --image, or IVXEMU_DEMO_IMAGE in the
+environment or in local.env. --tcg runs without KVM and --headless without a window: to try it, not to show it.
+"""
+import argparse
+import fcntl
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import time
+import types
+
+from ivxemu import pki
+from ivxemu.places import place
+from ivxemu.qmp import Qmp, QmpError
+from ivxemu.vm import Vm, VmConfig
+
+RUN = place("IVXEMU_DEMO_RUN", "demo-run")
+KVM_CREATE_VM = 0xAE01
+
+
+def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
+    display = "none" if headless else "gtk,gl=on,zoom-to-fit=on" + (",full-screen=on" if full_screen else "")
+    return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
+                    run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
+                    ssh_port=2272, forwards={}, dial_ports={}, flexgw_port=4199, audio="host", mic=mic,
+                    accel="tcg" if tcg else "kvm")
+
+
+def kvm_problem():
+    """Why KVM cannot be used now, or "". VirtualBox and KVM cannot have the processor at the same time."""
+    if subprocess.run(["pgrep", "-x", "VirtualBoxVM|VBoxHeadless"], capture_output=True).returncode == 0:
+        return "a VirtualBox machine is running and has the processor's virtualization: shut it down first"
+    try:
+        with open("/dev/kvm", "rb+", buffering=0) as kvm:
+            os.close(fcntl.ioctl(kvm, KVM_CREATE_VM, 0))
+    except OSError as e:
+        return f"KVM does not work here: {e.strerror}"
+    return ""
+
+
+def running(run=RUN):
+    """The process id of the demo's guest, or 0. A number that another process has by now is not it."""
+    try:
+        pid = int((run / "pid").read_text())
+        line = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except (OSError, ValueError):
+        return 0
+    return pid if str(run / "disk.qcow2").encode() in b" ".join(line) else 0
+
+
+class Guest:
+    """What pki.provision needs of a guest, over ssh."""
+    def __init__(self, vm):
+        self.vm = vm
+
+    def exec(self, command, check=False):
+        rc, out, err = self.vm.exec(command, timeout=120)
+        if check and rc:
+            raise RuntimeError(f"in the guest: {command}: {err.strip()}")
+        return types.SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+
+    def put_file(self, path, data, mode="644"):
+        subprocess.run(["ssh", "-q", "-p", str(self.vm.cfg.ssh_port), "-o", "StrictHostKeyChecking=no",
+                        "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "root@127.0.0.1",
+                        f"cat > {path} && chmod {mode} {path}"], input=data, check=True)
+
+
+def wait(what, true, seconds, vm):
+    end = time.monotonic() + seconds
+    while not true():
+        if vm.proc.poll() is not None:
+            log = pathlib.Path(vm.cfg.run_dir, "qemu.log").read_text(errors="replace")
+            raise RuntimeError(f"the guest ended: {log.strip()[-600:]}")
+        if time.monotonic() > end:
+            raise RuntimeError(f"no {what} after {seconds} s")
+        time.sleep(0.5)
+
+
+def start(cfg):
+    run = pathlib.Path(cfg.run_dir)
+    if running(run):
+        return "the demo runs already"
+    for f in (cfg.image, cfg.kernel):
+        if not os.path.exists(f):
+            raise RuntimeError(f"not there: {f}")
+    if cfg.accel == "kvm" and (why := kvm_problem()):
+        raise RuntimeError(why)
+    slow = 6 if cfg.accel == "tcg" else 1
+    t0 = time.monotonic()
+    said = lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True)
+    vm = Vm(cfg, lambda *event: None)
+    vm.start(fresh=True)
+    (run / "pid").write_text(str(vm.proc.pid))
+    try:
+        said("the guest starts")
+        wait("ssh", vm.ssh_ready, 60 * slow, vm)
+        pki.provision(Guest(vm))
+        said("it has its identity, Theia starts")
+        ok = lambda command: vm.exec(command, timeout=120)[0] == 0
+        wait("Home", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'home shown'"), 60 * slow, vm)
+        said("Home is on the screen")
+        wait("radio", lambda: ok("journalctl -b -u theia-supervisor --no-pager | grep -q 'IVI Core knows this plugin now'"),
+             60 * slow, vm)
+        said("the radio is there. Ready.")
+    except BaseException:
+        stop(run)
+        raise
+    return ""
+
+
+def stop(run=RUN):
+    pid = running(run)
+    if pid:
+        try:
+            q = Qmp(str(run / "qmp.sock"))
+            q.connect()
+            q.command("quit", timeout=5)
+        except (OSError, QmpError):
+            pass
+        end = time.monotonic() + 10
+        while running(run) and time.monotonic() < end:
+            time.sleep(0.2)
+        if running(run):
+            os.kill(pid, signal.SIGKILL)
+    # Only what start made: a directory that holds anything else stays.
+    for name in ("disk.qcow2", "qmp.sock", "serial.log", "qemu.log", "pid"):
+        (run / name).unlink(missing_ok=True)
+    if run.is_dir() and not any(run.iterdir()):
+        run.rmdir()
+    return bool(pid)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="demo", description="The IVX image in a window, to show it.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start")
+    s.add_argument("--image", default=str(place("IVXEMU_DEMO_IMAGE", "demo", "ivx-demo.wic.vmdk")))
+    s.add_argument("--full-screen", action="store_true")
+    s.add_argument("--no-mic", action="store_true")
+    s.add_argument("--headless", action="store_true")
+    s.add_argument("--tcg", action="store_true")
+    sub.add_parser("status")
+    sub.add_parser("stop")
+    a = p.parse_args(argv)
+    if a.cmd == "stop":
+        print("ended" if stop() else "it was not running")
+    elif a.cmd == "status":
+        print("runs" if running() else "does not run")
+        return 0 if running() else 3
+    else:
+        try:
+            print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=not a.no_mic,
+                               full_screen=a.full_screen)))
+        except (RuntimeError, subprocess.SubprocessError) as e:
+            print(f"demo: {e}", file=sys.stderr)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
