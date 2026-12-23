@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "7887383d976d60caf301fefdfa906baf62fa9674",
+    "sha": "79c1cc8624262634c286fd586b6b415ba8e6638a",
     "role": "presentation"
   },
   "ivx-toolchain": {
@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "afb4b7e56eda334260e6dbdf5d702fe4c3a01c3d",
+    "sha": "4f0a0523bc8ec0b2d3626748c98ad7890749ba32",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
@@ -36,12 +36,12 @@
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "520ed97718da6249ff94ee906f160c9773d9b924",
+    "sha": "de01c51c8e8098962c9c013f8a05afa8f6be1010",
     "role": "middleware-reference"
   },
   "artheia": {
     "remote": "https://github.com/perotheia/artheia.git",
-    "sha": "ee5e9fb3847b7d0a67f3e94f23ad34c61bd72016",
+    "sha": "7e463a3b0804440433c90f27a439df9552adf82e",
     "role": "contract-generator"
   },
   "rf-theia": {
@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "1322a9fd5626bf460df2e42165f18bf4266b077b",
+    "sha": "519fcfd2f0f1dc29e077188ad4edcd44e36ef3e3",
     "role": "emulator-layer"
   },
   "meta-mender": {
