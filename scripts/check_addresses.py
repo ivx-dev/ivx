@@ -4,6 +4,7 @@ What the packages in manifests/*.art declare is declared there only: another fil
 byte for byte, or has only compositions and clusters (who runs the node is its own repository's to say).
 Each plugin.yaml has the name and the id that the ledger gave out, and the hosts it names are host names. Beside it, in
 nina/, every tool and every verb begins with the prefix that the ledger gave the plugin.
+ivx-hmi's plugins/template is left out: it has no name and no id until a plugin is made from it, and that one is read.
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models and plugin.yaml
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -17,6 +18,7 @@ import yaml
 
 LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
 SHARED = sorted(LEDGER.parent.glob("*.art"))
+TEMPLATE = ("plugins", "template")
 FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "prefix", "package"},
           "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
 # Strings first, so that "//" inside one starts no comment.
@@ -110,8 +112,10 @@ def sources(root, pattern):
     if (root / ".git").exists():
         names = sp.check_output(["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard",
                                  "--", f":(glob)**/{pattern}"], text=True)
-        return sorted(root / n for n in set(names.split("\0")) if n and (root / n).is_file())
-    return sorted(root.rglob(pattern))
+        found = {root / n for n in names.split("\0") if n}
+    else:
+        found = root.rglob(pattern)
+    return sorted(p for p in found if p.is_file() and p.relative_to(root).parts[:2] != TEMPLATE)
 
 
 def bare(text):

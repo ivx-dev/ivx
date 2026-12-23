@@ -157,6 +157,15 @@ class Manifests(unittest.TestCase):
             problems, count = check_manifests(Ledger(TEXT), [Path(tmp)])
         self.assertEqual((len(problems), count), (1, 1))
 
+    def test_only_the_template_folder_is_left_out(self):
+        for folder, wrong in (("plugins/template", 0), ("plugins/templates", 2), ("a/plugins/template", 2)):
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / folder / "system").mkdir(parents=True)
+                (Path(tmp) / folder / "plugin.yaml").write_text("name: @PACKAGE@\nid: @ID@\n")
+                (Path(tmp) / folder / "system/package.art").write_text(art("a.b", ("N", "0xd0495301", "@ID@")))
+                ledger, roots = Ledger(TEXT), [Path(tmp)]
+                self.assertEqual(len(check(ledger, roots)[0] + check_manifests(ledger, roots)[0]), wrong)
+
     def nina(self, number=1, **files):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "nina/rules").mkdir(parents=True)
