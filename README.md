@@ -54,6 +54,9 @@ declares a message, interface or node in one of these packages and differs by a 
 so name the directory a build fetched them to as one more argument. Before ivx-hmi's pin moves, run it on a checkout:
 `scripts/check_addresses.py . <ivx-hmi>`.
 
+Each plugin has a `prefix` in the ledger. Its tools for Nina and its verbs begin with it (`radio_play`), in `nina/`'s
+`tools.yaml` and `rules/`, so that no two plugins claim one name; the check refuses any other.
+
 It also reads each `plugin.yaml`: `name` and `id` are a row of the ledger, and `hosts`, the list of what the plugin
 reaches in the network, holds host names only (`hosts: [ice2.somafm.com]`; no scheme, port, path or wildcard). Whether
 a plugin that reaches the network has the list is for its review: the check cannot see that, and nothing enforces it yet.

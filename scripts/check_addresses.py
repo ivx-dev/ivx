@@ -2,7 +2,8 @@
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
 What the packages in manifests/*.art declare is declared there only: another file of such a package equals the one there
 byte for byte, or has only compositions and clusters (who runs the node is its own repository's to say).
-Each plugin.yaml has the name and the id that the ledger gave out, and the hosts it names are host names.
+Each plugin.yaml has the name and the id that the ledger gave out, and the hosts it names are host names. Beside it, in
+nina/, every tool and every verb begins with the prefix that the ledger gave the plugin.
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models and plugin.yaml
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -16,13 +17,14 @@ import yaml
 
 LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
 SHARED = sorted(LEDGER.parent.glob("*.art"))
-FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "package"},
+FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "prefix", "package"},
           "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
 DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
 # A name of two parts or more, in lower case: no scheme, port, path, wildcard or bare number.
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+PREFIX = re.compile(r"[a-z][a-z0-9]*")  # no underscore: where it ends is never in doubt
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
 
 
@@ -51,6 +53,7 @@ class Ledger:
         once("role", [r["role"] for r in data["roles"]])
         once("plugin id", [p["id"] for p in data["plugins"]])
         once("plugin name", [p["name"] for p in data["plugins"]])
+        once("prefix", [p["prefix"] for p in data["plugins"] if p["prefix"]])
         once("package", [p["package"] for p in data["plugins"] if p["package"]])
         once("node", [n["node"] for n in data["nodes"]])
         ranges = [(r["type"], r["type"], r["role"]) for r in data["roles"]]
@@ -68,6 +71,8 @@ class Ledger:
         for row in data["plugins"]:
             if not isinstance(row["id"], int) or row["id"] < 1:
                 self.problems.append(f"ledger: plugin {row['name']}: id {row['id']} (0 is never a plugin)")
+            if row["prefix"] is not None and not PREFIX.fullmatch(str(row["prefix"])):
+                self.problems.append(f"ledger: plugin {row['name']}: prefix {row['prefix']!r} is not lower case letters and digits")
         for row in data["roles"]:
             if row["instances"] not in ("zero", "plugin", "core") or row["state"] not in ("given", "reserved"):
                 self.problems.append(f"ledger: role {row['role']}: instances or state is not one of the known words")
@@ -194,10 +199,47 @@ def manifest(ledger, text):
     return problems
 
 
+def offered(folder):
+    """(file, name) of each tool and verb in a plugin's nina/ folder; ValueError where a file cannot be read."""
+    found = []
+    for name, pick in (("tools.yaml", lambda d: [t["name"] for t in d["tools"]]),
+                       ("rules/intent.yaml", lambda d: [v["verb"] for v in d["verbs"]]),
+                       ("rules/host.yaml", lambda d: [d["readings"]["tool"]] if "readings" in d else [])):
+        if (folder / name).is_file():
+            try:
+                found += [(name, str(word)) for word in pick(yaml.safe_load((folder / name).read_text()))]
+            except (yaml.YAMLError, KeyError, TypeError) as error:
+                raise ValueError(f"nina/{name} cannot be read: {' '.join(str(error).split())}") from None
+    if (folder / "rules/port.llp").is_file():
+        text = re.sub(r"%[^\n]*", "", (folder / "rules/port.llp").read_text())
+        for names in re.findall(r"<\s*offered\s*\{([^}]*)\}", text):
+            found += [("rules/port.llp", word) for word in re.split(r"[\s,]+", names) if word]
+    return found
+
+
+def names(ledger, path):
+    """What is wrong with the names in nina/ beside this plugin.yaml."""
+    try:
+        found = offered(path.parent / "nina")
+        row = ledger.plugins.get((yaml.safe_load(path.read_text()) or {}).get("id"))
+    except ValueError as error:
+        return [str(error)]
+    except (yaml.YAMLError, AttributeError, TypeError):
+        return []  # manifest() says so
+    if not found or row is None:
+        return []
+    if row["prefix"] is None:
+        return [f"has tools for Nina, and the ledger gave {row['name']} no prefix"]
+    # The verbs of intent.yaml are written in capitals.
+    return [f"nina/{file}: {name} does not begin with {row['prefix']}_" for file, name in found
+            if not re.fullmatch(row["prefix"] + "_[a-z0-9_]+", name.lower())]
+
+
 def check_manifests(ledger, roots):
     """(problems, number of plugin.yaml)."""
     paths = [path for root in roots for path in sources(root, "plugin.yaml")]
-    return [f"{path}: {problem}" for path in paths for problem in manifest(ledger, path.read_text())], len(paths)
+    return [f"{path}: {problem}" for path in paths 
+            for problem in manifest(ledger, path.read_text()) + names(ledger, path)], len(paths)
 
 
 def main(arguments):

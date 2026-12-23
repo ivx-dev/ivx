@@ -37,6 +37,11 @@ class LedgerRows(unittest.TestCase):
     def test_plugin_zero(self):
         self.refused("id: 2, name: cabin", "id: 0, name: cabin", "0 is never a plugin")
 
+    def test_a_prefix(self):
+        self.refused("prefix: weather", "prefix: radio", "prefix radio is given twice")
+        for wrong in ("web_radio", "Weather", "7up", "''"):
+            self.refused("prefix: weather", f"prefix: {wrong}", "is not lower case letters and digits")
+
     def test_another_prefix(self):
         self.refused("type: 0xd0495303,", "type: 0xd0500003,", "not a range under 0xd0495")
 
@@ -151,6 +156,38 @@ class Manifests(unittest.TestCase):
             (Path(tmp) / "plugins/x/plugin.yaml").write_text("name: x\nid: 1\n")
             problems, count = check_manifests(Ledger(TEXT), [Path(tmp)])
         self.assertEqual((len(problems), count), (1, 1))
+
+    def nina(self, number=1, **files):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "nina/rules").mkdir(parents=True)
+            ledger = Ledger(TEXT)
+            (Path(tmp) / "plugin.yaml").write_text(f"name: {ledger.plugins[number]['name']}\nid: {number}\n")
+            for name, text in files.items():
+                name = "tools.yaml" if name == "tools" else f"rules/{name}." + ("llp" if name == "port" else "yaml")
+                (Path(tmp) / "nina" / name).write_text(text)
+            return "\n".join(check_manifests(ledger, [Path(tmp)])[0])
+
+    def test_names_for_nina(self):
+        self.assertEqual(self.nina(
+            tools="tools: [{name: radio_play}, {name: radio_now}]", intent="verbs: [{verb: RADIO_PLAY}]",
+            host="readings: {tool: radio_readings}",
+            port="type radio_verb < offered {radio_play % play_it\n radio_stop}.\n% type x < offered {y}.\n"), "")
+        self.assertEqual(self.nina(host="verbs: {}"), "")
+
+    def test_a_name_without_the_prefix(self):
+        for files in ({"tools": "tools: [{name: radio_now}, {name: play}]"}, {"tools": "tools: [{name: radioplay}]"},
+                      {"tools": "tools: [{name: radio_}]"}, {"tools": "tools: [{name: web_radio_play}]"},
+                      {"intent": "verbs: [{verb: PLAY}]"}, {"host": "readings: {tool: readings}"},
+                      {"port": "type v < offered {radio_play play}."}):
+            with self.subTest(files=files):
+                problems = self.nina(**files)
+                self.assertIn("does not begin with radio_", problems)
+                self.assertNotIn("\n", problems)
+
+    def test_names_that_cannot_be_checked(self):
+        self.assertIn("nina/tools.yaml cannot be read", self.nina(tools="tools: 7"))
+        self.assertIn("nina/rules/intent.yaml cannot be read", self.nina(intent="a: ["))
+        self.assertIn("gave persona-elio no prefix", self.nina(number=7, tools="tools: [{name: elio_say}]"))
 
 
 if __name__ == "__main__":

@@ -19,21 +19,22 @@ roles:
 
 # id 0 is never a plugin. `package` is the Artheia package of the plugin's two nodes: the author fills it in with the
 # first model, and until then no model may use the id.
+# `prefix`: every tool that Nina has of the plugin, and every verb of its port, is PREFIX_something. null: it has none.
 plugins:
-  - {id: 1, name: web-radio, package: system.web_radio}
-  - {id: 2, name: cabin, package: null}
-  - {id: 3, name: hvac, package: null}
-  - {id: 4, name: climate, package: null}
-  - {id: 5, name: weather, package: system.weather}
-  - {id: 6, name: feeds, package: system.feeds}
+  - {id: 1, name: web-radio, prefix: radio, package: system.web_radio}
+  - {id: 2, name: cabin, prefix: cabin, package: null}
+  - {id: 3, name: hvac, prefix: hvac, package: null}
+  - {id: 4, name: climate, prefix: climate, package: null}
+  - {id: 5, name: weather, prefix: weather, package: system.weather}
+  - {id: 6, name: feeds, prefix: feeds, package: system.feeds}
   # Data only (`kind: data`, no process and no view): an id like every plugin, never a package, so no address.
-  - {id: 7, name: persona-elio, package: null}
-  - {id: 8, name: persona-juliette, package: null}
-  - {id: 9, name: persona-silas, package: null}
-  - {id: 10, name: persona-solenne, package: null}
-  - {id: 11, name: persona-teodor, package: null}
+  - {id: 7, name: persona-elio, prefix: null, package: null}
+  - {id: 8, name: persona-juliette, prefix: null, package: null}
+  - {id: 9, name: persona-silas, prefix: null, package: null}
+  - {id: 10, name: persona-solenne, prefix: null, package: null}
+  - {id: 11, name: persona-teodor, prefix: null, package: null}
   # From 65001 on: plugins that exist in tests only and are never installed.
-  - {id: 65001, name: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
+  - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
 
 # Numbers with one fixed node each, from before the scheme and still running.
 nodes:
