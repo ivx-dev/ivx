@@ -1,0 +1,86 @@
+"""Each rule of the address ledger refuses the case it is there for."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from check_addresses import LEDGER, Ledger, addresses, check  # noqa: E402
+
+TEXT = LEDGER.read_text()
+
+
+def art(package, *nodes):
+    return f"package {package}\n" + "".join(
+        f"node atomic {name} {{\n    tipc type={kind} instance={instance}\n}}\n" for name, kind, instance in nodes)
+
+
+class LedgerRows(unittest.TestCase):
+    def refused(self, old, new, words):
+        self.assertEqual(TEXT.count(old), 1, old)
+        self.assertRegex("\n".join(Ledger(TEXT.replace(old, new)).problems), words)
+
+    def test_the_ledger_is_clean(self):
+        self.assertEqual(Ledger(TEXT).problems, [])
+
+    def test_a_number_given_twice(self):
+        self.refused("type: 0xd0495303,", "type: 0xd0495302,", "0xd0495302 is given twice")
+
+    def test_a_retired_number_given_again(self):
+        self.refused("type: 0xd0495303,", "type: 0xd0495001,", "0xd0495001 is given twice")
+
+    def test_a_plugin_id_given_twice(self):
+        self.refused("id: 2, name: cabin", "id: 1, name: cabin", "plugin id 1 is given twice")
+
+    def test_plugin_zero(self):
+        self.refused("id: 2, name: cabin", "id: 0, name: cabin", "0 is never a plugin")
+
+    def test_another_prefix(self):
+        self.refused("type: 0xd0495303,", "type: 0xd0500003,", "not a range under 0xd0495")
+
+
+class Models(unittest.TestCase):
+    def problems(self, *texts):
+        with tempfile.TemporaryDirectory() as tmp:
+            for number, text in enumerate(texts):
+                (Path(tmp) / f"{number}.art").write_text(text)
+            return "\n".join(check(Ledger(TEXT), [Path(tmp)])[0])
+
+    RADIO = art("system.ivxradio", ("RadioNode", "0xD0495301", 1), ("RadioView", "0xD0495302", 1))
+    CORE = art("system.ivxcore", ("Core", "0xd0495302", 0))
+
+    def test_the_radio_beside_the_core(self):
+        self.assertEqual(self.problems(self.RADIO, self.CORE), "")
+
+    def test_two_nodes_at_one_address(self):
+        self.assertIn("used twice", self.problems(self.CORE, art("system.other", ("Core", "0xd0495302", 0))))
+
+    def test_one_node_twice_in_one_file(self):
+        self.assertIn("used twice", self.problems(art("a.b", ("N", "0xd0495303", 0), ("N", "0xd0495303", 0))))
+
+    def test_a_copy_of_a_model_is_the_same_node(self):
+        self.assertEqual(self.problems(self.RADIO, self.RADIO), "")
+
+    def test_refused_addresses(self):
+        for kind, instance, words in (
+                ("0xd0495306", 0, "not in the ledger"), ("0xd0500001", 1, "not in the ledger"),
+                ("0xd0495001", 0, "retired"), ("0xd0495305", 0, "reserved"),
+                ("0xd0495303", 1, "only instance is 0"), ("0xd0495301", 0, "no plugin's id"),
+                ("0xd0495301", 9, "no plugin's id"), ("0xd0495301", 1, "plugin radio's"),
+                ("0xd0495301", 2, "does not name yet"), ("0xd0495704", 0, "belongs to system.ivxapi.Radio")):
+            with self.subTest(kind=kind, instance=instance):
+                self.assertIn(words, self.problems(art("system.x", ("N", kind, instance))))
+
+    def test_what_cannot_be_read_is_refused(self):
+        self.assertIn("cannot be read", self.problems("package a\nnode atomic N { tipc type=RADIO instance=0 }\n"))
+
+    def test_decimal_and_comments(self):
+        text = 'package a.b // tipc type=0x1 instance=0\n/* node atomic No { tipc } */\n' \
+               'node atomic N { tipc type=3494466307 instance=0x0 }\n'
+        self.assertEqual(addresses(text), [(0xd0495303, 0, "a.b.N")])
+
+
+if __name__ == "__main__":
+    unittest.main()

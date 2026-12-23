@@ -1,0 +1,41 @@
+# IVX's TIPC addresses: the one place a number is given out. scripts/check_addresses.py holds it (scripts/ci host).
+# The scheme is IVX-HMI §19.2: one TIPC type for each role, and the INSTANCE is the plugin's id.
+#
+# A new number: the next free one, here first, then in the .art model. A number once given is never given again:
+# what is no longer used moves to `retired`.
+prefix: 0xd0495
+
+# instances: `zero` = only 0; `plugin` = a plugin's id; `core` = 0 is the core itself, N the view of plugin N.
+# state: `given` = a model may declare it; `reserved` = held, no model may declare it yet.
+roles:
+  - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
+  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
+  - {type: 0xd0495301, role: plugin, instances: plugin, state: given, for: "The lower nodes of all plugins"}
+  - {type: 0xd0495302, role: ivi-core, instances: core, state: given, for: "IVI Core and, in its process, the plugins' view nodes"}
+  - {type: 0xd0495303, role: audio, instances: zero, state: given, for: "The audio service, ivx-audiod"}
+  - {type: 0xd0495304, role: plugin-starter, instances: zero, state: given, for: "Starts the installed plugins"}
+  - {type: 0xd0495305, role: nina-port, instances: zero, state: reserved, for: "Nina's port; s-9421bfa0 defines it"}
+
+# id 0 is never a plugin. `package` is the Artheia package of the plugin's two nodes: the author fills it in with the
+# first model, and until then no model may use the id.
+plugins:
+  - {id: 1, name: radio, package: system.ivxradio}
+  - {id: 2, name: cabin, package: null}
+  - {id: 3, name: hvac, package: null}
+  - {id: 4, name: climate, package: null}
+
+# Numbers with one fixed node each, from before the scheme and still running.
+nodes:
+  - {type: 0xd0495701, instance: 0, node: system.ivxapi.PeripheralHost}
+  - {type: 0xd0495702, instance: 0, node: system.ivxapi.Experience}
+  - {type: 0xd0495703, instance: 0, node: system.ivxapi.Shell}
+  - {type: 0xd0495704, instance: 0, node: system.ivxapi.Radio}
+  - {type: 0xd0495705, instance: 0, node: system.ivxapi.MapCamera}
+
+# Never given again. `first` to `last`, both included.
+retired:
+  - {first: 0xd0495000, last: 0xd04950df, was: "Drafts of s-9cfbb379: a plugin's node, 5000 + its number. Now role plugin"}
+  - {first: 0xd04950e0, last: 0xd04950ff, was: "Drafts: examples and tests (50e1 audio, now role audio; 50e2 Nina, 50e3 air source, 50e4 experience layer)"}
+  - {first: 0xd0495100, last: 0xd04951df, was: "Drafts of s-9cfbb379: a plugin's view node, 5100 + its number. Now role ivi-core"}
+  - {first: 0xd0495601, last: 0xd049560c, was: "The research model system.ivxreview (ivx-docs research/agl/models/perotheia), never deployed"}
+  - {first: 0xd0495a01, last: 0xd0495a03, was: "Artheia's own tests (tests/test_wiring.py, test_lib_vendored.py), never deployed"}

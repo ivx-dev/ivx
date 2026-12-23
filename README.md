@@ -44,6 +44,11 @@ the IVX-API composition, checks the descriptor lock, runs the FM and protocol
 fixtures, compiles the L8 policy, runs unit tests and compares eight replay traces.
 See [evidence output](integration/#reports).
 
+The [address ledger](manifests/addresses.yaml) gives out IVX's TIPC numbers and plugin ids. The same run holds it:
+[`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a
+model of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number
+there first, then use it in a model. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
+
 ## Native stack prototype
 
 On x86-64 Linux run `scripts/ci sitl` for the [Bazel build and native

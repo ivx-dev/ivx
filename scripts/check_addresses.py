@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
+
+usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models
+Exit 0: clean. 1: problems, one per line. 2: wrong usage.
+"""
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+
+import yaml
+
+LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
+FIELDS = {"roles": {"type", "role", "instances", "state", "for"}, "plugins": {"id", "name", "package"},
+          "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
+# Strings first, so that "//" inside one starts no comment.
+TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
+
+
+class Ledger:
+    def __init__(self, text):
+        data = yaml.safe_load(text)
+        self.problems = []
+        if set(data) != {"prefix", *FIELDS}:
+            raise ValueError(f"ledger: sections {sorted(data)}")
+        for section, fields in FIELDS.items():
+            for row in data[section]:
+                if set(row) != fields:
+                    raise ValueError(f"ledger: {section} row {row} must have {sorted(fields)}")
+        self.prefix = data["prefix"]
+        self.roles = {r["type"]: r for r in data["roles"]}
+        self.plugins = {p["id"]: p for p in data["plugins"]}
+        self.nodes = {(n["type"], n["instance"]): n["node"] for n in data["nodes"]}
+        self.retired = [(r["first"], r["last"]) for r in data["retired"]]
+        self._check(data)
+
+    def _check(self, data):
+        def once(what, values):
+            for value in sorted({v for v in values if values.count(v) > 1}):
+                self.problems.append(f"ledger: {what} {value} is given twice")
+
+        once("role", [r["role"] for r in data["roles"]])
+        once("plugin id", [p["id"] for p in data["plugins"]])
+        once("plugin name", [p["name"] for p in data["plugins"]])
+        once("package", [p["package"] for p in data["plugins"] if p["package"]])
+        once("node", [n["node"] for n in data["nodes"]])
+        ranges = [(r["type"], r["type"], r["role"]) for r in data["roles"]]
+        # Rows of `nodes` may share a type when their instances differ.
+        once("address", [f"{n['type']:#x}:{n['instance']}" for n in data["nodes"]])
+        ranges += [(t, t, "nodes") for t in sorted({n["type"] for n in data["nodes"]})]
+        ranges += [(r["first"], r["last"], "retired") for r in data["retired"]]
+        ranges.sort()
+        for first, last, what in ranges:
+            if first > last or first >> 12 != self.prefix or last >> 12 != self.prefix:
+                self.problems.append(f"ledger: {first:#x} to {last:#x} ({what}) is not a range under {self.prefix:#x}")
+        for (_, last, one), (first, _, two) in zip(ranges, ranges[1:]):
+            if first <= last:
+                self.problems.append(f"ledger: {first:#x} is given twice ({one}, {two})")
+        for row in data["plugins"]:
+            if not isinstance(row["id"], int) or row["id"] < 1:
+                self.problems.append(f"ledger: plugin {row['name']}: id {row['id']} (0 is never a plugin)")
+        for row in data["roles"]:
+            if row["instances"] not in ("zero", "plugin", "core") or row["state"] not in ("given", "reserved"):
+                self.problems.append(f"ledger: role {row['role']}: instances or state is not one of the known words")
+
+    def refuses(self, kind, instance, node):
+        """Why this node may not have this address, or None."""
+        if (kind, instance) in self.nodes:
+            owner = self.nodes[kind, instance]
+            return None if owner == node else f"belongs to {owner}"
+        if any(first <= kind <= last for first, last in self.retired):
+            return "is retired"
+        role = self.roles.get(kind)
+        if role is None:
+            return "is not in the ledger"
+        if role["state"] == "reserved":
+            return f"is reserved for {role['role']}"
+        if instance == 0 and role["instances"] in ("zero", "core"):
+            return None
+        if role["instances"] == "zero":
+            return f"has role {role['role']}, whose only instance is 0"
+        plugin = self.plugins.get(instance)
+        if plugin is None:
+            return f"has instance {instance}, which is no plugin's id"
+        if plugin["package"] is None:
+            return f"is plugin {plugin['name']}'s, whose package the ledger does not name yet"
+        if node.rpartition(".")[0] != plugin["package"]:
+            return f"is plugin {plugin['name']}'s, package {plugin['package']}"
+        return None
+
+
+def models(root):
+    """The .art files of a checkout, new ones included and ignored ones not; of a plain directory, all."""
+    if (root / ".git").exists():
+        names = sp.check_output(["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard",
+                                 "--", "*.art"], text=True)
+        return sorted(root / n for n in set(names.split("\0")) if n and (root / n).is_file())
+    return sorted(root.rglob("*.art"))
+
+
+def addresses(text):
+    """(type, instance, package.Node) for each address; ValueError where one cannot be read."""
+    text = TOKENS.sub(lambda m: '""' if m[0].startswith('"') else " ", text)
+    package = re.search(r"\bpackage\s+([\w.]+)", text)
+    found = []
+    for at in re.finditer(r"\btipc\b", text):
+        match = ADDRESS.match(text, at.start())
+        nodes = re.findall(r"\bnode\s+(?:atomic\s+)?(\w+)", text[:at.start()])
+        try:
+            kind, instance = int(match[1], 0), int(match[2], 0)
+            found.append((kind, instance, f"{package[1]}.{nodes[-1]}"))
+        except (TypeError, IndexError, ValueError):
+            line = text.count("\n", 0, at.start()) + 1
+            raise ValueError(f"the address near line {line} cannot be read") from None
+    return found
+
+
+def check(ledger, roots):
+    """(problems, number of models, number of addresses)."""
+    problems, owners, files, count = list(ledger.problems), {}, 0, 0
+    for root in roots:
+        for path in models(root):
+            files += 1
+            try:
+                found = addresses(path.read_text())
+            except ValueError as error:
+                problems.append(f"{path}: {error}")
+                continue
+            here = set()
+            for kind, instance, node in found:
+                count += 1
+                where = f"{path}: {node}: {kind:#x} instance {instance}"
+                # The same node in two files is one node in two versions or copies; in one file it is a mistake.
+                other = owners.setdefault((kind, instance), (node, path))
+                if other[0] != node or (kind, instance) in here:
+                    problems.append(f"{where} is used twice, also by {other[0]} in {other[1]}")
+                here.add((kind, instance))
+                if reason := ledger.refuses(kind, instance, node):
+                    problems.append(f"{where} {reason}")
+    return problems, files, count
+
+
+def main(arguments):
+    roots = [Path(a) for a in arguments] or [LEDGER.parent.parent]
+    if any(a.startswith("-") for a in arguments) or not all(r.is_dir() for r in roots):
+        print(__doc__, file=sys.stderr)
+        return 2
+    problems, files, count = check(Ledger(LEDGER.read_text()), roots)
+    for problem in problems:
+        print(problem)
+    print(f"addresses: {len(problems)} problems, {count} addresses in {files} models")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -98,6 +98,8 @@ def host(root, src, evidence, run_dir):
     run("workspace", [sys.executable, "-m", "unittest", "discover", "-s", "tests"])
     run("emulator", [sys.executable, "-m", "unittest", "discover", "-s", "integration/emu/tests"])
     run("invariants-tests", [sys.executable, "-m", "unittest", "discover", "-s", "integration/tests"])
+    # The current contract profile gives the check addresses that are deployed (scripts/ci remote).
+    run("addresses", [sys.executable, "scripts/check_addresses.py", root, src / "ivx-hmi", api2])
     run("register", [sys.executable, "validation/check_register.py"], docs)
     run("fm", [sys.executable, "research/infotainment/check_radio.py"], docs)
     for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp"]:
