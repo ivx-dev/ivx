@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "519fcfd2f0f1dc29e077188ad4edcd44e36ef3e3",
+    "sha": "b1bd9603c8a6d977a7214dfc2eb43a7dbc3ded39",
     "role": "emulator-layer"
   },
   "meta-mender": {
