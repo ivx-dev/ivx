@@ -20,8 +20,11 @@ artheia=$root/{artheia}
 protoc=$root/{protoc}
 mkdir -p "$out/schema"
 cd "{model}"
-"$artheia" proto emit package.art --out "$out/schema" > "$out/files.txt"
-"$artheia" gen-netgraph component.art --out "$out/graph.json" > /dev/null
+# Every path the generator is given is relative, so nothing it writes names
+# this machine's output base (IVX's Bazel rule, s-5d76309d).
+up=$(printf '%s' "{model}" | sed 's#[^/][^/]*#..#g')
+"$artheia" proto emit package.art --out "$up/{out}/schema" > "$out/files.txt"
+"$artheia" gen-netgraph component.art --out "$up/{out}/graph.json" > /dev/null
 cd "$root"
 "$protoc" -I "$out/schema" --descriptor_set_out="$out/model.pb" "$out/schema/"*.proto
 """.format(
@@ -57,8 +60,10 @@ def _fc_impl(ctx):
         command = """
             set -eu
             cli=$PWD/$1
-            out=$PWD/$2
             cd "$3"
+            # Relative paths only: the generated sources name neither this
+            # machine nor its output base.
+            out=$(printf '%s' "$3" | sed 's#[^/][^/]*#..#g')/$2
             "$cli" gen-fc component.art --composition "$4" --out "$out/apps" --proto-out "$out/proto" >/dev/null
             "$cli" gen-routing component.art --composition "$4" --out "$out/routing" >/dev/null
         """,

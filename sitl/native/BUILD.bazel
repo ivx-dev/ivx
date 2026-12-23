@@ -1,6 +1,28 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//bazel:contract.bzl", "artheia_fc")
 
+# For ivx-hmi, which consumes this package as the module @ivx: the checked C
+# types and the original gen-fc seeds for its feature scaffolding.
+filegroup(
+    name = "feature_inputs",
+    srcs = [
+        ":scaffold",
+        "system/ivxapi/ivxapi.pb.h",
+        "@nanopb//:pb.h",
+        "@nanopb//:pb_encode.h",
+        "@nanopb//:pb_decode.h",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "feature_wire",
+    srcs = ["system/ivxapi/ivxapi.pb.c"],
+    hdrs = ["system/ivxapi/ivxapi.pb.h"],
+    deps = ["@nanopb//:runtime"],
+    visibility = ["//visibility:public"],
+)
+
 NODES = ["PeripheralHost", "Experience", "Shell", "Radio", "MapCamera"]
 
 artheia_fc(
@@ -94,10 +116,22 @@ CXX = ["-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wno-error=un
 
 cc_library(
     name = "fixture",
+    visibility = ["//visibility:public"],
     srcs = ["handlers.cc", "nina_port.cc", "provisional_ports.cc"],
     hdrs = ["fixture.hh", "nina_port.hh", "provisional_ports.hh"],
     copts = CXX,
     deps = [":nodes", ":panel", "@ivx_hmi//experience/attention:policy"],
+)
+
+# The one-process composition and its driver, for hosts that drive the same
+# L8 targets as the scenarios (ivx-hmi's dial test, M0-AC05).
+cc_library(
+    name = "rig",
+    testonly = True,
+    hdrs = ["rig.hh"],
+    copts = CXX,
+    deps = [":fixture"],
+    visibility = ["//visibility:public"],
 )
 
 cc_binary(
