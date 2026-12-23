@@ -72,7 +72,9 @@ children, Shell lines from the tuner's pid, a Shell that builds without the rout
   supervisor) and seen by the inventory if one appears. The checks: the generated graph gives every node its own
   address, with one node per prototype of the model; each program is in the supervisor's tree once and started once.
   Then a second `tuner` with the supervisor child's executable, arguments and environment is started beside it,
-  outside the supervisor, and the inventory must see it (the Radio's endpoint published twice).
+  outside the supervisor. Since Theia `7b160e82` the runtime looks before it binds: the second one must end with
+  exit code 78 (address taken), the endpoint stay published once, and only the supervisor's tuner answer. Until then
+  both were bound, and the check was that the inventory saw it.
 
 All of these are met since Theia `bfa3cb40`. On `e99e18e0` a child held and started again stayed held (its
 next crash was logged `stopped (held path)`); Theia fixed it (`fix/rig-shutdown-and-permissions`, s-e6ae0573). A
@@ -80,8 +82,7 @@ requirement the platform does not meet would be reported as EXPECTED_FAIL with t
 pass as UNEXPECTED_PASS.
 
 Seen on Theia `e99e18e0` and Artheia `82dbf93b` and reported (not run again on the merged pair), and no longer a
-T04 requirement: the runtime binds a name already published, so a program started
-outside the supervisor shares the Radio's address and TIPC gives a caller either owner; and `artheia check-addresses`
+T04 requirement: the runtime binds a name already published (repaired in Theia `7b160e82`, see above); and `artheia check-addresses`
 counts node types, not prototypes, so a model with the Radio prototyped twice passes it.
 
 

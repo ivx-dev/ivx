@@ -86,11 +86,12 @@ for _ in $(seq 50); do
 done
 sleep 0.5
 snapshot second-owner
-echo "alive=$(kill -0 "$second" 2>/dev/null && echo yes || echo no)" > "$OUT/second-owner-state.txt"
 outcomes=$(grep -c '"event":"recv_outcome"' "$TRACE")
 turn 33 1; wait_for '"event":"recv_outcome"' $((outcomes + 1))
 turn 34 1; wait_for '"event":"recv_outcome"' $((outcomes + 2))
+# Its own exit code if it has ended by now (78: the address is taken), else 143 from this kill.
 kill "$second" 2>/dev/null
 wait "$second" 2>/dev/null
+echo "exit=$?" > "$OUT/second-owner-state.txt"
 
 mark "t04 end"

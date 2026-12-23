@@ -36,26 +36,38 @@ def started_twice(d):
     p.write_text("\n".join(lines + [row]) + "\n")
 
 
-def second_owner_unseen(d):
+def second_owner_published(d):
     p = d / "second-owner-names.txt"
-    seen, out = set(), []
-    for l in p.read_text().splitlines():
-        key = tuple(l.split()[:2])
-        if len(key) == 2 and key[0].isdigit() and key in seen:
-            continue
-        seen.add(key)
-        out.append(l)
-    p.write_text("\n".join(out) + "\n")
+    ex = json.loads((d / "inventory.json").read_text())
+    radio = next(str(int(e["type_hex"], 16)) for q in ex for e in q["owns"] if e["node"] == "radio")
+    lines = p.read_text().splitlines()
+    p.write_text("\n".join(lines + [l for l in lines if l.split()[:1] == [radio]]) + "\n")
 
 
+def second_owner_stayed(d):
+    (d / "second-owner-state.txt").write_text("exit=143\n")
+
+
+def second_owner_answered(d):
+    p = d / "t01-trace.jsonl"
+    second = int((d / "second-owner.pid").read_text())
+    lines = p.read_text().splitlines()
+    at = max(i for i, l in enumerate(lines) if '"event":"recv_read"' in l)
+    row = json.loads(lines[at])
+    row["pid"] = second
+    p.write_text("\n".join(lines[:at + 1] + [json.dumps(row, separators=(",", ":"))] + lines[at + 1:]) + "\n")
+
+
+REFUSED = "a second owner started outside the supervisor is refused (exit 78, endpoint published once, one answers)"
 CASES = [
     ("control: the run as recorded", None, None),
     ("two nodes share an address", address_twice,
      "by construction: one address per node in the graph, one node per prototype of the model"),
     ("a program started twice", started_twice,
      "by construction: each program once in the supervisor's tree, and started once by it"),
-    ("the second owner not seen", second_owner_unseen,
-     "a second owner that appears outside the supervisor is seen by the inventory (endpoint published twice)"),
+    ("the second owner published the endpoint too", second_owner_published, REFUSED),
+    ("the second owner kept running", second_owner_stayed, REFUSED),
+    ("the second owner answered", second_owner_answered, REFUSED),
 ]
 failed = 0
 for name, mutate, must_fail in CASES:

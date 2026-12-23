@@ -182,7 +182,7 @@ check("fencing: a request made for an old generation is refused STALE (T01 step 
       f"{len(stale)} refused")
 
 sup9 = steps.get("9", {"start": {}})["start"].get("tuner")
-alive = (out / "second-owner-state.txt").read_text().strip() if (out / "second-owner-state.txt").exists() else ""
+ended = (out / "second-owner-state.txt").read_text().strip() if (out / "second-owner-state.txt").exists() else ""
 second = (out / "second-owner.pid").read_text().strip() if (out / "second-owner.pid").exists() else ""
 radio_type = next(int(e["type_hex"], 16) for p in inventory for e in p["owns"] if e["node"] == "radio")
 pub9 = names(out / "second-owner-names.txt").get((radio_type, instance), 0) if (out / "second-owner-names.txt").exists() else 0
@@ -200,8 +200,10 @@ started = [l.split()[2] for l in (out / "inventory-ps.txt").read_text().splitlin
 check("by construction: each program once in the supervisor's tree, and started once by it",
       len(set(programs)) == len(programs) and sorted(started) == sorted(programs),
       f"tree {sorted(programs)}, supervisor's children {sorted(started)}")
-check("a second owner that appears outside the supervisor is seen by the inventory (endpoint published twice)",
-      pub9 >= 2, f"second owner pid {second} {alive}, Radio endpoint published {pub9}x, reads answered by "
+# 78 is Theia's "address taken" (platform/runtime/include/ExitCode.hh).
+check("a second owner started outside the supervisor is refused (exit 78, endpoint published once, one answers)",
+      ended == "exit=78" and pub9 == 1 and [str(a) for a in answered] == [str(sup9)],
+      f"second owner pid {second} {ended}, Radio endpoint published {pub9}x, reads answered by "
       f"{answered} (supervisor's tuner {sup9})")
 
 bad = [c for c in checks if c["result"] in ("FAIL", "UNEXPECTED_PASS")]
