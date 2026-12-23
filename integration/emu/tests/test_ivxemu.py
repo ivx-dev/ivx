@@ -73,6 +73,14 @@ class Demo(unittest.TestCase):
         self.assertIn("tcg", self.line(tcg=True))
         self.assertNotIn("-enable-kvm", self.line(tcg=True))
 
+    def test_the_clock_has_this_machine_s_time_zone(self):
+        link = self.run_dir / "localtime"
+        link.symlink_to("/usr/share/zoneinfo/Europe/Bucharest")
+        self.assertEqual(demo.time_zone(link), "Europe/Bucharest")
+        self.assertEqual(demo.time_zone(self.run_dir / "none"), "")
+        with mock.patch.object(demo, "time_zone", return_value="Europe/Bucharest"):
+            self.assertIn("systemd.setenv=TZ=Europe/Bucharest", self.line())
+
     def test_a_virtualbox_machine_is_named_and_kvm_is_not_touched(self):
         found = mock.Mock(returncode=0)
         with mock.patch.object(demo.subprocess, "run", return_value=found), \

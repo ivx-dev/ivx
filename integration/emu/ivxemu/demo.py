@@ -1,8 +1,9 @@
 """ivxemu.demo: the IVX image in a window, to show it to a person. One command starts it, one ends it.
 
     integration/emu/demo start [--image X.wic.vmdk] [--full-screen]
-    integration/emu/demo key            Nina's key: typed or pasted here, not shown, kept in the guest only
+    integration/emu/demo key [< FILE]   Nina's key: typed or pasted here, not shown, kept in the guest only
     integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
+    integration/emu/demo crash          the radio's process is killed: it comes back by itself
     integration/emu/demo status
     integration/emu/demo stop           the guest ends, and her key with its disk
 
@@ -38,12 +39,22 @@ KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
 
 
+def time_zone(link="/etc/localtime"):
+    """This machine's time zone by name, "" when it does not say: the clock on the guest's screen follows it."""
+    _, found, name = os.path.realpath(link).partition("/zoneinfo/")
+    return name if found and name.replace("/", "").replace("_", "").replace("-", "").replace("+", "").isalnum() else ""
+
+
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
     display = "none" if headless else "gtk,gl=on,zoom-to-fit=on" + (",full-screen=on" if full_screen else "")
-    return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
+    zone = time_zone()
+    cfg = VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, audio="host", mic=mic,
                     accel="tcg" if tcg else "kvm")
+    if zone:
+        cfg.append += f" systemd.setenv=TZ={zone}"
+    return cfg
 
 
 def kvm_problem():
@@ -183,6 +194,7 @@ def main(argv=None):
     s.add_argument("--headless", action="store_true")
     s.add_argument("--tcg", action="store_true")
     sub.add_parser("key")
+    sub.add_parser("crash")
     say = sub.add_parser("say")
     say.add_argument("text")
     sub.add_parser("status")
@@ -190,15 +202,17 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.cmd == "stop":
         print("ended" if stop() else "it was not running")
-    elif a.cmd in ("key", "say"):
+    elif a.cmd in ("key", "say", "crash"):
         if not running():
             print("demo: it does not run: demo start", file=sys.stderr)
             return 1
         cfg = config("")
         if a.cmd == "say":
             return subprocess.run([*ssh(cfg), f"{ASK} -ask {shlex.quote(a.text)}"]).returncode
+        if a.cmd == "crash":
+            return subprocess.run([*ssh(cfg), "kill -9 $(pidof web_radio) && echo the radio was killed"]).returncode
         try:
-            give_key(cfg, getpass.getpass("Nina's key (not shown): "))
+            give_key(cfg, getpass.getpass("Nina's key (not shown): ") if sys.stdin.isatty() else sys.stdin.read())
         except (RuntimeError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1
