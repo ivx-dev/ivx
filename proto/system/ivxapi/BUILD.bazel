@@ -1,0 +1,19 @@
+# nanopb sources for the system.ivxapi package. gen-fc (--proto-out proto)
+# writes ivxapi.proto AND ivxapi.options here (it auto-pins every string/bytes field
+# to a fixed char[]; override per field with an .art `[max_size:N]`). Both feed
+# this genrule (.options auto-loaded by nanopb). .pb.{c,h} are BUILT, not committed.
+package(default_visibility = ["//visibility:public"])
+
+genrule(
+    name = "ivxapi_pb",
+    srcs = ["ivxapi.proto"] + glob(["ivxapi.options"], allow_empty = True),
+    outs = ["ivxapi.pb.c", "ivxapi.pb.h"],
+    cmd = "set -e;"
+        + " in_dir=$$(dirname $(location ivxapi.proto));"
+        + " out_dir=$$(dirname $(location ivxapi.pb.c));"
+        + " nanopb_generator -I $$in_dir -D $$out_dir ivxapi.proto;",
+    local = True,
+)
+filegroup(name = "ivxapi_pb_c", srcs = ["ivxapi.pb.c"])
+filegroup(name = "ivxapi_pb_h", srcs = ["ivxapi.pb.h"])
+filegroup(name = "ivxapi_proto", srcs = ["ivxapi.proto"])

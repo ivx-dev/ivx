@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "artheia": {
+      "type": "stdio",
+      "command": "../theia-e99/.venv/bin/python",
+      "args": ["-m", "artheia.adapters.mcp_server"]
+    },
+    "theia": {
+      "type": "stdio",
+      "command": "../theia-e99/.venv/bin/python",
+      "args": ["../theia-e99/tools/theia_mcp.py"],
+      "env": { "PYTHONPATH": "../theia-e99/tools" }
+    },
+    "rf-theia": {
+      "type": "stdio",
+      "command": "../theia-e99/.venv/bin/python",
+      "args": ["-m", "rf_theia.adapters.mcp_server"]
+    },
+    "work-with-me": {
+      "type": "stdio",
+      "command": "../theia-e99/.venv/bin/python",
+      "args": ["../theia-e99/contrib/skills/work-with-me/server.py"]
+    }
+  }
+}

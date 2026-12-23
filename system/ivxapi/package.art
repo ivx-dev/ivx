@@ -1,0 +1,328 @@
+// IVX-API-001 review profile v0.2: v0.1 with rulings D1-D10 (v0.1 README),
+// amended for Theia's transport (D4a, D6a; v0.2 README).
+// Isolated addresses, no deployment allocations. Field order determines tag
+// numbers. Unspecified enums carry no authority. Every *_ns value, deadline
+// and expiry in this profile is measured on one clock: CLOCK_BOOTTIME on Linux (D9).
+package system.ivxapi
+
+enum Control {
+    CONTROL_UNKNOWN = 0
+    LEFT = 1
+    RIGHT = 2
+}
+enum Mode {
+    MODE_UNKNOWN = 0
+    FM_STEP = 1
+    MAP_ZOOM = 2
+}
+enum Phase {
+    PHASE_UNKNOWN = 0
+    ADMITTED = 1
+    DISPATCHED = 2
+    ACKNOWLEDGED = 3
+    DENIED = 4
+    REJECTED = 5
+    CANCELED = 6
+    TIMED_OUT = 7
+    UNCONFIRMED = 8
+    CONFIRMED = 9
+}
+enum Reason {
+    REASON_UNKNOWN = 0
+    OK = 1
+    STALE = 2
+    FORBIDDEN = 3
+    UNAVAILABLE = 4
+    INVALID = 5
+    CONFLICT = 6
+    BUSY = 7
+    EXPIRED = 8
+    LOST = 9
+    FAILED = 10
+    UNSUPPORTED = 11
+    CANCELED_BY_OWNER = 12
+    NOT_FOUND = 13
+    DEFERRED = 14
+}
+
+message DescribeRadio {
+    uint32 major
+    uint32 max_minor
+    uint64 profile_session
+}
+message RadioOffer {
+    Reason reason
+    uint32 major
+    uint32 minor
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 catalog_revision
+    uint64 target
+    uint32 min_hz
+    uint32 max_hz
+    uint32 step_hz
+    uint64 valid_until_ns
+    bool can_step
+}
+message ReadRadio {
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+}
+message RadioSnapshot {
+    Reason reason
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    uint64 state_revision
+    uint64 stream_sequence
+    uint32 frequency_hz
+    uint64 observed_ns
+    uint64 valid_until_ns
+}
+message RadioChange {
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    uint64 base_revision
+    uint64 state_revision
+    uint64 stream_sequence
+    uint32 frequency_hz
+    uint64 observed_ns
+    uint64 valid_until_ns
+}
+message RadioInvalidated {
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    Reason reason
+}
+
+enum EventKind {
+    EVENT_KIND_UNKNOWN = 0
+    TURN = 1
+    RECEIPT = 2
+}
+
+// D6a: the one ordered stream from the host for one device session, turns and
+// face receipts in one message type. The host stamps stream_sequence per device
+// session; the receiver treats a gap or a reorder as a missing turn. A turn
+// carries the device's own event sequence, detents and received_ns; a receipt
+// carries the binding it answers, through_sequence (the device event sequence
+// of its cut) and reason. No semantic mode or target arrives from the encoder.
+message PhysicalEvent {
+    Control control
+    uint64 device_session
+    uint64 stream_sequence
+    EventKind kind
+    uint64 sequence
+    int32 detents
+    uint64 received_ns
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 through_sequence
+    Reason reason
+}
+// L8 -> L7: the binding offer (EXP's BindingDescriptor, D8).
+message BindingDescriptor {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 profile_session
+    uint64 activity
+    Mode mode
+    uint64 target
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 state_revision
+    uint64 valid_until_ns
+    uint64 nina_session
+    uint64 catalog_revision
+    uint64 permission_revision
+}
+// L8 -> L7: withdraws an offer, a deferral or the active binding. An apply
+// timeout or an expired gesture limit withdraws with EXPIRED (D7).
+message BindingWithdrawn {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    Reason reason
+}
+// L8 -> the service that owns the target: an applied binding it may act on (D4).
+message ServiceGrant {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 target
+    uint64 valid_until_ns
+}
+// L8 -> the service: the grant is withdrawn. Its own type, because Theia
+// dispatches by type and a type rides one connection only (D4a).
+message GrantWithdrawn {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 target
+    Reason reason
+}
+message FaceRequest {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    Mode mode
+    uint64 state_revision
+}
+message BindingApplied {
+    Control control
+    uint64 device_session
+    uint64 experience_epoch
+    uint64 binding_revision
+    Reason reason
+}
+
+// Mode and target were resolved before this port. No generic action payload.
+// detents is the signed sum of the turns first_sequence..last_sequence that L7
+// accumulated while its previous request was in flight (D5). deadline_ns is the
+// earlier of send time plus the operation budget and the lease expiry (D9).
+message TuneStep {
+    uint64 request_id
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    uint64 expected_state_revision
+    uint64 deadline_ns
+    int32 detents
+    Control control
+    uint64 device_session
+    uint64 first_sequence
+    uint64 last_sequence
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 catalog_revision
+    uint64 permission_revision
+}
+// The map camera is local to the HMI: fenced by binding revision and device
+// session, not by the radio's scope (D10).
+message ZoomStep {
+    uint64 activity
+    uint64 target
+    uint64 device_session
+    Control control
+    uint64 sequence
+    int32 detents
+    uint64 experience_epoch
+    uint64 binding_revision
+    uint64 profile_session
+    uint64 valid_until_ns
+    uint64 permission_revision
+}
+message ReadOutcome {
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    uint64 request_id
+}
+message TuneOutcome {
+    uint64 request_id
+    uint64 service_epoch
+    uint64 provider_session
+    uint64 profile_session
+    uint64 target
+    uint64 outcome_revision
+    Phase phase
+    Reason reason
+    uint64 effect_revision
+    uint64 evidence_id
+}
+
+interface clientServer Catalog {
+    operation Describe(in request: DescribeRadio) returns RadioOffer
+}
+interface clientServer Snapshot {
+    operation Read(in request: ReadRadio) returns RadioSnapshot
+}
+interface clientServer OutcomeQuery {
+    operation Lookup(in request: ReadOutcome) returns TuneOutcome
+}
+interface senderReceiver Changes { data RadioChange change }
+interface senderReceiver Loss { data RadioInvalidated lost }
+// Turns and face receipts of one device session share one ordered stream (D6, D6a).
+interface senderReceiver Physical { data PhysicalEvent event }
+interface senderReceiver Decisions {
+    data BindingDescriptor decision
+    data BindingWithdrawn withdrawn
+}
+interface senderReceiver Feedback { data FaceRequest face }
+interface senderReceiver Applied { data BindingApplied applied }
+interface senderReceiver Tuning { data TuneStep step }
+interface senderReceiver Zooming { data ZoomStep step }
+// Exactly one terminal TuneOutcome per submitted request, refusals included (D1).
+interface senderReceiver Outcomes { data TuneOutcome outcome }
+interface senderReceiver Grants {
+    data ServiceGrant grant
+    data GrantWithdrawn withdrawn
+}
+
+node atomic PeripheralHost {
+    tipc type=0xd0495701 instance=0
+    ports {
+        sender input provides Physical
+        receiver face requires Feedback
+    }
+}
+node atomic Experience {
+    tipc type=0xd0495702 instance=0
+    ports {
+        sender grant provides Decisions
+        receiver applied requires Applied
+        sender service provides Grants
+    }
+}
+node atomic Shell {
+    tipc type=0xd0495703 instance=0
+    ports {
+        receiver input requires Physical
+        receiver decision requires Decisions
+        sender face provides Feedback
+        sender applied provides Applied
+        sender tune provides Tuning
+        sender zoom provides Zooming
+        client describe requires Catalog
+        client read requires Snapshot
+        client lookup requires OutcomeQuery
+        receiver change requires Changes
+        receiver lost requires Loss
+        receiver outcome requires Outcomes
+    }
+}
+node atomic Radio {
+    tipc type=0xd0495704 instance=0
+    ports {
+        server describe provides Catalog
+        server read provides Snapshot
+        server lookup provides OutcomeQuery
+        receiver tune requires Tuning
+        receiver grant requires Grants
+        sender change provides Changes
+        sender lost provides Loss
+        sender outcome provides Outcomes
+    }
+}
+node atomic MapCamera {
+    tipc type=0xd0495705 instance=0
+    ports {
+        receiver zoom requires Zooming
+    }
+}

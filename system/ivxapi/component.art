@@ -1,0 +1,37 @@
+// IVX-API-001 profile v0.2 deployed as TWO processes under one Theia
+// supervisor (PLT-COM-T01). package.art is v0.2's, byte for byte. The
+// NativeControls wiring of the profile is split: everything but the Radio in
+// Console, the Radio alone in Tuner; the routes between them are cluster
+// connects, inter-process TIPC.
+package system.ivxapi
+
+composition Console {
+    prototype PeripheralHost host
+    prototype Experience policy
+    prototype Shell shell
+    prototype MapCamera camera
+
+    connect host.input to shell.input
+    connect policy.grant to shell.decision
+    connect shell.face to host.face
+    connect shell.applied to policy.applied
+    connect shell.zoom to camera.zoom
+}
+
+composition Tuner {
+    prototype Radio radio
+}
+
+cluster Applications {
+    composition Console console
+    composition Tuner tuner
+
+    connect shell.tune to radio.tune
+    connect shell.describe to radio.describe
+    connect shell.read to radio.read
+    connect shell.lookup to radio.lookup
+    connect radio.change to shell.change
+    connect radio.lost to shell.lost
+    connect radio.outcome to shell.outcome
+    connect policy.service to radio.grant
+}
