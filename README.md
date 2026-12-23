@@ -48,10 +48,11 @@ The [address ledger](manifests/addresses.yaml) gives out IVX's TIPC numbers and 
 [`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a model
 of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number there
 first, then use it in a model. What a plugin shares with others is declared here only and imported everywhere: the
-messages in [`ivx_plugin.art`](manifests/ivx_plugin.art) and Nina's node in
-[`nina_port.art`](manifests/nina_port.art). A change is made here first. The check refuses a file that declares one of
-these packages and differs by a byte; it skips files that Git ignores, so name the directory a build fetched them to
-as one more argument. Before ivx-hmi's pin moves, run it on a checkout: `scripts/check_addresses.py . <ivx-hmi>`.
+messages in [`ivx_plugin.art`](manifests/ivx_plugin.art), IVI Core's node in [`ivi_core.art`](manifests/ivi_core.art)
+and Nina's in [`nina_port.art`](manifests/nina_port.art). A change is made here first. The check refuses a file that
+declares a message, interface or node in one of these packages and differs by a byte; it skips files that Git ignores,
+so name the directory a build fetched them to as one more argument. Before ivx-hmi's pin moves, run it on a checkout:
+`scripts/check_addresses.py . <ivx-hmi>`.
 
 ## Native stack prototype
 

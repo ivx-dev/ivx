@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
-The packages in manifests/*.art are declared there only: a file that declares one of them must equal it byte for byte.
+What the packages in manifests/*.art declare is declared there only: another file of such a package equals the one there
+byte for byte, or has only compositions and clusters (who runs the node is its own repository's to say).
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -18,6 +19,7 @@ FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "pl
           "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
 
 
@@ -140,11 +142,12 @@ def check(ledger, roots):
     for root in roots:
         for path in models(root):
             files += 1
-            package = package_of(path.read_text())
-            if package in shared and path.read_bytes() != shared[package].read_bytes():
+            text = path.read_text()
+            package = package_of(text)
+            if package in shared and DECLARES.search(bare(text)) and path.read_bytes() != shared[package].read_bytes():
                 problems.append(f"{path}: declares {package} and is not {shared[package].name} of ivx, byte for byte")
             try:
-                found = addresses(path.read_text())
+                found = addresses(text)
             except ValueError as error:
                 problems.append(f"{path}: {error}")
                 continue

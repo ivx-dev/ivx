@@ -49,7 +49,7 @@ class Models(unittest.TestCase):
             return "\n".join(check(Ledger(TEXT), [Path(tmp)])[0])
 
     RADIO = art("system.web_radio", ("RadioNode", "0xD0495301", 1), ("RadioView", "0xD0495302", 1))
-    CORE = art("system.ivxcore", ("Core", "0xd0495302", 0))
+    CORE = next(p for p in SHARED if p.stem == "ivi_core").read_text()
 
     def test_the_radio_beside_the_core(self):
         self.assertEqual(self.problems(self.RADIO, self.CORE), "")
@@ -78,16 +78,22 @@ class Models(unittest.TestCase):
         self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
 
     def test_a_shared_package_is_declared_once(self):
-        self.assertEqual([p.name for p in SHARED], ["ivx_plugin.art", "nina_port.art"])
+        self.assertEqual([p.name for p in SHARED], ["ivi_core.art", "ivx_plugin.art", "nina_port.art"])
         texts = [p.read_text() for p in SHARED]
         self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
         for source, text in zip(SHARED, texts):
             package = f"package system.{source.stem}\n"
             self.assertIn(package, text)
-            for changed in (text + "\n", text.replace("// ", "//", 1), text.replace("}", " }", 1), package):
+            for changed in (text + "\n", text.replace("// ", "//", 1), text.replace("}", " }", 1),
+                            package + "message M { bool a }\n", package + "node atomic N {\n}\n"):
                 with self.subTest(source=source.name, changed=changed[-40:]):
                     self.assertNotEqual(changed, text)
                     self.assertIn(f"not {source.name} of ivx, byte for byte", self.problems(changed))
+
+    def test_who_runs_a_shared_node_is_not_shared(self):
+        core = "package system.ivi_core\n// node\ncomposition IviCore { prototype CorePort core_port }\n" \
+               "cluster IvxCore { composition IviCore ivi_core }\n"
+        self.assertEqual(self.problems(core), "")
 
     def test_a_plugin_that_declares_ninas_node_again(self):
         port = next(p for p in SHARED if p.stem == "nina_port").read_text()

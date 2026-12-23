@@ -12,7 +12,7 @@ roles:
   - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: null, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
   - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, package: null, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
   - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
-  - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: null, for: "IVI Core and, in its process, the plugins' view nodes"}
+  - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: system.ivi_core, for: "IVI Core and, in its process, the plugins' view nodes"}
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
   - {type: 0xd0495304, role: plugin-starter, instances: zero, state: given, package: null, for: "Starts the installed plugins"}
   - {type: 0xd0495305, role: nina-port, instances: zero, state: given, package: system.nina_port, for: "Nina's port, node NinaAgent in nina-car (s-9421bfa0)"}
@@ -24,6 +24,8 @@ plugins:
   - {id: 2, name: cabin, package: null}
   - {id: 3, name: hvac, package: null}
   - {id: 4, name: climate, package: null}
+  # From 65001 on: plugins that exist in tests only and are never installed.
+  - {id: 65001, name: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
 
 # Numbers with one fixed node each, from before the scheme and still running.
 nodes:

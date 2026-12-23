@@ -1,0 +1,13 @@
+// IVI Core's own port: where a plugin says that it is there (IVX-HMI §19.2; the ledger's `ivi-core`, ivx
+// manifests/addresses.yaml). The view nodes it loads have the same type, and the plugin's id as instance.
+package system.ivi_core
+
+import system.ivx_plugin.*
+
+node atomic CorePort {
+    tipc type=0xD0495302 instance=0
+    tag = "CORE"
+    ports {
+        server core provides PluginCore
+    }
+}
