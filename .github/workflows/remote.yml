@@ -18,21 +18,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-venv rsync iproute2
           # What the locked Theia's own CI installs to build its supervisor
-          # and runtime (theia .github/workflows/selftest.yml), with its shim:
-          # 24.04's libnanopb-dev puts the headers under /usr/include/nanopb/.
+          # and runtime (theia .github/workflows/selftest.yml). No nanopb: the
+          # build has its own, and this job would show it if it did not.
           sudo apt-get install -y -qq --no-install-recommends \
             build-essential cmake pkg-config \
-            nanopb libnanopb-dev \
             libboost-system-dev libboost-thread-dev libboost-random-dev \
             libssl-dev libprotobuf-dev protobuf-compiler \
             libgrpc++-dev protobuf-compiler-grpc libabsl-dev \
             libcpprest-dev libnftables-dev \
             libmnl-dev libnl-3-dev libnl-route-3-dev
-          if [ -f /usr/include/nanopb/pb.h ] && [ ! -e /usr/include/pb.h ]; then
-            for h in pb.h pb_common.h pb_decode.h pb_encode.h; do
-              sudo ln -sfn nanopb/"$h" /usr/include/"$h"
-            done
-          fi
       - name: Load TIPC (without it the run is BLOCKED, never replaced)
         run: sudo modprobe tipc
       - name: Two processes, one supervisor, AF_TIPC

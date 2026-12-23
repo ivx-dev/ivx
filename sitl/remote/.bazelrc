@@ -8,10 +8,6 @@ build --action_env=PATH
 # builds are explicit: `bazel build -c dbg //...`.
 build -c opt
 build --copt=-fno-omit-frame-pointer
-# nanopb pb.h location varies by libnanopb-dev version (flat /usr/include vs
-# /usr/include/nanopb/) — add the subdir so the generated *.pb.h #include <pb.h>
-# resolves either way (harmless when absent).
-build --copt=-I/usr/include/nanopb
 build:linux --cpu=k8
 build:linux --compiler=gcc
 build --config=linux
