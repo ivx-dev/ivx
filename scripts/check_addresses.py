@@ -2,8 +2,9 @@
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
 What the packages in manifests/*.art declare is declared there only: another file of such a package equals the one there
 byte for byte, or has only compositions and clusters (who runs the node is its own repository's to say).
+Each plugin.yaml has the name and the id that the ledger gave out, and the hosts it names are host names.
 
-usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models
+usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models and plugin.yaml
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
 """
 from pathlib import Path
@@ -20,6 +21,8 @@ FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "pl
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
 DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
+# A name of two parts or more, in lower case: no scheme, port, path, wildcard or bare number.
+HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
 
 
@@ -97,13 +100,13 @@ class Ledger:
         return None
 
 
-def models(root):
-    """The .art files of a checkout, new ones included and ignored ones not; of a plain directory, all."""
+def sources(root, pattern):
+    """The files of a checkout with such a name, new ones included and ignored ones not; of a plain directory, all."""
     if (root / ".git").exists():
         names = sp.check_output(["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard",
-                                 "--", "*.art"], text=True)
+                                 "--", f":(glob)**/{pattern}"], text=True)
         return sorted(root / n for n in set(names.split("\0")) if n and (root / n).is_file())
-    return sorted(root.rglob("*.art"))
+    return sorted(root.rglob(pattern))
 
 
 def bare(text):
@@ -140,7 +143,7 @@ def check(ledger, roots):
     problems, owners, files, count = list(ledger.problems), {}, 0, 0
     shared = {package_of(source.read_text()): source for source in SHARED}
     for root in roots:
-        for path in models(root):
+        for path in sources(root, "*.art"):
             files += 1
             text = path.read_text()
             package = package_of(text)
@@ -165,15 +168,50 @@ def check(ledger, roots):
     return problems, files, count
 
 
+def manifest(ledger, text):
+    """What is wrong with one plugin.yaml, as far as the ledger and the form of `hosts` go."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        return [f"cannot be read: {' '.join(str(error).split())}"]
+    if not isinstance(data, dict):
+        return ["is not a table of fields"]
+    problems, name, number = [], data.get("name"), data.get("id")
+    given = {row["name"]: row["id"] for row in ledger.plugins.values()}
+    if number is None:  # a plugin without a node of its own needs no id
+        if name in given:
+            problems.append(f"{name} has no id; the ledger gave it {given[name]}")
+    elif type(number) is not int or number not in ledger.plugins:
+        problems.append(f"id {number!r} is no plugin's in the ledger")
+    elif ledger.plugins[number]["name"] != name:
+        problems.append(f"id {number} belongs to {ledger.plugins[number]['name']}, not to {name}")
+    hosts = data.get("hosts", [])
+    if not isinstance(hosts, list):
+        return problems + ["hosts is not a list"]
+    problems += [f"hosts: {host!r} is not a host name" for host in hosts
+                 if not isinstance(host, str) or not HOST.fullmatch(host)]
+    problems += [f"hosts: {host!r} is there twice" for i, host in enumerate(hosts) if host in hosts[:i]]
+    return problems
+
+
+def check_manifests(ledger, roots):
+    """(problems, number of plugin.yaml)."""
+    paths = [path for root in roots for path in sources(root, "plugin.yaml")]
+    return [f"{path}: {problem}" for path in paths for problem in manifest(ledger, path.read_text())], len(paths)
+
+
 def main(arguments):
     roots = [Path(a) for a in arguments] or [LEDGER.parent.parent]
     if any(a.startswith("-") for a in arguments) or not all(r.is_dir() for r in roots):
         print(__doc__, file=sys.stderr)
         return 2
-    problems, files, count = check(Ledger(LEDGER.read_text()), roots)
+    ledger = Ledger(LEDGER.read_text())
+    problems, files, count = check(ledger, roots)
+    wrong, manifests = check_manifests(ledger, roots)
+    problems += wrong
     for problem in problems:
         print(problem)
-    print(f"addresses: {len(problems)} problems, {count} addresses in {files} models")
+    print(f"addresses: {len(problems)} problems, {count} addresses in {files} models, {manifests} plugin.yaml")
     return 1 if problems else 0
 
 

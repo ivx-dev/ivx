@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_addresses import LEDGER, SHARED, Ledger, addresses, check  # noqa: E402
+from check_addresses import LEDGER, SHARED, Ledger, addresses, check, check_manifests, manifest  # noqa: E402
 
 TEXT = LEDGER.read_text()
 
@@ -109,6 +109,48 @@ class Models(unittest.TestCase):
         text = 'package a.b // tipc type=0x1 instance=0\n/* node atomic No { tipc } */\n' \
                'node atomic N { tipc type=3494466307 instance=0x0 }\n'
         self.assertEqual(addresses(text), [(0xd0495303, 0, "a.b.N")])
+
+
+class Manifests(unittest.TestCase):
+    def refused(self, text, words):
+        problems = manifest(Ledger(TEXT), text)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(words, problems[0])
+
+    def test_the_radio(self):
+        self.assertEqual(manifest(Ledger(TEXT), "name: web-radio\nid: 1\n"), [])
+        hosts = "hosts: [ice2.somafm.com, stream.srg-ssr.ch, xn--bcher-kva.example]\n"
+        self.assertEqual(manifest(Ledger(TEXT), "name: web-radio\nid: 1\n" + hosts), [])
+
+    def test_a_plugin_without_a_node(self):
+        self.assertEqual(manifest(Ledger(TEXT), "name: a-view\n"), [])
+
+    def test_a_wrong_name_or_id(self):
+        self.refused("name: web_radio\nid: 1\n", "id 1 belongs to web-radio, not to web_radio")
+        self.refused("name: web-radio\nid: 2\n", "id 2 belongs to cabin")
+        self.refused("name: web-radio\nid: 77\n", "id 77 is no plugin's")
+        self.refused("name: web-radio\nid: '1'\n", "id '1' is no plugin's")
+        self.refused("name: web-radio\nid: true\n", "id True is no plugin's")
+        self.refused("name: web-radio\n", "the ledger gave it 1")
+
+    def test_what_is_no_host(self):
+        for host in ("https://a.example", "a.example:443", "a.example/x", "'*.a.example'", "A.example", "localhost",
+                     "192.0.2.1", "-a.example", "a..example", "'a.example\\n'", '"a.example\\n"', "7", "null", "''"):
+            with self.subTest(host=host):
+                self.refused(f"name: web-radio\nid: 1\nhosts: [{host}]\n", "is not a host name")
+        self.refused("name: web-radio\nid: 1\nhosts: a.example\n", "hosts is not a list")
+        self.refused("name: web-radio\nid: 1\nhosts: [a.example, a.example]\n", "is there twice")
+
+    def test_what_cannot_be_read(self):
+        self.refused("name: [", "cannot be read")
+        self.refused("- a\n", "is not a table")
+
+    def test_they_are_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "plugins/x").mkdir(parents=True)
+            (Path(tmp) / "plugins/x/plugin.yaml").write_text("name: x\nid: 1\n")
+            problems, count = check_manifests(Ledger(TEXT), [Path(tmp)])
+        self.assertEqual((len(problems), count), (1, 1))
 
 
 if __name__ == "__main__":
