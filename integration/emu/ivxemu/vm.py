@@ -279,7 +279,8 @@ class Vm:
 
     def exec(self, command, timeout=30.0):
         ssh = shutil.which("ssh")
-        r = subprocess.run([ssh, "-q", "-p", str(self.cfg.ssh_port),
+        # -S none: a connection shared by the user's ssh settings may still be the guest's before this one.
+        r = subprocess.run([ssh, "-q", "-S", "none", "-p", str(self.cfg.ssh_port),
                             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "ConnectTimeout=5", "-o", "BatchMode=yes",
                             "root@127.0.0.1", command],

@@ -139,7 +139,7 @@ def start(cfg):
     (run / "pid").write_text(str(vm.proc.pid))
     try:
         said("the guest starts")
-        wait("ssh", vm.ssh_ready, 60 * slow, vm)
+        wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 60 * slow, vm)
         pki.provision(Guest(vm))
         said("it has its identity, Theia starts")
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
