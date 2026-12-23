@@ -1,0 +1,83 @@
+{
+ "test": "PLT-COM-T04",
+ "result": "PASS",
+ "scope": "host, AF_TIPC, one supervisor",
+ "known_gaps": [],
+ "checks": [
+  {
+   "check": "inventory: every node of the model has exactly one owning process",
+   "result": "PASS",
+   "detail": "console: ['host', 'policy', 'shell', 'camera'], tuner: ['radio']"
+  },
+  {
+   "check": "inventory: every endpoint published once, every process running (ready)",
+   "result": "PASS",
+   "detail": "console running, tuner running"
+  },
+  {
+   "check": "inventory: each process was started with its endpoints' addresses",
+   "result": "PASS",
+   "detail": "/home/runner/work/ivx/.ivx-work/remote-ws/install/central/current/bin/console --tipc=host=0xd0495701:7|policy=0xd0495702:7|shell=0xd0495703:7|camera=0xd0495705:7; /home/runner/work/ivx/.ivx-work/remote-ws/install/central/current/bin/tuner --tipc=radio=0xd0495704:7"
+  },
+  {
+   "check": "inventory: the cross-process routes are the cluster's connects",
+   "result": "PASS",
+   "detail": "8 connects"
+  },
+  {
+   "check": "a child started again after a hold is restarted when it crashes",
+   "result": "PASS",
+   "detail": "tuner 9873 killed, then 9927"
+  },
+  {
+   "check": "7: the request was dispatched and received, then the Radio died",
+   "result": "PASS",
+   "detail": "request 1001"
+  },
+  {
+   "check": "7: the supervisor restarted the tuner only",
+   "result": "PASS",
+   "detail": "tuner 9982 -> 10072, console 9969"
+  },
+  {
+   "check": "7: no outcome ever arrives for the dispatched request",
+   "result": "PASS",
+   "detail": "request 1001 from Shell 9969"
+  },
+  {
+   "check": "8: the next turn synchronises afresh with the new generation first",
+   "result": "PASS",
+   "detail": "read by 10072"
+  },
+  {
+   "check": "8: the lost request is recorded as outcome unknown, never as done, and not sent again",
+   "result": "PASS",
+   "detail": "request 1001"
+  },
+  {
+   "check": "8: the new generation confirms the next request",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "fencing: a request made for an old generation is refused STALE (T01 step 3)",
+   "result": "PASS",
+   "detail": "1 refused"
+  },
+  {
+   "check": "by construction: one address per node in the graph, one node per prototype of the model",
+   "result": "PASS",
+   "detail": "5 nodes, 5 distinct addresses; model prototypes ['camera', 'host', 'policy', 'radio', 'shell']"
+  },
+  {
+   "check": "by construction: each program once in the supervisor's tree, and started once by it",
+   "result": "PASS",
+   "detail": "tree ['console', 'tuner'], supervisor's children ['console', 'tuner']"
+  },
+  {
+   "check": "a second owner that appears outside the supervisor is seen by the inventory (endpoint published twice)",
+   "result": "PASS",
+   "detail": "second owner pid 10125 alive=yes, Radio endpoint published 2x, reads answered by [10072] (supervisor's tuner 10072)"
+  }
+ ]
+}

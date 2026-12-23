@@ -1,0 +1,70 @@
+[
+ {
+  "process": "console",
+  "executable": "bin/console",
+  "argv": "/home/runner/work/ivx/.ivx-work/remote-ws/install/central/current/bin/console --tipc=host=0xd0495701:7|policy=0xd0495702:7|shell=0xd0495703:7|camera=0xd0495705:7",
+  "pid": "9969",
+  "state": "running",
+  "supervisor": "applications_sup (one_for_one, 3 in 5 s)",
+  "restart": "permanent",
+  "shutdown_ms": 5000,
+  "owns": [
+   {
+    "node": "host",
+    "endpoint": "3494467329:7",
+    "type_hex": "0xd0495701",
+    "published": 1
+   },
+   {
+    "node": "policy",
+    "endpoint": "3494467330:7",
+    "type_hex": "0xd0495702",
+    "published": 1
+   },
+   {
+    "node": "shell",
+    "endpoint": "3494467331:7",
+    "type_hex": "0xd0495703",
+    "published": 1
+   },
+   {
+    "node": "camera",
+    "endpoint": "3494467333:7",
+    "type_hex": "0xd0495705",
+    "published": 1
+   }
+  ],
+  "ready": true,
+  "calls_out_to": [
+   "policy.service -> radio.grant (tuner)",
+   "shell.describe -> radio.describe (tuner)",
+   "shell.lookup -> radio.lookup (tuner)",
+   "shell.read -> radio.read (tuner)",
+   "shell.tune -> radio.tune (tuner)"
+  ]
+ },
+ {
+  "process": "tuner",
+  "executable": "bin/tuner",
+  "argv": "/home/runner/work/ivx/.ivx-work/remote-ws/install/central/current/bin/tuner --tipc=radio=0xd0495704:7",
+  "pid": "9982",
+  "state": "running",
+  "supervisor": "applications_sup (one_for_one, 3 in 5 s)",
+  "restart": "permanent",
+  "shutdown_ms": 5000,
+  "owns": [
+   {
+    "node": "radio",
+    "endpoint": "3494467332:7",
+    "type_hex": "0xd0495704",
+    "published": 1
+   }
+  ],
+  "ready": true,
+  "calls_out_to": [
+   "radio.change -> shell.change (console)",
+   "radio.lost -> shell.lost (console)",
+   "radio.outcome -> shell.outcome (console)"
+  ]
+ }
+]

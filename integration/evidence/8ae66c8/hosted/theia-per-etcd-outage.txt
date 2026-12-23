@@ -1,0 +1,19 @@
+ok   - per runs without etcd
+ok   - etcd started late: the change is delivered (11.1 s) got=b'one'
+ok   - a key never written: answered, mod_rev 0
+ok   - a write is taken
+ok   - a wrong revision is a conflict (1)
+ok   - a snapshot is taken
+ok   - per survives the loss of etcd
+ok   - etcd away: GetConfig says unavailable, got=(4, 0, '')
+ok   - etcd away: GetConfig says unavailable, got=(4, 0, '')
+ok   - etcd away: PutConfig says unavailable, got=(4, 0, 'store unavailable, not written')
+ok   - etcd away: PutConfig says unavailable, got=(4, 0, 'store unavailable, not written')
+ok   - etcd away: WatchConfig says unavailable, got=(4, 0, 'watch armed, store unavailable: no current value, call again')
+ok   - etcd away: Snapshot says unavailable, got=(4, 0, 'store unavailable, no snapshot taken')
+ok   - etcd away: RestoreSnapshot says unavailable, got=(4, 0, 'store unavailable, restore not finished: /tmp/per-outage.b_fps0r4/snap/outage.persnap')
+ok   - etcd away: GetStoreSnapshot says unavailable, got=(4, 0, '')
+ok   - the earlier snapshot is kept
+ok   - a change made during the outage is delivered (11.5 s) got=b'two'
+ok   - the watch is live again (0.0 s) got=b'three'
+ok   - per stops cleanly on SIGTERM

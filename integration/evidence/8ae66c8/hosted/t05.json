@@ -1,0 +1,475 @@
+{
+ "test": "PLT-COM-T05",
+ "scope": "the M0 candidate (ivx and its locked sources), host build",
+ "patterns": "some/?ip|vsomeip|commonapi|ara::com\\b|ara/com\\b|ara_com\\b",
+ "sides": {
+  "sources": {
+   "ivx": {
+    "revision": "8ae66c8f1b4fbd1e2a9f5c3032b2be8924ac8b6e",
+    "files_scanned": 175,
+    "files_matching": 4,
+    "unexplained": [],
+    "explained": [
+     "The workflow step that runs this audit, by its name only.",
+     "This audit's own report, archived as G0 evidence: the matches it found and their explanations.",
+     "This audit's own test: it writes the forbidden names into a copy of the tree to show they are caught.",
+     "This audit: its patterns, docstring and explanations."
+    ],
+    "matches": [
+     {
+      "file": ".github/workflows/remote.yml",
+      "lines": 1,
+      "first": [
+       49,
+       "- name: The SOME/IP and ara::com dependency audit (PLT-COM-T05)"
+      ],
+      "known": "The workflow step that runs this audit, by its name only."
+     },
+     {
+      "file": "integration/evidence/946bb3f/hosted/t05.json",
+      "lines": 49,
+      "first": [
+       4,
+       "\"patterns\": \"some/?ip|vsomeip|commonapi|ara::com\\\\b|ara/com\\\\b|ara_com\\\\b\","
+      ],
+      "known": "This audit's own report, archived as G0 evidence: the matches it found and their explanations."
+     },
+     {
+      "file": "sitl/audit/com_deps.py",
+      "lines": 12,
+      "first": [
+       2,
+       "dependencies include SOME/IP or ara::com? (scripts/audit-com runs it.)"
+      ],
+      "known": "This audit: its patterns, docstring and explanations."
+     },
+     {
+      "file": "sitl/audit/com_deps_test.py",
+      "lines": 6,
+      "first": [
+       41,
+       "wf.write_text(wf.read_text().replace(\"python3-venv rsync iproute2\", \"python3-venv rsync iproute2 libvsomeip3-dev\", 1))"
+      ],
+      "known": "This audit's own test: it writes the forbidden names into a copy of the tree to show they are caught."
+     }
+    ]
+   },
+   "ivx-hmi": {
+    "revision": "52f932d697e847be822bca81075d8a0874fcd2ed",
+    "files_scanned": 195,
+    "files_matching": 0,
+    "unexplained": [],
+    "explained": [],
+    "matches": []
+   },
+   "ivx-docs": {
+    "revision": "9bbbe243649899319743329b90b567bd24644383",
+    "files_scanned": 15,
+    "files_matching": 0,
+    "unexplained": [],
+    "explained": [],
+    "matches": []
+   },
+   "theia": {
+    "revision": "9f76ff12bb51d74d064203d1d8159ad605f3f0e4",
+    "files_scanned": 804,
+    "files_matching": 19,
+    "unexplained": [],
+    "explained": [
+     "The com Functional Cluster's model: a comment naming the ara::com service-discovery offer its gRPC edge mirrors.",
+     "Theia's code-regeneration self-test: the com Functional Cluster's C++ namespace (ara::com) as test data.",
+     "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries).",
+     "Theia's rds service: a comment comparing its resolution of {service, instance, event} with ara::com's. Not in the M0 candidate's closure."
+    ],
+    "matches": [
+     {
+      "file": "services/com/impl/ComDaemon_handlers.cc",
+      "lines": 2,
+      "first": [
+       16,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/impl/ComDaemon_state.hh",
+      "lines": 2,
+      "first": [
+       16,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/impl/ComGrpcProxy_handlers.cc",
+      "lines": 4,
+      "first": [
+       86,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/impl/LogForwarder_handlers.cc",
+      "lines": 2,
+      "first": [
+       38,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/impl/TraceForwarder_handlers.cc",
+      "lines": 2,
+      "first": [
+       38,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/ComDaemon.hh",
+      "lines": 3,
+      "first": [
+       21,
+       "// ara::com`) so it isn't nested under this file's"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/ComDaemon_netgraph.hh",
+      "lines": 2,
+      "first": [
+       35,
+       "namespace ara::com::netgraph {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/ComGrpcProxy.hh",
+      "lines": 2,
+      "first": [
+       18,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/ComGrpcProxy_netgraph.hh",
+      "lines": 2,
+      "first": [
+       35,
+       "namespace ara::com::netgraph {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/Log.hh",
+      "lines": 2,
+      "first": [
+       24,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/LogForwarder.hh",
+      "lines": 2,
+      "first": [
+       18,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/LogForwarder_netgraph.hh",
+      "lines": 2,
+      "first": [
+       35,
+       "namespace ara::com::netgraph {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/TraceForwarder.hh",
+      "lines": 2,
+      "first": [
+       18,
+       "namespace ara::com {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/lib/TraceForwarder_netgraph.hh",
+      "lines": 2,
+      "first": [
+       35,
+       "namespace ara::com::netgraph {"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/main/main.cc",
+      "lines": 1,
+      "first": [
+       68,
+       "using namespace ara::com;"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/com/proto/supervisor_bridge.proto",
+      "lines": 1,
+      "first": [
+       622,
+       "// The ara::com edge an OTA client (GS / VUCM) uses to drive + observe the"
+      ],
+      "known": "Theia's own com Functional Cluster (its TIPC to gRPC bridge): ara::com is its C++ namespace and the name of its gRPC edge in comments; no SOME/IP. Not in the M0 candidate's closure (see bazel and binaries)."
+     },
+     {
+      "file": "services/rds/transport/deployment_resolver.cc",
+      "lines": 1,
+      "first": [
+       5,
+       "// {service, instance, event} triple + the pool sizing \u2014 the same way ara::com"
+      ],
+      "known": "Theia's rds service: a comment comparing its resolution of {service, instance, event} with ara::com's. Not in the M0 candidate's closure."
+     },
+     {
+      "file": "system/services/com/package.art",
+      "lines": 1,
+      "first": [
+       57,
+       "// scope. `name` matches the ara::com SD service offer name; the"
+      ],
+      "known": "The com Functional Cluster's model: a comment naming the ara::com service-discovery offer its gRPC edge mirrors."
+     },
+     {
+      "file": "testing/scenarios/_selftest/fc_regen_stability/fc_regen_lib.py",
+      "lines": 1,
+      "first": [
+       92,
+       "FcSpec(\"com\", \"system/services/com/package.art\", \"ara::com\", \"services/com\"),"
+      ],
+      "known": "Theia's code-regeneration self-test: the com Functional Cluster's C++ namespace (ara::com) as test data."
+     }
+    ]
+   },
+   "artheia": {
+    "revision": "58d458334f0efb8b134edbfa4045dcc3b6a03f80",
+    "files_scanned": 130,
+    "files_matching": 1,
+    "unexplained": [],
+    "explained": [
+     "Artheia's deployment model: a binding option named someip beside tipc (default), dds and ipc, and a comment. No generator implements it (see bindings)."
+    ],
+    "matches": [
+     {
+      "file": "artheia/manifest/deployment.py",
+      "lines": 2,
+      "first": [
+       168,
+       "binding: ConfigField = field(default_factory=lambda: Default(\"tipc\"))  # tipc|someip|dds|ipc"
+      ],
+      "known": "Artheia's deployment model: a binding option named someip beside tipc (default), dds and ipc, and a comment. No generator implements it (see bindings)."
+     }
+    ]
+   },
+   "rf-theia": {
+    "revision": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
+    "files_scanned": 45,
+    "files_matching": 0,
+    "unexplained": [],
+    "explained": [],
+    "matches": []
+   }
+  },
+  "bazel": {
+   "query": "deps(//...) --keep_going",
+   "labels": 2194,
+   "external_repositories": [
+    "@@abseil-cpp+",
+    "@@bazel_skylib+",
+    "@@bazel_tools+remote_coverage_tools_extension+remote_coverage_tools",
+    "@@pero_theia++http_archive+nanopb",
+    "@@protobuf+",
+    "@@rules_java+",
+    "@@rules_license+",
+    "@@rules_python++pip+ivx_pip_310_arpeggio",
+    "@@rules_python++pip+ivx_pip_310_click",
+    "@@rules_python++pip+ivx_pip_310_jinja2",
+    "@@rules_python++pip+ivx_pip_310_markupsafe",
+    "@@rules_python++pip+ivx_pip_310_protobuf",
+    "@@rules_python++pip+ivx_pip_310_pyyaml",
+    "@@rules_python++pip+ivx_pip_310_textx",
+    "@@rules_shell+",
+    "@@zlib+",
+    "@artheia",
+    "@bazel_tools",
+    "@ivx_docs",
+    "@ivx_hmi",
+    "@ivx_pip",
+    "@nanopb",
+    "@pero_theia",
+    "@platforms",
+    "@protoc_linux_aarch64",
+    "@protoc_linux_x86_64",
+    "@rules_cc",
+    "@rules_python"
+   ],
+   "matching": [],
+   "not_loaded": [
+    "@system_python (from @@protobuf+)"
+   ]
+  },
+  "binaries": [
+   {
+    "binary": "console",
+    "path_kind": "bin",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libc.so.6",
+     "libgcc_s.so.1",
+     "libm.so.6",
+     "libstdc++.so.6",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   },
+   {
+    "binary": "tuner",
+    "path_kind": "bin",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libc.so.6",
+     "libgcc_s.so.1",
+     "libm.so.6",
+     "libstdc++.so.6",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   },
+   {
+    "binary": "supervisor",
+    "path_kind": "central",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libc.so.6",
+     "libgcc_s.so.1",
+     "libm.so.6",
+     "libstdc++.so.6",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   },
+   {
+    "binary": "t02-client",
+    "path_kind": "t02-build",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libabsl_bad_optional_access.so.20220623",
+     "libabsl_bad_variant_access.so.20220623",
+     "libabsl_base.so.20220623",
+     "libabsl_city.so.20220623",
+     "libabsl_cord.so.20220623",
+     "libabsl_cord_internal.so.20220623",
+     "libabsl_cordz_functions.so.20220623",
+     "libabsl_cordz_handle.so.20220623",
+     "libabsl_cordz_info.so.20220623",
+     "libabsl_debugging_internal.so.20220623",
+     "libabsl_demangle_internal.so.20220623",
+     "libabsl_exponential_biased.so.20220623",
+     "libabsl_graphcycles_internal.so.20220623",
+     "libabsl_hash.so.20220623",
+     "libabsl_int128.so.20220623",
+     "libabsl_low_level_hash.so.20220623",
+     "libabsl_malloc_internal.so.20220623",
+     "libabsl_random_internal_platform.so.20220623",
+     "libabsl_random_internal_pool_urbg.so.20220623",
+     "libabsl_random_internal_randen.so.20220623",
+     "libabsl_random_internal_randen_hwaes.so.20220623",
+     "libabsl_random_internal_randen_hwaes_impl.so.20220623",
+     "libabsl_random_internal_randen_slow.so.20220623",
+     "libabsl_random_internal_seed_material.so.20220623",
+     "libabsl_random_seed_gen_exception.so.20220623",
+     "libabsl_raw_hash_set.so.20220623",
+     "libabsl_raw_logging_internal.so.20220623",
+     "libabsl_spinlock_wait.so.20220623",
+     "libabsl_stacktrace.so.20220623",
+     "libabsl_status.so.20220623",
+     "libabsl_statusor.so.20220623",
+     "libabsl_str_format_internal.so.20220623",
+     "libabsl_strerror.so.20220623",
+     "libabsl_strings.so.20220623",
+     "libabsl_strings_internal.so.20220623",
+     "libabsl_symbolize.so.20220623",
+     "libabsl_synchronization.so.20220623",
+     "libabsl_throw_delegate.so.20220623",
+     "libabsl_time.so.20220623",
+     "libabsl_time_zone.so.20220623",
+     "libaddress_sorting.so.29",
+     "libc.so.6",
+     "libcares.so.2",
+     "libcrypto.so.3",
+     "libgcc_s.so.1",
+     "libgpr.so.29",
+     "libgrpc++.so.1.51",
+     "libgrpc.so.29",
+     "libm.so.6",
+     "libprotobuf.so.32",
+     "libre2.so.10",
+     "libssl.so.3",
+     "libstdc++.so.6",
+     "libupb.so.29",
+     "libz.so.1",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   },
+   {
+    "binary": "stack",
+    "path_kind": "native",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libc.so.6",
+     "libm.so.6",
+     "libpthread.so.0",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   },
+   {
+    "binary": "scenarios",
+    "path_kind": "native",
+    "closure": "ldd",
+    "libraries": [
+     "/lib64/ld-linux-x86-64.so.2",
+     "libc.so.6",
+     "libm.so.6",
+     "libpthread.so.0",
+     "linux-vdso.so.1"
+    ],
+    "matching_libraries": [],
+    "matching_symbols": []
+   }
+  ],
+  "bindings": {
+   "manifests": "central",
+   "bindings": {
+    "tipc": 13
+   }
+  }
+ },
+ "result": "PASS",
+ "problems": []
+}

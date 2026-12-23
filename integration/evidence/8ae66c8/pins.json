@@ -1,0 +1,150 @@
+{
+ "candidate": "8ae66c8f1b4fbd1e2a9f5c3032b2be8924ac8b6e",
+ "pins": [
+  {
+   "name": ".github",
+   "sha": "253514c98d8752c0caa91ed0b9d471e6fe4c9b17",
+   "remote": "https://github.com/ivx-dev/.github.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "ivx-docs",
+   "sha": "9bbbe243649899319743329b90b567bd24644383",
+   "remote": "https://github.com/ivx-dev/ivx-docs.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "ivx-device",
+   "sha": "e3a8dee191a629a8de08656d1d838b80f3a5a836",
+   "remote": "https://github.com/ivx-dev/ivx-device.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "ivx-hmi",
+   "sha": "52f932d697e847be822bca81075d8a0874fcd2ed",
+   "remote": "https://github.com/ivx-dev/ivx-hmi.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (behind, 2 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "ivx-toolchain",
+   "sha": "29d0b25d94f96e5b856b62585579b271c996625a",
+   "remote": "https://github.com/ivx-dev/ivx-toolchain.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "meta-ivx",
+   "sha": "d3e93e4262c9b4c024ce4ebcaeb019b866256833",
+   "remote": "https://github.com/ivx-dev/meta-ivx.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (behind, 2 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "meta-ivx-bsp",
+   "sha": "78f81d932d54f1ae43c7dcfa5ca25a43055c255c",
+   "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "theia",
+   "sha": "9f76ff12bb51d74d064203d1d8159ad605f3f0e4",
+   "remote": "https://github.com/perotheia/theia.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "artheia",
+   "sha": "58d458334f0efb8b134edbfa4045dcc3b6a03f80",
+   "remote": "https://github.com/perotheia/artheia.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (behind, 1 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "rf-theia",
+   "sha": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
+   "remote": "https://github.com/perotheia/rf-theia.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "agl",
+   "sha": "afc93a6e9b028d3f59f48f1601c8e153f926517d",
+   "remote": "https://gerrit.automotivelinux.org/gerrit/AGL/AGL-repo",
+   "ours": false,
+   "ref": "refs/changes/42/32142/1",
+   "where": "the tip of refs/changes/42/32142/1, refs/tags/22.0.1, refs/tags/vimba/22.0.1, refs/tags/vimba_22.0.1",
+   "ok": true
+  },
+  {
+   "name": "radxa",
+   "sha": "bf84c2cc62a814eda9f03c1c2ccceb7c81fab127",
+   "remote": "https://github.com/radxa/meta-radxa-dragon.git",
+   "ours": false,
+   "ref": "branch wrynose",
+   "where": "not on wrynose_qcom-qli-2.1.1; on branch wrynose",
+   "ok": true
+  },
+  {
+   "name": "meta-qcom",
+   "sha": "6495e805af873e408145db1538a67dcd950b1c55",
+   "remote": "https://github.com/qualcomm-linux/meta-qcom.git",
+   "ours": false,
+   "ref": "branch wrynose",
+   "where": "not on master; on branch wrynose",
+   "ok": true
+  },
+  {
+   "name": "firmware-mixin",
+   "sha": "6ad95d00531b32ec01792ab496718943dc95277b",
+   "remote": "https://git.yoctoproject.org/meta-lts-mixins",
+   "ours": false,
+   "ref": "branch wrynose/linux-firmware",
+   "where": "contained in branch wrynose/linux-firmware",
+   "ok": true
+  },
+  {
+   "name": "meta-ivx-emu",
+   "sha": "db510a32b17184da7a0022b2140577bcc0510fa6",
+   "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
+   "ours": true,
+   "ref": "main",
+   "where": "on main (identical, 0 commits behind its head)",
+   "ok": true
+  },
+  {
+   "name": "meta-mender",
+   "sha": "d26bb90ce024edf56edddff3a8283e7918b327e9",
+   "remote": "https://github.com/mendersoftware/meta-mender.git",
+   "ours": false,
+   "ref": "branch wrynose",
+   "where": "not on master; on branch wrynose",
+   "ok": true
+  }
+ ],
+ "problems": []
+}
