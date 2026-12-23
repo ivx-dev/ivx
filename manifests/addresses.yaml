@@ -19,7 +19,7 @@ roles:
 # id 0 is never a plugin. `package` is the Artheia package of the plugin's two nodes: the author fills it in with the
 # first model, and until then no model may use the id.
 plugins:
-  - {id: 1, name: radio, package: system.ivxradio}
+  - {id: 1, name: web-radio, package: system.ivxradio}
   - {id: 2, name: cabin, package: null}
   - {id: 3, name: hvac, package: null}
   - {id: 4, name: climate, package: null}
