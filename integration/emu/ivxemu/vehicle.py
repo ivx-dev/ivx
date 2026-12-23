@@ -320,7 +320,10 @@ class FlexGateway:
 
 
 class Vss:
-    """The KUKSA Databroker in the guest, read with the image's read-only token (dashboard)."""
+    """The KUKSA Databroker in the guest, read with the read-only token the image made for this
+    (an image from before 2026-12-23: AGL's published one)."""
+
+    TOKEN = "cat /etc/ivx/vehicle/ivxemu.token 2>/dev/null || cat /etc/xdg/AGL/dashboard/dashboard.token"
 
     def __init__(self, vm, port=15555):
         self.vm, self.port = vm, port
@@ -332,7 +335,7 @@ class Vss:
         from kuksa.val.v2 import val_pb2_grpc
         pid = self.vm.proc.pid if self.vm.proc else 0
         if not self.creds or self.creds[0] != pid:
-            rc, out, err = self.vm.exec("cat /etc/kuksa-val/CA.pem; echo '@@token'; cat /etc/xdg/AGL/dashboard/dashboard.token",
+            rc, out, err = self.vm.exec(f"cat /etc/kuksa-val/CA.pem; echo '@@token'; {self.TOKEN}",
                                         timeout=10)
             if rc != 0 or "@@token" not in out:
                 raise RuntimeError(f"cannot read the Databroker's CA/token from the guest: {err.strip() or rc}")
