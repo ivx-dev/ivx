@@ -24,6 +24,14 @@ plugins:
   - {id: 2, name: cabin, package: null}
   - {id: 3, name: hvac, package: null}
   - {id: 4, name: climate, package: null}
+  - {id: 5, name: weather, package: system.weather}
+  - {id: 6, name: feeds, package: system.feeds}
+  # Data only (`kind: data`, no process and no view): an id like every plugin, never a package, so no address.
+  - {id: 7, name: persona-elio, package: null}
+  - {id: 8, name: persona-juliette, package: null}
+  - {id: 9, name: persona-silas, package: null}
+  - {id: 10, name: persona-solenne, package: null}
+  - {id: 11, name: persona-teodor, package: null}
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
 
