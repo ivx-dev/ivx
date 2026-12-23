@@ -1,0 +1,90 @@
+{
+ "test": "PLT-COM-T02",
+ "result": "PASS",
+ "endpoint": "unix:radio.sock (simulated; not AGL's service)",
+ "protocol": {
+  "schema": "automotivegradelinux.Radio",
+  "repository": "https://git.automotivelinux.org/apps/agl-service-radio",
+  "revision": "3720c2c4888b75ed7ca4c01bf6cf1903b551c4eb",
+  "path": "protos/radio.proto",
+  "sha256": "b1d281be7a076c2cc5b79367ece66b5a02461e635ca82ab7017f981b41ddcbb6"
+ },
+ "checks": [
+  {
+   "check": "1: connection and a typed read, answered",
+   "result": "PASS",
+   "detail": "endpoint 11759 received, client got 101100000"
+  },
+  {
+   "check": "2: a typed write received by the endpoint and read back",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "3: a stream opened and its event received",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "4: the stalled read ends at its deadline (300 ms), DEADLINE_EXCEEDED",
+   "result": "PASS",
+   "detail": "elapsed 301.068 ms; the endpoint had received it, stalling 2000 ms"
+  },
+  {
+   "check": "4: the deadline is the client's; no late answer is taken",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "5: the client sees the endpoint gone: its stream ends UNAVAILABLE, a read fails UNAVAILABLE",
+   "result": "PASS",
+   "detail": "read failed after 0.325303 ms"
+  },
+  {
+   "check": "6: a new endpoint process is found again on the same channel",
+   "result": "PASS",
+   "detail": "endpoint 11759 -> 11781, client [11757], 20 failed reads first, 2425.277785 ms after it listened"
+  },
+  {
+   "check": "6: the new endpoint's state is its own (the client assumes nothing carried over)",
+   "result": "PASS",
+   "detail": "read 101100000"
+  },
+  {
+   "check": "6: the stream reopened on the new endpoint",
+   "result": "PASS",
+   "detail": ""
+  }
+ ],
+ "judge_self_test": "5 of 5 broken traces caught",
+ "steps": [
+  {
+   "step": "1 connect and read",
+   "t_ns": 908588610844
+  },
+  {
+   "step": "2 a typed write, read back",
+   "t_ns": 908608720917
+  },
+  {
+   "step": "3 a stream",
+   "t_ns": 908648968652
+  },
+  {
+   "step": "4 a deadline on a stalled read",
+   "t_ns": 908669081197
+  },
+  {
+   "step": "5 the endpoint killed",
+   "t_ns": 910990405949
+  },
+  {
+   "step": "6 a new endpoint, the same channel",
+   "t_ns": 911032471486
+  },
+  {
+   "step": "end",
+   "t_ns": 913578278037
+  }
+ ]
+}

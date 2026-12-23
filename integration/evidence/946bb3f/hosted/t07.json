@@ -1,0 +1,180 @@
+{
+ "test": "PLT-COM-T07",
+ "part": "Theia half (evidence on the locked Theia, not the gate)",
+ "gate": "BLOCKED: fail closed for permissions and mappings needs IVX's PER configuration class (M1)",
+ "not_run": [
+  "fail closed for permissions and mappings: IVX has no PER configuration class for them yet",
+  "per's in-memory fallback when the etcd client cannot be made (read in the code only)",
+  "per under the supervisor (T01's workspace has no services; this run starts per alone)"
+ ],
+ "per": "per",
+ "etcd": "etcd",
+ "steps": [
+  {
+   "step": "A1 per started with no etcd",
+   "t": 1797983185.491,
+   "per_pid": 25239,
+   "alive": true
+  },
+  {
+   "step": "A2 a read while etcd is away",
+   "t": 1797983185.509,
+   "reply": {
+    "config": "b''",
+    "digest": "",
+    "mod_rev": 0
+   }
+  },
+  {
+   "step": "A3 a write while etcd is away",
+   "t": 1797983185.51,
+   "reply": {
+    "status": 1,
+    "message": "rev mismatch (CAS)",
+    "mod_rev": 0
+   }
+  },
+  {
+   "step": "B0 etcd started late",
+   "t": 1797983197.647,
+   "per_connected_after_s": 11.4
+  },
+  {
+   "step": "B1 etcd up: is the outage's write anywhere?",
+   "t": 1797983197.65,
+   "etcd": null,
+   "per_reply_mod_rev": 0
+  },
+  {
+   "step": "B2 a key never written, etcd up",
+   "t": 1797983197.65,
+   "reply": {
+    "config": "b''",
+    "digest": "",
+    "mod_rev": 0
+   }
+  },
+  {
+   "step": "B3 a write with etcd up",
+   "t": 1797983197.653,
+   "reply": {
+    "status": 0,
+    "message": "",
+    "mod_rev": 2
+   },
+   "etcd": {
+    "config": "b'durable-1'",
+    "digest": "d1",
+    "mod_rev": 2
+   }
+  },
+  {
+   "step": "C1 per killed, the key changed in etcd, per started again",
+   "t": 1797983198.419,
+   "old_pid": 25239,
+   "new_pid": 25270,
+   "etcd": {
+    "config": "b'changed-while-per-was-down'",
+    "digest": "d1",
+    "mod_rev": 3
+   },
+   "per_reply": {
+    "config": "b'changed-while-per-was-down'",
+    "mod_rev": 3
+   }
+  },
+  {
+   "step": "C2 a change after the restart, the subscriber not registered again",
+   "t": 1797983203.424,
+   "pushed": "TimeoutError(\"test_sub expected cast 'ConfigUpdated' within 5s\")"
+  },
+  {
+   "step": "C3 the subscriber registers again (want_digest empty)",
+   "t": 1797983203.435,
+   "pushed": "b'after-restart-1'"
+  },
+  {
+   "step": "C4 another change",
+   "t": 1797983203.444,
+   "pushed": "b'after-restart-2'"
+  }
+ ],
+ "checks": [
+  {
+   "check": "etcd unavailable at boot: per stays up",
+   "result": "PASS",
+   "detail": "pid 25239"
+  },
+  {
+   "check": "per says it is degraded while etcd does not answer",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "a write while etcd is away is not accepted (status non-zero)",
+   "result": "PASS",
+   "detail": "status 1, message 'rev mismatch (CAS)'"
+  },
+  {
+   "check": "etcd started late: per reaches it",
+   "result": "PASS",
+   "detail": "11.4 s"
+  },
+  {
+   "check": "the write made while etcd was away is not durable: not in etcd, not served",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "a write with etcd up is durable: in etcd at the revision per gave",
+   "result": "PASS",
+   "detail": "per rev 2, etcd rev 2"
+  },
+  {
+   "check": "restart: a new per process",
+   "result": "PASS",
+   "detail": "25239 -> 25270"
+  },
+  {
+   "check": "resynchronisation verified: the new per serves etcd's value at etcd's revision",
+   "result": "PASS",
+   "detail": "rev 3 against etcd 3"
+  },
+  {
+   "check": "registering again after the restart delivers the value changed meanwhile",
+   "result": "PASS",
+   "detail": "b'after-restart-1'"
+  },
+  {
+   "check": "the watch is live again after registering",
+   "result": "PASS",
+   "detail": "b'after-restart-2'"
+  },
+  {
+   "check": "per stops cleanly on SIGTERM",
+   "result": "PASS",
+   "detail": ""
+  }
+ ],
+ "findings": [
+  {
+   "finding": "a write refused because etcd is away is answered as a compare-and-set conflict",
+   "seen": true,
+   "detail": "status 1, message 'rev mismatch (CAS)'",
+   "why": "a caller that retries on a conflict after reading again cannot tell an outage from a lost race"
+  },
+  {
+   "finding": "a read while etcd is away is answered exactly as a key that was never written",
+   "seen": true,
+   "detail": "both: empty config, empty digest, mod_rev 0",
+   "why": "fail closed: a reader of permissions or mappings that treats absent as 'no grant' is safe, one that treats absent as 'defaults apply' is not; PER's reply alone does not say which case it is"
+  },
+  {
+   "finding": "per keeps no subscription across its restart, and tells no subscriber it restarted",
+   "seen": true,
+   "detail": "no push within 5 s: 'TimeoutError(\"test_sub expected cast \\'ConfigUpdated\\' within 5s\")'",
+   "why": "a subscriber that only waits for ConfigUpdated holds an old value until it registers again; it has to learn of per's restart from elsewhere (the supervisor)"
+  }
+ ],
+ "mutant": null
+}

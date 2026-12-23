@@ -1,0 +1,6 @@
+ok   - per runs without etcd
+ok   - etcd started late: the change is delivered (11.5 s) got=b'one'
+ok   - per survives the loss of etcd
+ok   - a change made during the outage is delivered (12.9 s) got=b'two'
+ok   - the watch is live again (0.0 s) got=b'three'
+ok   - per stops cleanly on SIGTERM

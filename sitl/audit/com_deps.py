@@ -33,6 +33,8 @@ KNOWN = [
      "This audit: its patterns, docstring and explanations."),
     ("ivx", re.compile(r"^sitl/audit/com_deps_test\.py$"), None,
      "This audit's own test: it writes the forbidden names into a copy of the tree to show they are caught."),
+    ("ivx", re.compile(r"^integration/evidence/[^/]+/(hosted/)?t05\.json$"), None,
+     "This audit's own report, archived as G0 evidence: the matches it found and their explanations."),
     ("ivx", re.compile(r"^\.github/workflows/remote\.yml$"),
      re.compile(r"^- name: The SOME/IP and ara::com dependency audit \(PLT-COM-T05\)$"),
      "The workflow step that runs this audit, by its name only."),

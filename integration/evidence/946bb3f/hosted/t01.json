@@ -1,0 +1,168 @@
+{
+ "test": "PLT-COM-T01",
+ "result": "PASS",
+ "scope": "host, AF_TIPC",
+ "supervisor_instance": 7,
+ "checks": [
+  {
+   "check": "1 baseline: read call answered across processes, tune confirmed",
+   "result": "PASS",
+   "detail": "recv_read 1, recv_read_reply 1, recv_tune 1, recv_change 1, recv_outcome CONFIRMED 1"
+  },
+  {
+   "check": "1 baseline: Radio's lines from the supervisor's tuner pid",
+   "result": "PASS",
+   "detail": "tuner 9742"
+  },
+  {
+   "check": "1 baseline: Shell's lines from the supervisor's console pid",
+   "result": "PASS",
+   "detail": "console 9727"
+  },
+  {
+   "check": "1 baseline: two processes",
+   "result": "PASS",
+   "detail": "console 9727, tuner 9742"
+  },
+  {
+   "check": "1 baseline: the answer is the live Radio's",
+   "result": "PASS",
+   "detail": "session 9742"
+  },
+  {
+   "check": "1 baseline: change before outcome, after the tune",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "2 after the tuner was killed: read call answered across processes, tune confirmed",
+   "result": "PASS",
+   "detail": "recv_read 1, recv_read_reply 1, recv_tune 1, recv_change 1, recv_outcome CONFIRMED 1"
+  },
+  {
+   "check": "2 after the tuner was killed: Radio's lines from the supervisor's tuner pid",
+   "result": "PASS",
+   "detail": "tuner 9834"
+  },
+  {
+   "check": "2 after the tuner was killed: Shell's lines from the supervisor's console pid",
+   "result": "PASS",
+   "detail": "console 9727"
+  },
+  {
+   "check": "2 after the tuner was killed: two processes",
+   "result": "PASS",
+   "detail": "console 9727, tuner 9834"
+  },
+  {
+   "check": "2 after the tuner was killed: the answer is the live Radio's",
+   "result": "PASS",
+   "detail": "session 9834"
+  },
+  {
+   "check": "2 after the tuner was killed: change before outcome, after the tune",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "2: only the tuner restarted (new tuner pid, same console pid)",
+   "result": "PASS",
+   "detail": "tuner 9742 -> 9834, console 9727 = 9727"
+  },
+  {
+   "check": "2: the Shell's old connection failed, then the new generation answered",
+   "result": "PASS",
+   "detail": "read_failed then recv_read_reply"
+  },
+  {
+   "check": "3: a request for the old generation is refused STALE by the new one",
+   "result": "PASS",
+   "detail": "request 9001 for session 9742"
+  },
+  {
+   "check": "4 after the console was killed: read call answered across processes, tune confirmed",
+   "result": "PASS",
+   "detail": "recv_read 1, recv_read_reply 1, recv_tune 1, recv_change 1, recv_outcome CONFIRMED 1"
+  },
+  {
+   "check": "4 after the console was killed: Radio's lines from the supervisor's tuner pid",
+   "result": "PASS",
+   "detail": "tuner 9834"
+  },
+  {
+   "check": "4 after the console was killed: Shell's lines from the supervisor's console pid",
+   "result": "PASS",
+   "detail": "console 9899"
+  },
+  {
+   "check": "4 after the console was killed: two processes",
+   "result": "PASS",
+   "detail": "console 9899, tuner 9834"
+  },
+  {
+   "check": "4 after the console was killed: the answer is the live Radio's",
+   "result": "PASS",
+   "detail": "session 9834"
+  },
+  {
+   "check": "4 after the console was killed: change before outcome, after the tune",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "4: only the console restarted",
+   "result": "PASS",
+   "detail": "console 9727 -> 9899, tuner 9834 = 9834"
+  },
+  {
+   "check": "5: tuner held stopped by the supervisor",
+   "result": "PASS",
+   "detail": "{'console': '9899', 'tuner': '\u2014'}"
+  },
+  {
+   "check": "5: with no peer the Shell fails, nothing answers, no local path",
+   "result": "PASS",
+   "detail": "radio lines 0, deliveries 0"
+  },
+  {
+   "check": "6 tuner started again: read call answered across processes, tune confirmed",
+   "result": "PASS",
+   "detail": "recv_read 1, recv_read_reply 1, recv_tune 1, recv_change 1, recv_outcome CONFIRMED 1"
+  },
+  {
+   "check": "6 tuner started again: Radio's lines from the supervisor's tuner pid",
+   "result": "PASS",
+   "detail": "tuner 9991"
+  },
+  {
+   "check": "6 tuner started again: Shell's lines from the supervisor's console pid",
+   "result": "PASS",
+   "detail": "console 9899"
+  },
+  {
+   "check": "6 tuner started again: two processes",
+   "result": "PASS",
+   "detail": "console 9899, tuner 9991"
+  },
+  {
+   "check": "6 tuner started again: the answer is the live Radio's",
+   "result": "PASS",
+   "detail": "session 9991"
+  },
+  {
+   "check": "6 tuner started again: change before outcome, after the tune",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "6: a new tuner generation",
+   "result": "PASS",
+   "detail": "tuner 9991"
+  },
+  {
+   "check": "route removed: the Shell cannot be built (no generated route, no fallback)",
+   "result": "PASS",
+   "detail": "bazel exit 1"
+  }
+ ]
+}

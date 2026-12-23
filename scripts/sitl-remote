@@ -63,15 +63,6 @@ sed "s#@THEIA_ROOT@#$theia#" sitl/remote/MODULE.bazel.in > "$ws/MODULE.bazel"
 printf 'THEIA_ROOT=%s\nname=ivxapi\n' "$theia" > "$ws/.theia"
 export THEIA_WORKSPACE="$ws" THEIA_INVOCATION_CWD="$ws"
 
-# A supervisor instance no other stack on this host holds (CI: the first).
-instance=""
-for n in ${IVX_REMOTE_INSTANCE:-7 8 9 10 11 12 13 14 15}; do
-  if ! tipc nametable show 2>/dev/null | awk -v n="$n" '$1==2147614721 && $2==n {f=1} END {exit !f}'; then
-    instance=$n; break
-  fi
-done
-[ -n "$instance" ] || blocked "no free Theia supervisor instance"
-
 cd "$ws"
 artheia gen-fc system/ivxapi/component.art --out apps --proto-out proto > "$out/gen-fc.log"
 artheia gen-manifest system/ivxapi/component.art manifest/ivxapi/manifest.py > "$out/gen-manifest.log"
@@ -81,9 +72,24 @@ cp dist/manifest/central/executor.json "$out/executor.json"
 
 trace="$ws/install/central/ivx-t01.jsonl"
 : > "$trace"
-stop() { theia stop --instance "$instance" >/dev/null 2>&1 || true; }
+instance=""
+stop() { [ -z "$instance" ] || theia stop --instance "$instance" >/dev/null 2>&1 || true; }
 trap stop EXIT
-theia start -d --instance "$instance" > "$out/start.log" 2>&1
+# A supervisor instance no other stack on this host holds (CI: the first).
+# Chosen as it is started: another stack can take a free one while this one
+# builds, and theia start then refuses it as ALREADY bound; take the next.
+held() { tipc nametable show 2>/dev/null | awk -v n="$1" '$1==2147614721 && $2==n {f=1} END {exit !f}'; }
+for n in ${IVX_REMOTE_INSTANCE:-7 8 9 10 11 12 13 14 15}; do
+  held "$n" && continue
+  theia start -d --instance "$n" > "$out/start.log" 2>&1 || true
+  if grep -q "ALREADY bound" "$out/start.log"; then
+    cp "$out/start.log" "$out/start-refused-$n.log"
+    continue
+  fi
+  instance=$n
+  break
+done
+[ -n "$instance" ] || blocked "no free Theia supervisor instance"
 export PIDFILE="$ws/install/central/supervisor.pid"
 N=$instance TRACE="$trace" bash "$root/sitl/remote/t01-steps.sh" > "$out/steps.log" 2>&1
 N=$instance TRACE="$trace" OUT="$out" WS="$ws" bash "$root/sitl/remote/t04-steps.sh" > "$out/t04-steps.log" 2>&1
