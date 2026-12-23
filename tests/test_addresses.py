@@ -74,7 +74,7 @@ class Models(unittest.TestCase):
                 ("0xd0495001", 0, "retired"), ("0xd0495305", 0, "is nina-port's, package system.nina_port"),
                 ("0xd0495303", 1, "only instance is 0"), ("0xd0495301", 0, "no plugin's id"),
                 ("0xd0495301", 60000, "no plugin's id"), ("0xd0495301", 1, "plugin web-radio's"),
-                ("0xd0495301", 2, "does not name yet"), ("0xd0495704", 0, "belongs to system.ivxapi.Radio")):
+                ("0xd0495301", 3, "does not name yet"), ("0xd0495704", 0, "belongs to system.ivxapi.Radio")):
             with self.subTest(kind=kind, instance=instance):
                 self.assertIn(words, self.problems(art("system.x", ("N", kind, instance))))
 

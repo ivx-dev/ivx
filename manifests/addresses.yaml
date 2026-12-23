@@ -22,7 +22,7 @@ roles:
 # `prefix`: every tool that Nina has of the plugin, and every verb of its port, is PREFIX_something. null: it has none.
 plugins:
   - {id: 1, name: web-radio, prefix: radio, package: system.web_radio}
-  - {id: 2, name: cabin, prefix: cabin, package: null}
+  - {id: 2, name: cabin, prefix: cabin, package: system.cabin}
   - {id: 3, name: hvac, prefix: hvac, package: null}
   - {id: 4, name: climate, prefix: climate, package: null}
   - {id: 5, name: weather, prefix: weather, package: system.weather}

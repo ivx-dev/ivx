@@ -26,8 +26,26 @@ message CarArea {
 }
 message CarAreaGet { }
 
+
+// The cabin's air by zone, of revisor's reviewed design (s-e069938d) what a card shows. A number that is not known is in
+// no element: never 0, and never an old one. Nothing here sets anything: a deed goes another way, by Nina's rules.
+message CabinZone {
+    string zone [max_size:16]                   // "driver", "passenger", "rear", "cabin": the car's own map
+    repeated float celsius [max_count:1]        // measured
+    repeated float set_celsius [max_count:1]    // what the car reports as set, not what somebody asked for
+    repeated uint32 fan_percent [max_count:1]
+}
+message CabinAir {
+    CarAreaSource source
+    repeated CabinZone zone [max_count:8]
+}
+message CabinAirGet { }
+
 interface clientServer CarPlace {
     operation AreaGet(in request: CarAreaGet) returns CarArea
+}
+interface clientServer CabinClimate {
+    operation AirGet(in request: CabinAirGet) returns CabinAir
 }
 
 node atomic VehicleObserver {
@@ -36,5 +54,6 @@ node atomic VehicleObserver {
     reporting = true
     ports {
         server place provides CarPlace
+        server air provides CabinClimate
     }
 }
