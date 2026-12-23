@@ -25,6 +25,15 @@ microphone generation and playback are controlled test doubles. The static
 radio scope models restart by invalidating the old binding and replacing the
 service. New-epoch renegotiation and backend isolation remain separate tests.
 
+## Invariants over the traces
+
+[`invariants.py`](invariants.py) checks six architecture invariants (I1 to I6, listed in the file) over the eight
+traces, after the replay in `scripts/ci host`. It reads each result beside its event and neither runs the simulator
+nor reads the expected results. A violation fails the run and names the entry. Its last line says on how many
+operations each invariant was exercised: I1 to I4 on 6, I5 on 4, and I6 on only 1. Traces 03, 04 and 06 route no
+operation; 07 and 08 show only a queued request's ID, which is counted and not checked. `tests/test_invariants.py`
+holds a violating trace per invariant. The native stack's trace is not covered yet: it prints counts, not operations.
+
 ## Reports
 
 Each `scripts/run-host-tests` attempt records its own

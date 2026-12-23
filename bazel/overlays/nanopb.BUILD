@@ -2,6 +2,8 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@ivx_pip//:requirements.bzl", "requirement")
 
+exports_files(["pb.h", "pb_encode.h", "pb_decode.h"])
+
 cc_library(
     name = "runtime",
     srcs = ["pb_common.c", "pb_decode.c", "pb_encode.c"],
@@ -14,10 +16,10 @@ genrule(
     name = "options",
     srcs = ["generator/proto/nanopb.proto", "generator/proto/google/protobuf/descriptor.proto"],
     outs = ["generator/proto/nanopb_pb2.py"],
-    tools = ["@//bazel:protoc"],
+    tools = ["@ivx//bazel:protoc"],
     cmd = """
         in=$(location generator/proto/nanopb.proto)
-        $(location @//bazel:protoc) -I $$(dirname $$in) --python_out=$(@D) $$in
+        $(location @ivx//bazel:protoc) -I $$(dirname $$in) --python_out=$(@D) $$in
     """,
 )
 

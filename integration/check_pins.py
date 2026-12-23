@@ -19,6 +19,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+if len(sys.argv) < 3:
+    print("usage: check_pins.py <ivx root> <json out> [cache dir]", file=sys.stderr)
+    sys.exit(2)
 root, out = Path(sys.argv[1]), Path(sys.argv[2])
 cache = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 # IVX_PINS_LOCK: another lock to judge (the negative test gives one with an unmerged pin).

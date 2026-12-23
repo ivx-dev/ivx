@@ -97,6 +97,7 @@ def host(root, src, evidence, run_dir):
     evidence["checks"]["release-inventory"] = "PASS"
     run("workspace", [sys.executable, "-m", "unittest", "discover", "-s", "tests"])
     run("emulator", [sys.executable, "-m", "unittest", "discover", "-s", "integration/emu/tests"])
+    run("invariants-tests", [sys.executable, "-m", "unittest", "discover", "-s", "integration/tests"])
     run("register", [sys.executable, "validation/check_register.py"], docs)
     run("fm", [sys.executable, "research/infotainment/check_radio.py"], docs)
     for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp"]:
@@ -133,4 +134,7 @@ def host(root, src, evidence, run_dir):
         print(trace, end="")
         traces.write_text(trace)
         evidence["trace_sha256"] = hashlib.sha256(trace.encode()).hexdigest()
+        # Independent of the replay and of its expected results.
+        run("invariants", [sys.executable, "integration/invariants.py", traces,
+                           "integration/scenarios/m0.json"])
     evidence["result"] = "PASS"

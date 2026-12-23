@@ -14,12 +14,9 @@ from pathlib import Path
 CONFIRMED, OK, DENIED, STALE = 9, 1, 4, 2
 out, art = Path(sys.argv[1]), Path(sys.argv[2])
 # Requirements this platform does not meet yet, and where it is recorded.
-KNOWN_GAPS = {
-    "a child started again after a hold is restarted when it crashes":
-        "Theia: after tdb terminate (held: restart and watchdog off) and tdb restart, the child stays "
-        "held; its next crash is logged 'stopped (held path)' and it is not restarted. Reported on "
-        "s-e6ae0573.",
-}
+# Theia e99e18e0 did not restart a child started again after a hold; fixed in
+# Theia bfa3cb40 (fix/rig-shutdown-and-permissions, s-e6ae0573). None open.
+KNOWN_GAPS = {}
 # PLT-COM-T04 since ivx-docs 32be9dd (the owner's decision of 23 December 2026): a duplicate owner is
 # prevented by construction (one address per node in the graph, each program started once by the
 # supervisor) and seen by the inventory if one appears. It is no longer refused at run time; step 9

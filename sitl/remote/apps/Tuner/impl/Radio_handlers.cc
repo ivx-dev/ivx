@@ -15,7 +15,7 @@ constexpr auto ok = system_ivxapi_Reason_Reason_OK;
 bool to_shell(RadioState& s) {
     if (s.shell) return true;
     auto ref = std::make_unique<netgraph::ShellRef>();
-    if (!ref->connect_instance(ivx_t01::here(netgraph::ShellRef::tipc_instance), 1000)) {
+    if (!ref->connect(1000)) {
         trace("radio", "no_route_to_shell");
         return false;
     }

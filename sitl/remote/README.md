@@ -74,16 +74,16 @@ children, Shell lines from the tuner's pid, a Shell that builds without the rout
   Then a second `tuner` with the supervisor child's executable, arguments and environment is started beside it,
   outside the supervisor, and the inventory must see it (the Radio's endpoint published twice).
 
-One of these is not met by the locked Theia, and the run reports it as EXPECTED_FAIL with the reason; T04 is FAIL
-until it is fixed, and a check that starts to pass is reported as UNEXPECTED_PASS:
+All of these are met by the locked Theia `bfa3cb40`. On `e99e18e0` a child held and started again stayed held (its
+next crash was logged `stopped (held path)`); Theia fixed it (`fix/rig-shutdown-and-permissions`, s-e6ae0573). A
+requirement the platform does not meet would be reported as EXPECTED_FAIL with the reason, and one that starts to
+pass as UNEXPECTED_PASS.
 
-- A child held and started again stays held: its next crash is logged `stopped (held path)` and not restarted.
-
-Seen and reported, but no longer a T04 requirement: the runtime binds a name already published, so a program started
+Seen on Theia `e99e18e0` and Artheia `82dbf93b` and reported (not run again on the merged pair), and no longer a
+T04 requirement: the runtime binds a name already published, so a program started
 outside the supervisor shares the Radio's address and TIPC gives a caller either owner; and `artheia check-addresses`
 counts node types, not prototypes, so a model with the Radio prototyped twice passes it.
 
-Both are reported to Theia on s-e6ae0573.
 
 ## Running it
 
@@ -99,5 +99,6 @@ supervisor runs without realtime priority, which T01 does not need.
 
 TIPC between two hosts or boards, the target's kernel and bearers, timing, security (who may bind or call), pg
 broadcast (no node joins a group), or the v0.2 protocol across processes: the shell and the radio here are T01's
-minimum, not the native handlers. Theia's generated routes give a peer's instance as compiled (0); in an isolated
-stack the handlers add the machine's instance (`t01.hh`, `here()`), reported to Theia on s-e6ae0573.
+minimum, not the native handlers. The handlers reach their peer with the
+generated route's plain `connect()`: since Theia `bfa3cb40` it adds the isolated stack's instance itself (the fix of
+`02a0898e`, reported on s-e6ae0573), so IVX's own offset (`here()`) is gone.

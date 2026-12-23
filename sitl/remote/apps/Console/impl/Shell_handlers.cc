@@ -23,7 +23,7 @@ using ivx_t01::trace;
 netgraph::RadioRef* radio(ShellState& s) {
     if (s.radio) return s.radio.get();
     auto ref = std::make_unique<netgraph::RadioRef>();
-    if (!ref->connect_instance(ivx_t01::here(netgraph::RadioRef::tipc_instance), 1000)) {
+    if (!ref->connect(1000)) {
         trace("shell", "no_route_to_radio");
         return nullptr;
     }
