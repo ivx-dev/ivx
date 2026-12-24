@@ -212,6 +212,10 @@ class VmTarget(Target):
     and its run directory are never touched."""
     kind = "vm"
 
+    # A rig's guest asks no Mender server to take it: each start has a new key, and each was one more request on the
+    # server of this machine, beside the car's own.
+    NO_FLEET = " systemd.mask=mender-authd.service"
+
     def __init__(self, image, run_root):
         self.image = image
         self.name = f"vm:{image['name']}"
@@ -239,6 +243,7 @@ class VmTarget(Target):
                                  ssh_port=self.port, forwards={}, dial_ports={},
                                  flexgw_port=GATEWAY_BASE + self.slot, display="none", gpu="virtio-vga",
                                  audio="wav")
+        cfg.append += self.NO_FLEET
         rc, _, err = rec.run("host", ["qemu-img", "create", "-q", "-f", "qcow2", "-F", "vmdk", "-b",
                                       self.image["vmdk"], cfg.overlay])
         if rc != 0:
