@@ -1,0 +1,66 @@
+// "What I am doing and why" on the car's screen (the owner, 24 December 2026: "what I am doing and why: we need this
+// one. It's for debug traceability and accountability"): a plugin to IVI Core whose node is served by Nina's core, in
+// her process. It has no process of its own. The ledger's id 15 (ivx manifests/addresses.yaml, narration).
+//
+// It is her trace as her log has it, a step for each thing that was asked of a plugin and for each thing her rules
+// concluded by themselves, with the rules that concluded it: each rule's own sentence and its name. No model tells
+// it, and nothing here is made up for the card: a step without a rule has none in her log.
+//
+// No operation changes anything.
+package system.nina_narration
+
+import system.ivx_plugin.*
+
+enum NarrationEnd {
+    NARRATION_END_UNKNOWN = 0   // her log has an end for it that this card has no word for: end_why says it
+    NARRATION_NOTED = 1         // nothing was asked of a plugin: her rules concluded this from what happened
+    NARRATION_DONE = 2          // done, and seen to be
+    NARRATION_SENT = 3          // sent; whether it happened is not known yet
+    NARRATION_ASKS = 4          // not done: she asks the person first
+    NARRATION_LEFT = 5          // not done: her rules left it, or the person said no
+    NARRATION_FAILED = 6        // tried, and it did not come about, or nobody knows
+}
+message NarrationWhy {
+    string says [max_size:200]      // the rule's own sentence, with what it was about; empty: the rule has none
+    string rule [max_size:96]       // the rule as her trace names it: name[K=v,…]
+}
+message NarrationStep {
+    uint64 number                   // her log's number of the row that ended it: the same number in her log on disk
+    uint64 at                       // Unix s
+    string who [max_size:24]        // for whom it was asked: owner, guest; empty: nobody asked
+    string what [max_size:120]      // what was asked of which plugin, or what happened
+    NarrationEnd end
+    string end_why [max_size:48]    // her log's own word for why it ended so; empty: none
+    repeated NarrationWhy why [max_count:4]     // the rules that concluded it, in the order they did
+    uint32 more                     // rules beyond these
+}
+message NarrationState {
+    PluginStamp stamp
+    repeated NarrationStep steps [max_count:12]     // the newest first
+    uint64 earlier                  // the number to give Earlier for the steps before these; 0: she keeps none before
+}
+message NarrationNow { }
+message NarrationBefore { uint64 number }           // steps with a smaller number than this
+
+interface clientServer NarrationControl {
+    operation Now(in request: NarrationNow) returns NarrationState
+    operation Earlier(in request: NarrationBefore) returns NarrationState      // its stamp is the state's, as it is now
+}
+interface senderReceiver NarrationEvents { data NarrationState narration_state }
+
+node atomic NarrationPlugin {               // in Nina's process
+    tipc type=0xd0495301 instance=15
+    reporting = true
+    ports {
+        server control provides NarrationControl
+        sender events provides NarrationEvents
+    }
+}
+node atomic NarrationView {
+    tipc type=0xd0495302 instance=15
+    reporting = true
+    ports {
+        client control requires NarrationControl
+        receiver events requires NarrationEvents
+    }
+}

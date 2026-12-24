@@ -1,0 +1,41 @@
+// Her timers on the car's screen: a plugin to IVI Core whose node is served by Nina's core, in her process. It has
+// no process of its own. The ledger's id 12 (ivx manifests/addresses.yaml, timers).
+//
+// No operation changes a timer: Nina Live's card has none (a timer is set and cancelled by voice), and this is that
+// card. What changes them is her own rules.
+package system.nina_timers
+
+import system.ivx_plugin.*
+
+message Timer {
+    uint32 number                       // as a person names it to her: "cancel the second one"
+    string what [max_size:64]           // what it is for; empty: a timer
+    uint64 at                           // Unix s, when it rings next: the view counts down. 0: it has no time now
+    string comes_back [max_size:48]     // "every day at 07:00", "when you arrive"; empty: it rings once
+}
+message TimersState {
+    PluginStamp stamp
+    repeated Timer timers [max_count:12]    // the next to ring first; those without a time last
+    uint32 more                             // that she keeps beyond these
+}
+message TimersNow { }
+
+interface clientServer   TimersControl { operation Now(in request: TimersNow) returns TimersState }
+interface senderReceiver TimersEvents  { data TimersState timers_state }
+
+node atomic TimersPlugin {                  // in Nina's process
+    tipc type=0xd0495301 instance=12
+    reporting = true
+    ports {
+        server control provides TimersControl
+        sender events provides TimersEvents
+    }
+}
+node atomic TimersView {
+    tipc type=0xd0495302 instance=12
+    reporting = true
+    ports {
+        client control requires TimersControl
+        receiver events requires TimersEvents
+    }
+}
