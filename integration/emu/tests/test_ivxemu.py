@@ -1,6 +1,7 @@
 """The emulator package without a guest: its places, and no machine path in this public repository.
 CONTROLs: the environment wins over the file; a commented line is not a setting."""
 import base64
+import dataclasses
 import contextlib
 import io
 import os
@@ -44,6 +45,16 @@ class Places(unittest.TestCase):
         cfg = vm.VmConfig(run_dir="/run/one")
         for path in (cfg.overlay, cfg.qmp_path, cfg.speaker_wav, cfg.serial_log):
             self.assertEqual(os.path.dirname(path), "/run/one")
+
+    def test_a_guest_has_a_network_address_of_its_own(self):
+        card = lambda **c: next(a for a in vm.Vm(vm.VmConfig(**c), None).command_line() if "netdev=net0" in a and "virtio" in a)
+        one, two = vm.VmConfig(run_dir="/run/one"), vm.VmConfig(run_dir="/run/two")
+        self.assertRegex(one.address, "^52:54:00(:[0-9a-f]{2}){3}$")
+        self.assertEqual(one.address, vm.VmConfig(run_dir="/run/one/").address)
+        self.assertNotEqual(one.address, two.address)
+        self.assertEqual(dataclasses.replace(one, run_dir="/run/two").address, two.address)
+        self.assertTrue(card(run_dir="/run/one").endswith("mac=" + one.address))
+        self.assertTrue(card(mac="52:54:00:7e:1a:01").endswith("mac=52:54:00:7e:1a:01"))
 
     def test_no_machine_place_in_the_package(self):
         for f in (EMU / "ivxemu").rglob("*"):

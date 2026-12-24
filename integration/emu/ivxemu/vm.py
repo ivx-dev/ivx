@@ -6,6 +6,7 @@ qcow2 overlay on the base image, so a fresh start is a pristine image and snapsh
 are possible. The guest's serial console goes to a file the service follows.
 """
 import base64
+import hashlib
 import os
 import shutil
 import signal
@@ -60,7 +61,15 @@ class VmConfig:
     mic: bool = False
     # The guest's /etc/localtime, by name, for every process in it; its hardware clock stays in UTC. "": the image's own.
     zone: str = field(default_factory=time_zone)
+    # The guest's network address, by which the Mender server tells one device from another. "": one of this run
+    # directory's own, the same at every start of it. (QEMU gives every guest the same.)
+    mac: str = ""
     accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
+
+    @property
+    def address(self):
+        own = hashlib.sha256(os.path.realpath(self.run_dir).encode()).digest()
+        return self.mac or "52:54:00:" + ":".join(f"{b:02x}" for b in own[:3])
 
     @property
     def overlay(self):
@@ -128,7 +137,7 @@ class Vm:
               "-device", "virtserialport,bus=vser0.0,chardev=flexgw,id=flexgwport,name=org.ivx.flexgw.0"]
         fwd = "".join(f",hostfwd=tcp:127.0.0.1:{h}-:{g}" for h, g in c.forwards.items())
         a += ["-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{c.ssh_port}-:22{fwd}",
-              "-device", "virtio-net-pci,netdev=net0",
+              "-device", f"virtio-net-pci,netdev=net0,mac={c.address}",
               "-object", "rng-random,filename=/dev/urandom,id=rng0",
               "-device", "virtio-rng-pci,rng=rng0",
               "-serial", f"file:{c.serial_log}",

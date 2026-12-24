@@ -127,6 +127,9 @@ identity is not in the image, so the supervisor waits for it:
     .venv/bin/python -m ivxemu.fleet devices        # the agent asks the local server
     .venv/bin/python -m ivxemu.fleet accept <id>
 
+The server tells devices apart by their network address, so each guest has one of its own, made from its run directory
+(`VmConfig.address`; `mac` sets another). Started afresh it is the same device with a new key, to be accepted again.
+
 A side package (an rpm, here the AGL launcher without homescreen) goes through the agent:
 
     mender-artifact write module-image -T rpm --compatible-types ivx-emu \

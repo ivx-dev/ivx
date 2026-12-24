@@ -7,7 +7,7 @@ IVXEMU_MENDER_ENV (default mender-admin.env in IVXEMU_HOME, MENDER_TOKEN=...).
 
     from ivxemu import fleet
     m = fleet.Mender()
-    dev = m.wait_device(mac="52:54:00:12:34:56")      # pending, then accept
+    dev = m.wait_device(mac=VmConfig().address)  # the shared guest's; pending, then accept
     m.accept(dev)
     m.upload("launcher.mender")
     dep = m.deploy("ivx-side-launcher-1", [dev["id"]])
