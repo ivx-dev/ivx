@@ -4,7 +4,7 @@ scenario rule, at a time in sitl/native, runs the test that must catch it and
 expects it to fail; the file is restored after.
 Run from the ivx root with IVX_WORKSPACE set: python3 sitl/native/mutate.py"""
 import subprocess, sys, pathlib
-STACK, SCENARIOS = "stack_test", "scenario_test"
+STACK, SCENARIOS, GATE = "stack_test", "scenario_test", "gate_m1_test"
 M = [
  ("D1 refusal not recorded", "    r = {t, refusal(t, reason)};\n    send(r.outcome);", "    (void)r;\n    send(refusal(t, reason));"),
  ("D2 changed content re-answered", "    send(same_operation(known->request, t)\n             ? known->outcome", "    send((same_operation(known->request, t) || true)\n             ? known->outcome"),
@@ -44,8 +44,18 @@ M = [(name, "handlers.cc", old, new, STACK) for name, old, new in M] + [
  ("S06 only a positive speed drives", "provisional_ports.cc", "  if (c.speed.value != 0) return pv::CarState::driving;", "  if (c.speed.value > 0) return pv::CarState::driving;", SCENARIOS),
  ("S06 an unmapped lock value taken", "provisional_ports.cc", "  if (c.park.value != 0 && c.park.value != 1) return pv::CarState::state_unknown;\n", "", SCENARIOS),
  ("S06 quality not checked", "provisional_ports.cc", "  return o.sample_revision && now < o.valid_until_ns &&\n         o.quality == pv::Quality::valid;", "  return o.sample_revision && now < o.valid_until_ns;", SCENARIOS),
+ ("EXP-T01 a grant only while she is there", "handlers.cc", "  if (a.reason != ok) return;\n  s.applied = a;", "  if (a.reason != ok || !s.nina.session) return;\n  s.applied = a;", GATE),
+ ("EXP-T02 a turn before the face is shown counts", "handlers.cc", "  if (!s.active) return;\n  if (gap", "  if (gap", GATE),
+ ("EXP-T03 the offer applied in the gesture", "handlers.cc", "  if (s.held) {\n    s.deferred = d;", "  if (false) {\n    s.deferred = d;", GATE),
+ ("EXP-T04 a withdrawn binding goes on", "handlers.cc", "  s.awaiting = s.active = s.held = false;\n  s.carry = 0;\n  s.carry_first = s.carry_last = 0;\n}", "  s.awaiting = false;\n}", GATE),
+ ("EXP-T05 an ack counts however late", "handlers.cc", "  if (s.now >= d.valid_until_ns)\n    return report(s, d, system_ivxapi_Reason_Reason_EXPIRED);\n  if (r.through", "  if (r.through", GATE),
+ ("EXP-T06 any device session is taken", "handlers.cc", "  if (e.control != s.grant.control || e.device_session != s.grant.device_session)\n    return;", "  if (e.control != s.grant.control) return;", GATE),
+ ("EXP-T07 a repeated detent is taken", "handlers.cc", "      t.sequence <= s.last)\n    return;", "      false)\n    return;", GATE),
+ ("EXP-T17 the radio does not deny", "handlers.cc", "  if (t.expected_state_revision != m.state_revision)\n    return R::system_ivxapi_Reason_Reason_STALE;", "", GATE),
+ ("EXP-T18 an accepted step is told as done", "handlers.cc", "       m.target, 1, acknowledged, ok, 0, 0};\n  const int64_t next", "       m.target, 1, confirmed, ok, 0, 0};\n  const int64_t next", GATE),
  ("S06 a write route to the gateway", "provisional.hh", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n", "    {\"vehicle\", \"gateway\", ReadVehicle::kind, \"ReadVehicle\"},\n    {\"vehicle\", \"gateway\", Kind::Request, \"VehicleCommand\"},\n", SCENARIOS),
 ]
+if sys.argv[1:]: M = [m for m in M if m[0].startswith(sys.argv[1])]  # one group: mutate.py EXP
 survivors = []
 for name, f, old, new, test in M:
     F = pathlib.Path("sitl/native") / f
@@ -53,7 +63,7 @@ for name, f, old, new, test in M:
     assert orig.count(old) == 1, name
     try:
         F.write_text(orig.replace(old, new))
-        r = subprocess.run(["nice", "scripts/bazel", "test", "--lockfile_mode=error", "--jobs=12",
+        r = subprocess.run(["nice", "scripts/bazel", "test", "--lockfile_mode=error", "--jobs=6",
                             "//sitl/native:" + test], capture_output=True, text=True)
     finally:
         F.write_text(orig)

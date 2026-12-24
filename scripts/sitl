@@ -39,7 +39,7 @@ if [ "$(cat "$tmp/interp.txt")" != /lib64/ld-linux-x86-64.so.2 ]; then
     exit 1
 fi
 cat "$tmp/compilers.txt" "$tmp/interp.txt" >> "$tmp/elf.txt"
-scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test //sitl/native:scenario_test
+scripts/bazel test --lockfile_mode=error //sitl:host //sitl/native:stack_test //sitl/native:scenario_test //sitl/native:gate_m1_test
 # Run only the copied ELF with no runfiles or display, through the SDK loader.
 for n in 1 2; do
     (cd "$tmp" && timeout 15 env -i PATH=/nonexistent "$sdk_exec" ./stack) > "$tmp/$n.jsonl"

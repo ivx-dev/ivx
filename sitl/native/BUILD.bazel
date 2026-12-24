@@ -165,3 +165,12 @@ cc_test(
     copts = CXX,
     deps = [":fixture", ":panel"],
 )
+
+# M1's gate, one case an id (integration/g1.md).
+cc_test(
+    name = "gate_m1_test",
+    size = "small",
+    srcs = ["gate_m1.cc", "rig.hh"],
+    copts = CXX,
+    deps = [":fixture"],
+)

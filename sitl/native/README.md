@@ -213,6 +213,10 @@ v0.3 in M1 once the audio port (s-231e13df) and the vehicle projection
 S06 ×11) and expects `scenario_test` to fail. A mutation that breaks the build
 (the read-only gateway check) counts as caught.
 
+`gate_m1.cc` (`gate_m1_test`) is M1's gate as far as this composition can show it: EXP-T01 to T07, T17 and T18, one
+case an id, and HMI-T03 within T02. `mutate.py EXP` breaks the rule of each, one at a time. EXP-T01 is shown for the
+radio; there is no phone and no player here. The ledger is `integration/g1.md`.
+
 ## Transport per connection, today
 
 Every connection runs over an in-process `LocalRef`: a cast or a call into the
