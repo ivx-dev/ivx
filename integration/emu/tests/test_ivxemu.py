@@ -1,5 +1,6 @@
 """The emulator package without a guest: its places, and no machine path in this public repository.
 CONTROLs: the environment wins over the file; a commented line is not a setting."""
+import base64
 import contextlib
 import io
 import os
@@ -78,10 +79,17 @@ class Demo(unittest.TestCase):
     def test_the_clock_has_this_machine_s_time_zone(self):
         link = self.run_dir / "localtime"
         link.symlink_to("/usr/share/zoneinfo/Europe/Bucharest")
-        self.assertEqual(demo.time_zone(link), "Europe/Bucharest")
-        self.assertEqual(demo.time_zone(self.run_dir / "none"), "")
-        with mock.patch.object(demo, "time_zone", return_value="Europe/Bucharest"):
-            self.assertIn("systemd.setenv=TZ=Europe/Bucharest", self.line())
+        self.assertEqual(vm.time_zone(link), "Europe/Bucharest")
+        self.assertEqual(vm.time_zone(self.run_dir / "none"), "")
+
+    def test_a_guest_gets_the_zone_as_its_localtime(self):
+        line = vm.Vm(vm.VmConfig(zone="Europe/Bucharest"), None).command_line()
+        value = line[line.index("-append") + 1].partition("tmpfiles.extra:")[2].split()[0]
+        self.assertEqual(base64.b64decode(value).decode(),
+                         "L+ /etc/localtime - - - - ../usr/share/zoneinfo/Europe/Bucharest\n")
+        self.assertNotIn("credential", " ".join(vm.Vm(vm.VmConfig(zone=""), None).command_line()))
+        with mock.patch.object(vm.os.path, "realpath", return_value="/usr/share/zoneinfo/Asia/Tokyo"):
+            self.assertEqual(vm.VmConfig().zone, "Asia/Tokyo")
 
     def test_a_virtualbox_machine_is_named_and_kvm_is_not_touched(self):
         found = mock.Mock(returncode=0)

@@ -43,25 +43,15 @@ KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
 
 
-def time_zone(link="/etc/localtime"):
-    """This machine's time zone by name, "" when it does not say: the clock on the guest's screen follows it."""
-    _, found, name = os.path.realpath(link).partition("/zoneinfo/")
-    return name if found and name.replace("/", "").replace("_", "").replace("-", "").replace("+", "").isalnum() else ""
-
-
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
     # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
     # follows the guest's picture, 1:1. Only a full screen scales.
     size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
     display = "none" if headless else f"gtk,gl=on,{size},window-close=off"
-    zone = time_zone()
-    cfg = VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
+    return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, audio="host", mic=mic,
                     accel="tcg" if tcg else "kvm")
-    if zone:
-        cfg.append += f" systemd.setenv=TZ={zone}"
-    return cfg
 
 
 def kvm_problem():

@@ -5,6 +5,7 @@ window is its own; the control panel is a separate window of signals. The disk i
 qcow2 overlay on the base image, so a fresh start is a pristine image and snapshots
 are possible. The guest's serial console goes to a file the service follows.
 """
+import base64
 import os
 import shutil
 import signal
@@ -18,6 +19,12 @@ from .places import place
 from .qmp import Qmp, QmpError
 
 VM_DIR = place("IVXEMU_VM", "vm")
+
+
+def time_zone(link="/etc/localtime"):
+    """This machine's time zone by name, "" when it does not say: every guest has it."""
+    _, found, name = os.path.realpath(link).partition("/zoneinfo/")
+    return name if found and name.replace("/", "").replace("_", "").replace("-", "").replace("+", "").isalnum() else ""
 
 
 @dataclass
@@ -51,6 +58,8 @@ class VmConfig:
     # "none": no card.
     audio: str = "wav"
     mic: bool = False
+    # The guest's /etc/localtime, by name, for every process in it; its hardware clock stays in UTC. "": the image's own.
+    zone: str = field(default_factory=time_zone)
     accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
 
     @property
@@ -68,6 +77,15 @@ class VmConfig:
     @property
     def serial_log(self):
         return os.path.join(self.run_dir, "serial.log")
+
+
+def zone_argument(zone):
+    """For the kernel's command line: systemd-tmpfiles makes the link before any service starts. (By SMBIOS the image's
+    kernel would not pass it on.)"""
+    if not zone:
+        return ""
+    line = base64.b64encode(f"L+ /etc/localtime - - - - ../usr/share/zoneinfo/{zone}\n".encode()).decode()
+    return f" systemd.set_credential_binary=tmpfiles.extra:{line}"
 
 
 class Vm:
@@ -88,7 +106,7 @@ class Vm:
         cpu = ["-accel", "tcg,thread=multi", "-cpu", "max"] if c.accel == "tcg" else ["-enable-kvm", "-cpu", "host"]
         a = [c.qemu, "-name", "ivx-emu", *cpu, "-machine", "q35",
              "-smp", str(c.cpus), "-m", str(c.memory_mb),
-             "-kernel", c.kernel, "-append", f"{c.append} video={c.display_output}:{w}x{h}@{c.display_hz}",
+             "-kernel", c.kernel, "-append", f"{c.append}{zone_argument(c.zone)} video={c.display_output}:{w}x{h}@{c.display_hz}",
              "-drive", f"file={c.overlay},if=virtio,format=qcow2",
              "-device", f"{c.gpu},xres={w},yres={h}", "-display", c.display,
              "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd"]
