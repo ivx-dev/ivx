@@ -2,10 +2,13 @@
 // process of its own. The ledger's id 13 (ivx manifests/addresses.yaml, agenda).
 //
 // One list by time, as Nina Live's Agenda: her calendar's next two days, the open tasks, the timers that have not rung, the
-// routines that still run today. No operation: that card has none.
+// routines that still run today. That is what Home shows. Opened, it is a page of Nina Live's (nina_page.art): the same list, and
+// behind the buttons in its head her calendar, her tasks and her notes. What those ask and
+// are told goes by the ports `page` and `told`.
 package system.nina_agenda
 
 import system.ivx_plugin.*
+import system.nina_page.*
 
 enum AgendaKind {
     AGENDA_KIND_UNKNOWN = 0     // of a later Nina: shown without a sign of its own
@@ -42,7 +45,9 @@ node atomic AgendaPlugin {                  // in Nina's process
     reporting = true
     ports {
         server control provides AgendaControl
+        server page provides PageControl
         sender events provides AgendaEvents
+        sender told provides PageEvents
     }
 }
 node atomic AgendaView {
@@ -50,6 +55,8 @@ node atomic AgendaView {
     reporting = true
     ports {
         client control requires AgendaControl
+        client page requires PageControl
         receiver events requires AgendaEvents
+        receiver told requires PageEvents
     }
 }
