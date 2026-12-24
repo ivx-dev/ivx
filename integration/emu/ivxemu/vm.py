@@ -56,9 +56,12 @@ class VmConfig:
     # The guest's sound card (an HDA line out): "wav" writes what it plays to
     # run/speaker.wav (levels measured from outside the guest); "host": this machine's
     # speaker, and with mic its microphone (PulseAudio, the server of the environment);
-    # "none": no card.
+    # "silent": the card, and nobody hears it; "none": no card.
     audio: str = "wav"
     mic: bool = False
+    # What the guest is called on this machine. PulseAudio remembers a stream's volume, mute and device by this name, for
+    # all that have it: a guest whose sound somebody may change has another name than the one that is shown.
+    name: str = "ivx-emu"
     # The guest's /etc/localtime, by name, for every process in it; its hardware clock stays in UTC. "": the image's own.
     zone: str = field(default_factory=time_zone)
     # The guest's network address, by which the Mender server tells one device from another. "": one of this run
@@ -113,7 +116,7 @@ class Vm:
         c = self.cfg
         w, h = c.display_size
         cpu = ["-accel", "tcg,thread=multi", "-cpu", "max"] if c.accel == "tcg" else ["-enable-kvm", "-cpu", "host"]
-        a = [c.qemu, "-name", "ivx-emu", *cpu, "-machine", "q35",
+        a = [c.qemu, "-name", c.name, *cpu, "-machine", "q35",
              "-smp", str(c.cpus), "-m", str(c.memory_mb),
              "-kernel", c.kernel, "-append", f"{c.append}{zone_argument(c.zone)} video={c.display_output}:{w}x{h}@{c.display_hz}",
              "-drive", f"file={c.overlay},if=virtio,format=qcow2",
@@ -132,6 +135,8 @@ class Vm:
             a += ["-audiodev", "pa,id=snd0,out.mixing-engine=off,out.latency=60000,in.mixing-engine=off",
                   "-device", "ich9-intel-hda",
                   "-device", f"{'hda-duplex' if c.mic else 'hda-output'},audiodev=snd0"]
+        elif c.audio == "silent":
+            a += ["-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
         a += ["-device", "virtio-serial-pci,id=vser0",
               "-chardev", f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1",
               "-device", "virtserialport,bus=vser0.0,chardev=flexgw,id=flexgwport,name=org.ivx.flexgw.0"]

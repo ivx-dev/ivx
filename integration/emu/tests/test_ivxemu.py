@@ -78,7 +78,7 @@ class Demo(unittest.TestCase):
         return " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=self.run_dir, **kw), None).command_line())
 
     def test_window_speaker_and_microphone(self):
-        line = self.line()
+        line = self.line(sound=True)
         for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-output", "/images/bzImage"):
             self.assertIn(part, line)
         self.assertNotIn("wav", line)
@@ -164,7 +164,8 @@ class Demo(unittest.TestCase):
              mock.patch.object(demo.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = demo.main(list(argv))
-        self.mic = start.called and start.call_args.args[0].mic
+        cfg = start.call_args.args[0] if start.called else None
+        self.mic, self.audio, self.name = (cfg.mic, cfg.audio, cfg.name) if cfg else (None, None, None)
         return code, start.called or stop.called, out.getvalue()
 
     def test_the_owners_guest_is_not_touched_by_a_script(self):
@@ -188,6 +189,22 @@ class Demo(unittest.TestCase):
         for hears, *start in ((False,), (False, "--owner"), (False, "--no-mic"), (True, "--mic")):
             self.assertEqual(self.call("start", *start, run=self.run_dir, port=2275)[:2], (0, True))
             self.assertIs(self.mic, hears)
+
+    def test_only_the_owners_guest_is_heard_and_has_the_name_that_the_desk_remembers(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PULSE_SINK", None)
+            self.call("start", "--owner")
+            self.assertEqual((self.audio, self.name), ("host", "ivx-emu"))
+            for audio, *start in (("silent",), ("host", "--sound"), ("host", "--mic")):
+                self.call("start", *start, run=self.run_dir, port=2275)
+                self.assertEqual((self.audio, self.name), (audio, "ivx-emu-2275"))
+            os.environ["PULSE_SINK"] = "private"
+            self.call("start", run=self.run_dir, port=2275)
+            self.assertEqual(self.audio, "host")
+        silent = self.line()
+        self.assertIn("-audiodev none,", silent)
+        self.assertIn("hda-output", silent)     # the car has its sound card all the same
+        self.assertNotIn("-audiodev pa", silent)
 
     def test_stop_says_which_guest_it_ends(self):
         name = b"/images/ivx-x.wic.vmdk"
