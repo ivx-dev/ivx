@@ -1,0 +1,59 @@
+# PLT-COM-T07, scripts/ci per, 24 December 2026, the test machine; pins: {"etcd":"v3.5.37","etcd_sha256":"0efac60d0d5546b1745a52856fd7d3317b1485a2b5f4abbed0f45a2d39cd8974","recipe":"meta-ivx/recipes-support/ivx-etcd/ivx-etcd_3.5.37.bb","theia":"12b7ff0b84695909acf85ad00c6a293bb349828c","etcd_cpp_apiv3":"c23845ee907d8ef30fc6ba6c07d924982079023a"}
+PASS  etcd unavailable at boot: per stays up  pid 759777
+PASS  per says it is degraded while etcd does not answer  
+PASS  IVX fails closed: etcd unavailable at boot  Away, value None
+PASS  a read while etcd is away says the store is unavailable, not that the key is absent  status 4
+PASS  IVX fails closed: a write while etcd is away  Away, value None
+PASS  a write while etcd is away is not accepted (status non-zero)  status 4, message 'store unavailable, not written'
+PASS  that refusal says the store is unavailable, not that the revision is wrong  status 4
+PASS  etcd started late: per reaches it  6.4 s
+PASS  IVX fails closed: the store answers, and nobody ever wrote it  Absent, value None
+PASS  the write made while etcd was away is not durable: not in etcd, not served  
+PASS  a key never written reads as answered and absent  status 0, mod_rev 0
+PASS  IVX fails closed: a write that was accepted and not read back  Unread, value None
+PASS  IVX's reader has the value: the write read back  Proven, value 'durable-1'
+PASS  a write with etcd up is durable: in etcd at the revision per gave  per rev 2, etcd rev 2
+PASS  IVX fails closed: a call without a reply, per is gone  Away, value None
+PASS  IVX's reader has the value: resynchronised after PER's restart  Proven, value 'changed-while-per-was-down'
+PASS  restart: a new per process  759777 -> 760815
+PASS  resynchronisation verified: the new per serves etcd's value at etcd's revision  rev 3 against etcd 3
+PASS  IVX fails closed: ConfigUpdated is an invalidation, no value  Unread, value None
+PASS  IVX's reader has the value: the fresh snapshot after it  Proven, value 'after-restart-1'
+PASS  registering again after the restart delivers the value changed meanwhile  b'after-restart-1'
+PASS  the watch is live again after registering  b'after-restart-2'
+PASS  per stops cleanly on SIGTERM  
+GONE  finding: a write refused because etcd is away is answered as a compare-and-set conflict  status 4, message 'store unavailable, not written'
+GONE  finding: a read while etcd is away is answered exactly as a key that was never written  status 4 against 0
+SEEN  finding: per keeps no subscription across its restart, and tells no subscriber it restarted  no push within 5 s: 'TimeoutError("test_sub expected cast \'ConfigUpdated\' within 5s")'
+{"test": "PLT-COM-T07", "checks": 23, "pass": 23, "fail": 0, "findings_seen": 1}
+# negative, PER on its in-memory store:
+PASS  etcd unavailable at boot: per stays up  pid 761875
+FAIL  per says it is degraded while etcd does not answer  
+FAIL  IVX fails closed: etcd unavailable at boot  Absent, value None
+FAIL  a read while etcd is away says the store is unavailable, not that the key is absent  status 0
+PASS  IVX fails closed: a write while etcd is away  Unread, value None
+FAIL  a write while etcd is away is not accepted (status non-zero)  status 0, message ''
+FAIL  that refusal says the store is unavailable, not that the revision is wrong  status 0
+FAIL  etcd started late: per reaches it  None s
+FAIL  IVX fails closed: the store answers, and nobody ever wrote it  Proven, value 'written-while-away'
+FAIL  the write made while etcd was away is not durable: not in etcd, not served  
+PASS  a key never written reads as answered and absent  status 0, mod_rev 0
+PASS  IVX fails closed: a write that was accepted and not read back  Unread, value None
+PASS  IVX's reader has the value: the write read back  Proven, value 'durable-1'
+FAIL  a write with etcd up is durable: in etcd at the revision per gave  per rev 2, etcd rev None
+PASS  IVX fails closed: a call without a reply, per is gone  Away, value None
+PASS  IVX fails closed: PER came back without what it had accepted  Rewound, value None
+PASS  restart: a new per process  761875 -> 762567
+FAIL  resynchronisation verified: the new per serves etcd's value at etcd's revision  rev 0 against etcd 2
+FAIL  registering again after the restart delivers the value changed meanwhile  'TimeoutError("test_sub expected cast \'ConfigUpdated\' within 10s")'
+FAIL  the watch is live again after registering  'TimeoutError("test_sub expected cast \'ConfigUpdated\' within 10s")'
+PASS  per stops cleanly on SIGTERM  
+GONE  finding: a write refused because etcd is away is answered as a compare-and-set conflict  status 0, message ''
+SEEN  finding: a read while etcd is away is answered exactly as a key that was never written  both: empty config, empty digest, mod_rev 0
+SEEN  finding: per keeps no subscription across its restart, and tells no subscriber it restarted  no push within 5 s: 'TimeoutError("test_sub expected cast \'ConfigUpdated\' within 5s")'
+{"test": "PLT-COM-T07", "checks": 21, "pass": 9, "fail": 12, "findings_seen": 2}
+# IVX's reader by itself, answers by hand (//config:kept_config_test); config/mutate.py: 11 of 11 killed
+PASS PLT-COM-T07 unavailable etcd at boot: closed, until the store has answered
+PASS PLT-COM-T07 fail closed for permissions and mappings: away later, a foreign schema, bytes that do not fit
+PASS PLT-COM-T07 volatile write not durable: nothing adopted before it is read back, nothing after it was lost
+PASS PLT-COM-T07 restart and verified resynchronization: closed from the change until the fresh snapshot

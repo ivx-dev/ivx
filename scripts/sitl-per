@@ -1,8 +1,7 @@
 #!/bin/bash
-# PLT-COM-T07's Theia half (sitl/per/README.md): the locked Theia's per and
-# the etcd release the image ships, in a private network namespace. Evidence
-# on the locked Theia, not the gate: T07 stays BLOCKED on IVX's own PER
-# configuration class (M1).
+# PLT-COM-T07 (sitl/per/README.md): the locked Theia's per and the etcd
+# release the image ships, in a private network namespace, and IVX's own
+# reader of permissions (config/KeptConfig.h) on their answers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -59,6 +58,11 @@ printf '{"etcd":"v%s","etcd_sha256":"%s","recipe":"%s","theia":"%s","etcd_cpp_ap
 # Both runs in their own network namespace: TIPC names and port 2379 are
 # private there, so nothing of another stack on this host is touched.
 ns() { unshare -Urn sh -c 'ip link set lo up && exec "$@"' sh "$@"; }
+scripts/bazel test --lockfile_mode=error //config:kept_config_test > "$out/reader-build.log" 2>&1 ||
+  { tail -20 "$out/reader-build.log" >&2; exit 1; }
+# By this machine's compiler, as per is: the pinned toolchain's programs run in its own test launcher only.
+c++ -std=c++20 -Wall -Werror config/replay.cc -o "$out/config-replay"
+export IVX_CONFIG_REPLAY="$out/config-replay"
 export PYTHONPATH="$src/artheia"
 set +e
 ns "$venv/bin/python" "$theia/services/per/test/per_etcd_outage.py" "$per" "$etcd_dir/etcd" > "$out/theia-outage-test.log" 2>&1
@@ -73,4 +77,6 @@ grep -v '^step' "$out/t07-run.txt"
 echo "Theia's per_etcd_outage.py on the same binaries (exit $theia_rc):"
 grep -E '^(ok|FAIL|not ok)' "$out/theia-outage-test.log" || tail -5 "$out/theia-outage-test.log"
 echo "negative, PER on its in-memory store: exit $mem_rc (must be 1); $(tail -1 "$out/t07-mutant-mem-run.txt")"
+# Red by its checks, not by an error of the run's own.
+tail -1 "$out/t07-mutant-mem-run.txt" | grep -q '"fail": [1-9]' || mem_rc="1, but it did not come to its checks"
 [ "$rc" = 0 ] && [ "$theia_rc" = 0 ] && [ "$mem_rc" = 1 ]

@@ -1,0 +1,19 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+cc_library(
+    name = "kept_config",
+    hdrs = ["KeptConfig.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "kept_config_test",
+    srcs = ["kept_config_test.cc"],
+    deps = [":kept_config"],
+)
+
+cc_binary(
+    name = "replay",
+    srcs = ["replay.cc"],
+    deps = [":kept_config"],
+)

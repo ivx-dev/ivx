@@ -1,4 +1,4 @@
-name: IVX remote (PLT-COM-T01, T02, T04, T05, T07's Theia half)
+name: IVX remote (PLT-COM-T01, T02, T04, T05, T07)
 on:
   push:
     branches: [main]
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/ci audit 2>&1 | tee reports/audit-checks.log
-      - name: PER with etcd away at boot, a refused write, a restart (PLT-COM-T07, Theia's half; the gate stays BLOCKED)
+      - name: PER with etcd away at boot, a refused write, a restart (PLT-COM-T07, Theia's per and IVX's reader on its answers)
         if: always()
         run: |
           set -euo pipefail

@@ -8,10 +8,11 @@ PASS, FAIL, BLOCKED, NOT_RUN = "PASS", "FAIL", "BLOCKED", "NOT_RUN"
 ORDER = ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E09"]
 # Run only when named (--cases E10,E11): written and not yet seen to pass on three boots of an image. A case moves
 # into ORDER with the run that showed it (ivx-controller, s-fd30baf8: new work is outside the image's list).
-NAMED = ["E10", "E11"]
+NAMED = ["E10", "E11", "E12"]
 MODULES = {"E01": "e01_boot", "E02": "e02_hook", "E03": "e03_duck", "E04": "e04_board_duck",
            "E05": "e05_system_ui", "E06": "e06_nina_window", "E07": "e07_scenarios",
-           "E08": "e08_access", "E09": "e09_databroker", "E10": "e10_web_radio", "E11": "e11_agent_absent"}
+           "E08": "e08_access", "E09": "e09_databroker", "E10": "e10_web_radio", "E11": "e11_agent_absent",
+           "E12": "e12_player_focus"}
 
 
 @dataclass

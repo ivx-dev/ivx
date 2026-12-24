@@ -1,14 +1,15 @@
-"""PLT-COM-T07's Theia half: PER on the locked Theia with etcd away at boot, a
-write while it is away, a restart of PER and its resynchronisation.
+"""PLT-COM-T07: PER on the locked Theia with etcd away at boot, a write while
+it is away, a restart of PER and its resynchronisation; and beside each of
+PER's answers what IVX's own reader of permissions (config/KeptConfig.h, by
+config/replay.cc) lets be used of it: "fail closed for permissions and
+mappings".
 
-Evidence on the locked Theia, never the gate: T07's "fail closed for
-permissions and mappings" needs IVX's own configuration class in PER (M1),
-so the gate stays BLOCKED in the ledger. Each step records what PER answered;
-the checks say which of T07's words that answer meets.
+Each step records what PER answered; the checks say which of T07's words that
+answer meets. Nothing in the car keeps a permission in PER yet: see README.md.
 
 Starts its own per and etcd; run it in a private network namespace (TIPC
 names and ports are per namespace), as scripts/sitl-per does:
-  run_t07.py <per binary> <etcd binary> <theia root> <report dir> [mem]
+  IVX_CONFIG_REPLAY=<//config:replay> run_t07.py <per binary> <etcd binary> <theia root> <report dir> [mem]
 
 With "mem" PER runs on its in-memory store (THEIA_PER_BACKEND=mem): writes
 are accepted and lost with the process, which the checks must catch (exit 1).
@@ -119,6 +120,39 @@ def as_bytes(v):
     return v if isinstance(v, (bytes, bytearray)) else (v or "").encode()
 
 
+class Reader:
+    """IVX's reader, given each answer as it came: (its state, the value it lets be used or None)."""
+    def __init__(self):
+        self.p = subprocess.Popen([os.environ["IVX_CONFIG_REPLAY"], "d1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def tell(self, line):
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+        state, _, value = self.p.stdout.readline().strip().partition(" ")
+        return state, None if value == "-" else value
+
+    def get(self, reply):
+        if reply is None:
+            return self.tell("get none")
+        return self.tell(f"get {reply.get('status') or 0} {int(reply.get('mod_rev') or 0)} {reply.get('digest') or '-'} "
+                         f"{as_bytes(reply.get('config')).decode() or '-'}")
+
+    def put(self, reply):
+        return self.tell(f"put {reply.get('status') or 0} {int(reply.get('mod_rev') or 0)}")
+
+
+def closed(name, got, state=None):
+    """IVX's half: nothing may be used now."""
+    step("IVX " + name, reader=got)
+    check(f"IVX fails closed: {name}", got[1] is None and state in (None, got[0]), f"{got[0]}, value {got[1]!r}")
+
+
+def has(name, got, value):
+    step("IVX " + name, reader=got)
+    check(f"IVX's reader has the value: {name}", got == ("Proven", value), f"{got[0]}, value {got[1]!r}")
+
+
+reader = Reader()
 ctx = ArtheiaContext(str(theia / "system/services/per/package.art"), proto_root=str(theia / "platform/proto"))
 per = per_up()
 e = None
@@ -134,11 +168,13 @@ try:
 
     away_read = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
     step("A2 a read while etcd is away", reply=answer(away_read))
+    closed("etcd unavailable at boot", reader.get(away_read), "Away")
     check("a read while etcd is away says the store is unavailable, not that the key is absent",
           away_read.get("status", 0) == UNAVAILABLE, f"status {away_read.get('status', 0)}")
     away_put = probe.call("PerClient", "PutConfig", timeout=5, target_node=NODE, config=b"written-while-away",
                           digest="d1", expect_rev=0)
     step("A3 a write while etcd is away", reply=away_put)
+    closed("a write while etcd is away", reader.put(away_put))
     check("a write while etcd is away is not accepted (status non-zero)", away_put.get("status", 0) != 0,
           f"status {away_put.get('status')}, message {away_put.get('message')!r}")
     check("that refusal says the store is unavailable, not that the revision is wrong",
@@ -157,6 +193,7 @@ try:
     back = etcd_get(NODE)
     after = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
     step("B1 etcd up: is the outage's write anywhere?", etcd=back, per_reply_mod_rev=after.get("mod_rev"))
+    closed("the store answers, and nobody ever wrote it", reader.get(after), "Absent")
     check("the write made while etcd was away is not durable: not in etcd, not served",
           back is None and not as_bytes(after.get("config")) and int(after.get("mod_rev") or 0) == 0)
     never = probe.call("PerClient", "GetConfig", timeout=5, target_node=NEVER, want_digest="")
@@ -175,6 +212,8 @@ try:
                       expect_rev=0)
     stored = etcd_get(NODE)
     step("B3 a write with etcd up", reply=put1, etcd=stored)
+    closed("a write that was accepted and not read back", reader.put(put1), "Unread")
+    has("the write read back", reader.get(probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="d1")), "durable-1")
     check("a write with etcd up is durable: in etcd at the revision per gave",
           put1.get("status") == 0 and stored is not None and stored["config"] == b"durable-1"
           and stored["mod_rev"] == int(put1.get("mod_rev") or -1),
@@ -187,6 +226,12 @@ try:
     old = per.pid
     per.kill()
     per.wait(10)
+    try:
+        silent = probe.call("PerClient", "GetConfig", timeout=2, target_node=NODE, want_digest="d1")
+    except Exception as x:  # noqa: BLE001 (whatever it is, there is no answer)
+        step("C0 a read while per is gone", raised=repr(x)[:160])
+        silent = None
+    closed("a call without a reply, per is gone", reader.get(silent), "Away")
     etcd_put(NODE, b"d1", b"changed-while-per-was-down")
     truth = etcd_get(NODE)
     probe.stop()  # its connection went with the old per
@@ -200,6 +245,10 @@ try:
     resync = probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="")
     step("C1 per killed, the key changed in etcd, per started again", old_pid=old, new_pid=per.pid,
          etcd=truth, per_reply={k: resync.get(k) for k in ("config", "mod_rev")})
+    if mutant == "mem":     # its writes were lost with it, and it answers "never written"
+        closed("PER came back without what it had accepted", reader.get(resync), "Rewound")
+    else:
+        has("resynchronised after PER's restart", reader.get(resync), "changed-while-per-was-down")
     check("restart: a new per process", per.poll() is None and per.pid != old, f"{old} -> {per.pid}")
     check("resynchronisation verified: the new per serves etcd's value at etcd's revision",
           as_bytes(resync.get("config")) == truth["config"] and int(resync.get("mod_rev") or 0) == truth["mod_rev"],
@@ -222,6 +271,9 @@ try:
     probe.call("PerClient", "WatchConfig", timeout=5, target_node=NODE, subscriber_node="test_sub", want_digest="")
     got1 = pushed(10)
     step("C3 the subscriber registers again (want_digest empty)", pushed=got1)
+    if not mutant:
+        closed("ConfigUpdated is an invalidation, no value", reader.tell("changed"), "Unread")
+        has("the fresh snapshot after it", reader.get(probe.call("PerClient", "GetConfig", timeout=5, target_node=NODE, want_digest="d1")), "after-restart-1")
     check("registering again after the restart delivers the value changed meanwhile", got1 == b"after-restart-1",
           repr(got1))
     probe.arm_cast("ConfigUpdated")
@@ -243,10 +295,9 @@ finally:
 
 name = "t07" + (f"-mutant-{mutant}" if mutant else "")
 (out / f"{name}-per.log").write_text((tmp / "per.log").read_text())
-# What T07 asks, and which checks answer it; the gate itself stays BLOCKED.
-report = {"test": "PLT-COM-T07", "part": "Theia half (evidence on the locked Theia, not the gate)",
-          "gate": "BLOCKED: fail closed for permissions and mappings needs IVX's PER configuration class (M1)",
-          "not_run": ["fail closed for permissions and mappings: IVX has no PER configuration class for them yet",
+# What T07 asks, and which checks answer it.
+report = {"test": "PLT-COM-T07", "part": "the locked Theia's per with a real etcd, and IVX's reader (config/KeptConfig.h) on its answers",
+          "not_run": ["a permission or a mapping of the car kept in PER: the car keeps none there yet",
                       "per's in-memory fallback when the etcd client cannot be made (read in the code only)",
                       "per under the supervisor (T01's workspace has no services; this run starts per alone)"],
           "per": str(per_bin.name), "etcd": str(etcd_bin.name), "steps": steps, "checks": checks,
@@ -258,6 +309,6 @@ for c in checks:
 for f in findings:
     print(f"{'SEEN' if f['seen'] else 'GONE'}  finding: {f['finding']}  {f['detail']}")
 fails = sum(c["result"] != "PASS" for c in checks)
-print(json.dumps({"test": "PLT-COM-T07 (Theia half)", "checks": len(checks), "pass": len(checks) - fails,
+print(json.dumps({"test": "PLT-COM-T07", "checks": len(checks), "pass": len(checks) - fails,
                   "fail": fails, "findings_seen": sum(f["seen"] for f in findings)}))
 sys.exit(1 if fails else 0)

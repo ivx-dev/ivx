@@ -1,0 +1,71 @@
+# E12 on agl-ivi-demo-qt-ivx-emu-20261224210027, 24 December 2026, 3 boots; scripts/ci emu --cases E12 --boots 3
+# the client: ivx-audiod-client of ivx-hmi dcad5d04582f6a8da7f94fdb2ee3e55de1d1ad71
+boot 1 PASS
+   PASS the web radio in the image | /usr/libexec/ivx/web-radio/web_radio, /usr/share/ivx/plugins/web-radio
+   PASS Theia's supervisor runs after the factory step (an identity of this run's own CA) | theia-supervisor.service active; device ivx-emu-5cf0e067300a
+   PASS Home is shown | ivx-system-ui: background on Virtual-1 (1280x400); ivx-system-ui: home shown; ivx-system-ui: ivx-nina started
+   PASS the radio's process runs | pid 1343
+   PASS IVI Core knows a plugin's process | 'IVI Core knows this plugin now' 5 times in the supervisor's journal
+   PASS its player (mpd) runs | pid 1356
+   PASS the audio service runs with the case's client in its tables | ivx-audiod.service
+   PASS the radio plays: a press on Home's card | 2.2 s of sound in 2.23 s, the first at 0.1 s, longest silence after it 0 s
+   PASS the player plays the tone in its place | 440 Hz 0.3754; 
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=18 lease=2 stream=3 pending none reason=none corr=0; aud.focus rev=19 lease=1 stream=2 active LOSS_TRANSIENT_CAN_DUCK reason=n
+   PASS a prompt lowers the player once: x0.25 | x0.2500
+   PASS and it has its level back: x1 | x1.0000
+   PASS the turn that pauses the others: silent from 1.5 s on | no sound in 2 s of the card's output
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=28 lease=3 stream=4 pending none reason=none corr=0; aud.focus rev=29 lease=1 stream=2 suspended LOSS_TRANSIENT reason=none co
+   PASS the player itself has stopped, it is not only muted | mpd: stop
+   PASS nobody paused it by hand: it goes on | 2.2 s of sound in 3.04 s, the first at 0.9 s, longest silence after it 0 s
+   PASS S04, HMI-T12: paused by hand in the interruption, not resumed after it (6 s) | no sound in 2.11 s of the card's output
+   PASS a press, and it plays again | 2.2 s of sound in 2.23 s, the first at 0.1 s, longest silence after it 0 s
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=66 lease=6 stream=6 pending none reason=none corr=0; aud.focus rev=67 lease=6 stream=6 active GAIN reason=none corr=0
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=72 lease=7 stream=7 pending none reason=none corr=0; aud.focus rev=73 lease=7 stream=7 active GAIN reason=none corr=0
+   PASS S04: paused by hand before navigation and call, both withdrawn: nothing resumes (6 s) | no sound in 3.04 s of the card's output
+   PASS afterwards the audio service runs without them | ivx-audiod.service
+boot 2 PASS
+   PASS the web radio in the image | /usr/libexec/ivx/web-radio/web_radio, /usr/share/ivx/plugins/web-radio
+   PASS Theia's supervisor runs after the factory step (an identity of this run's own CA) | theia-supervisor.service active; device ivx-emu-0431e73f9b0f
+   PASS Home is shown | ivx-system-ui: background on Virtual-1 (1280x400); ivx-system-ui: home shown; ivx-system-ui: ivx-nina started
+   PASS the radio's process runs | pid 1345
+   PASS IVI Core knows a plugin's process | 'IVI Core knows this plugin now' 5 times in the supervisor's journal
+   PASS its player (mpd) runs | pid 1360
+   PASS the audio service runs with the case's client in its tables | ivx-audiod.service
+   PASS the radio plays: a press on Home's card | 2.2 s of sound in 2.21 s, the first at 0.1 s, longest silence after it 0 s
+   PASS the player plays the tone in its place | 440 Hz 0.3754; 
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=18 lease=2 stream=3 pending none reason=none corr=0; aud.focus rev=19 lease=1 stream=2 active LOSS_TRANSIENT_CAN_DUCK reason=n
+   PASS a prompt lowers the player once: x0.25 | x0.2500
+   PASS and it has its level back: x1 | x1.0000
+   PASS the turn that pauses the others: silent from 1.5 s on | no sound in 2 s of the card's output
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=28 lease=3 stream=4 pending none reason=none corr=0; aud.focus rev=29 lease=1 stream=2 suspended LOSS_TRANSIENT reason=none co
+   PASS the player itself has stopped, it is not only muted | mpd: stop
+   PASS nobody paused it by hand: it goes on | 2.1 s of sound in 3.04 s, the first at 1 s, longest silence after it 0 s
+   PASS S04, HMI-T12: paused by hand in the interruption, not resumed after it (6 s) | no sound in 2.09 s of the card's output
+   PASS a press, and it plays again | 2.2 s of sound in 2.25 s, the first at 0.1 s, longest silence after it 0 s
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=66 lease=6 stream=6 pending none reason=none corr=0; aud.focus rev=67 lease=6 stream=6 active GAIN reason=none corr=0
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=72 lease=7 stream=7 pending none reason=none corr=0; aud.focus rev=73 lease=7 stream=7 active GAIN reason=none corr=0
+   PASS S04: paused by hand before navigation and call, both withdrawn: nothing resumes (6 s) | no sound in 3.04 s of the card's output
+   PASS afterwards the audio service runs without them | ivx-audiod.service
+boot 3 PASS
+   PASS the web radio in the image | /usr/libexec/ivx/web-radio/web_radio, /usr/share/ivx/plugins/web-radio
+   PASS Theia's supervisor runs after the factory step (an identity of this run's own CA) | theia-supervisor.service active; device ivx-emu-c08998eb94dd
+   PASS Home is shown | ivx-system-ui: background on Virtual-1 (1280x400); ivx-system-ui: home shown; ivx-system-ui: ivx-nina started
+   PASS the radio's process runs | pid 1320
+   PASS IVI Core knows a plugin's process | 'IVI Core knows this plugin now' 5 times in the supervisor's journal
+   PASS its player (mpd) runs | pid 1341
+   PASS the audio service runs with the case's client in its tables | ivx-audiod.service
+   PASS the radio plays: a press on Home's card | 2.2 s of sound in 2.21 s, the first at 0.1 s, longest silence after it 0 s
+   PASS the player plays the tone in its place | 440 Hz 0.3754; 
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=18 lease=2 stream=3 pending none reason=none corr=0; aud.focus rev=19 lease=1 stream=2 active LOSS_TRANSIENT_CAN_DUCK reason=n
+   PASS a prompt lowers the player once: x0.25 | x0.2500
+   PASS and it has its level back: x1 | x1.0000
+   PASS the turn that pauses the others: silent from 1.5 s on | no sound in 2 s of the card's output
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=28 lease=3 stream=4 pending none reason=none corr=0; aud.focus rev=29 lease=1 stream=2 suspended LOSS_TRANSIENT reason=none co
+   PASS the player itself has stopped, it is not only muted | mpd: stop
+   PASS nobody paused it by hand: it goes on | 2.1 s of sound in 3.07 s, the first at 1 s, longest silence after it 0 s
+   PASS S04, HMI-T12: paused by hand in the interruption, not resumed after it (6 s) | no sound in 2.14 s of the card's output
+   PASS a press, and it plays again | 2.1 s of sound in 2.23 s, the first at 0.1 s, longest silence after it 0.1 s
+   PASS the turn is given to the prompt (GAIN_TRANSIENT_MAY_DUCK) | aud.focus rev=66 lease=6 stream=6 pending none reason=none corr=0; aud.focus rev=67 lease=6 stream=6 active GAIN reason=none corr=0
+   PASS the turn is given to the prompt (GAIN_TRANSIENT) | aud.focus rev=72 lease=7 stream=7 pending none reason=none corr=0; aud.focus rev=73 lease=7 stream=7 active GAIN reason=none corr=0
+   PASS S04: paused by hand before navigation and call, both withdrawn: nothing resumes (6 s) | no sound in 3.04 s of the card's output
+   PASS afterwards the audio service runs without them | ivx-audiod.service
