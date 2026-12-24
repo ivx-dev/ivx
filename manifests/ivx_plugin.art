@@ -13,11 +13,12 @@ enum PluginReason {
     PLUGIN_OTHER_MODEL = 5      // to Attach: the node speaks other messages than the installed file says
 }
 
-// How a plugin's own service or account does. That its process runs is not said here: Attach says it.
+// How a plugin's own service or account does. That its process runs is not said here: Attach says it. Nor what a person
+// has switched off or not yet allowed: that is the plugin's own state, and its link is UNKNOWN there.
 enum PluginLink {
     PLUGIN_LINK_UNKNOWN = 0     // not said: it needs none, or has not tried yet. No fault and no news
     PLUGIN_LINK_WELL = 1
-    PLUGIN_LINK_UNSET = 2       // never set up: an address, an account or a yes is missing. No fault
+    PLUGIN_LINK_UNSET = 2       // it lacks what no switch of the person's can mend: an address, an account. No fault
     PLUGIN_LINK_UNSIGNED = 3    // its sign-in lapsed
     PLUGIN_LINK_UNREACHABLE = 4 // no answer from its service
     PLUGIN_LINK_REFUSED = 5     // its service says no. That Nina does not take the plugin is in PluginAttach
