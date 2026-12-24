@@ -17,7 +17,7 @@ import cases  # noqa: E402
 import targets  # noqa: E402
 from cases import e10_web_radio as E10  # noqa: E402
 from cases import e11_agent_absent as E11  # noqa: E402
-from cases import places, radio, sound  # noqa: E402
+from cases import base, places, radio, sound  # noqa: E402
 
 RATE = 8000
 
@@ -53,8 +53,9 @@ class Guest:
         self.ui_restarts, self.commands = 0, []
         self.b = dict(radio=True, home=True, mpd=True, net=True, plays=True, stops=True, noisy=False, focus=True,
                       comes_back=False, ui_falls=False, process=True, starts_again=True, pointer=True, home_picture=True,
-                      delay=4.0)
+                      delay=4.0, identity=True, supervisor=True, factory=True, known=True, no_file=False)
         self.b.update(broken)
+        self.factory_steps = 0
 
     # the cases' commands
     def ssh(self, rec, cmd, timeout=60.0, stdin=None, binary_out=False):
@@ -65,10 +66,16 @@ class Guest:
         if "grep '^ivx-system-ui:'" in cmd:
             shown = "ivx-system-ui: background on Virtual-1 (1280x400)\nivx-system-ui: home shown\n"
             return 0, shown if b["home"] else "", ""
-        if cmd.startswith("pgrep -f"):
-            return 0, "812\n" if b["process"] else "", ""
-        if cmd.startswith("pgrep -x mpd"):
+        if cmd.startswith("pgrep -f") and "mpd(" in cmd:
             return 0, "640\n" if b["mpd"] else "", ""
+        if cmd.startswith("pgrep -f"):
+            return 0, "812\n" if b["process"] and b["supervisor"] else "", ""
+        if cmd == "systemctl is-active " + base.SUPERVISOR:
+            return (0, "active\n", "") if b["supervisor"] else (3, "inactive\n", "")
+        if cmd.startswith("ls " + base.CERT):
+            return 0, (base.CERT + "\n") if b["identity"] else "", ""
+        if "grep -c '" + radio.KNOWN + "'" in cmd:
+            return 0, "5\n" if b["known"] and b["supervisor"] else "0\n", ""
         if cmd.startswith("systemctl show -p ActiveState,MainPID,NRestarts"):
             return 0, f"ActiveState=active\nMainPID=596\nNRestarts={self.ui_restarts}\n", ""
         if cmd.startswith("command -v bash timeout"):
@@ -117,6 +124,8 @@ class Guest:
         (QEMU writes only while the card plays)."""
         start = mark if self.b["noisy"] else (max(mark, self.t_on) if self.on else None)
         x = samples(self.clock.now - start) if start is not None and self.clock.now > start else []
+        if not x and self.b["no_file"]:
+            return None                 # QEMU has not begun its file: the card has played nothing since the boot
         with wave.open(rec.path(name), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -143,12 +152,23 @@ class Clock:
         return self.now
 
 
-def run(case, kept=(640, 200), **broken):
+def factory_step(ctx):
+    """In place of base.provision (openssl and the emulator's library): the guest has its identity, and its
+    supervisor starts unless that is what is broken."""
+    g = ctx.target
+    g.factory_steps += 1
+    g.b["identity"], g.b["supervisor"] = True, g.b["factory"]
+    return "ivx-emu-0123456789ab"
+
+
+def run(case, kept=(640, 200), kind="vm", **broken):
     clock = Clock()
     with tempfile.TemporaryDirectory() as d, \
             mock.patch("time.sleep", clock.sleep), mock.patch("time.monotonic", clock.monotonic), \
-            mock.patch.object(places, "where", lambda image, key: kept):
+            mock.patch.object(places, "where", lambda image, key: kept), \
+            mock.patch.object(base, "provision", factory_step):
         guest = Guest(clock, **broken)
+        guest.kind = kind
         out = case.run(cases.Context(target=guest, rec=Rec(d), artifacts={}, boot=1, case_id=case.ID))
     return out, guest
 
@@ -207,7 +227,11 @@ class E10Test(unittest.TestCase):
         out, guest = run(E10)
         self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
         self.assertEqual(guest.presses, [(640, 200), (640, 200)])
-        self.assertEqual(len(out.checks), 9)
+        self.assertEqual(len(out.checks), 11)
+
+    def test_a_card_that_has_played_nothing_yet_is_quiet_not_unrecorded(self):
+        out, guest = run(E10, no_file=True)
+        self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
 
     def test_blocked_without_the_radio(self):
         out, guest = run(E10, radio=False)
@@ -259,6 +283,68 @@ class E10Test(unittest.TestCase):
         self.assertEqual((failed(out), guest.presses), (["its player (mpd) runs"], []))
         out, guest = run(E10, process=False)
         self.assertEqual((failed(out), guest.presses), (["the radio's process runs"], []))
+
+
+class FactoryStep(unittest.TestCase):
+    """The image carries no device identity, and without one Theia's supervisor never starts and no plugin's
+    process runs: the rig's own guest gets one, nobody else's target does."""
+
+    def test_the_rigs_guest_gets_its_identity_once(self):
+        out, guest = run(E10, identity=False, supervisor=False)
+        self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
+        self.assertEqual(guest.factory_steps, 1)
+        self.assertIn("after the factory step", " ".join(c["check"] for c in out.checks))
+
+    def test_a_guest_that_has_it_is_left_as_found(self):
+        out, guest = run(E10)
+        self.assertEqual((out.status, guest.factory_steps), (cases.PASS, 0))
+
+    def test_fail_when_the_supervisor_does_not_start_with_its_identity(self):
+        out, guest = run(E10, identity=False, supervisor=False, factory=False)
+        self.assertEqual(out.status, cases.FAIL)
+        self.assertIn("Theia's supervisor runs after the factory step (an identity of this run's own CA)", failed(out))
+        self.assertEqual(guest.presses, [])
+
+    def test_fail_when_it_has_its_identity_and_the_supervisor_is_down(self):
+        out, guest = run(E10, supervisor=False)
+        self.assertEqual((out.status, failed(out), guest.factory_steps), (cases.FAIL, ["Theia's supervisor runs"], 0))
+
+    def test_a_board_without_identity_is_not_given_one(self):
+        out, guest = run(E11, kind="board", identity=False, supervisor=False)
+        self.assertEqual((out.status, guest.factory_steps), (cases.BLOCKED, 0))
+        self.assertIn("only to its own VM", out.reason)
+        self.assertEqual([c for c in guest.commands if c.startswith("systemctl stop")], [])
+
+    def test_fail_when_ivi_core_does_not_know_the_plugin(self):
+        out, guest = run(E10, known=False)
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["IVI Core knows a plugin's process"]))
+        self.assertEqual(guest.presses, [])
+
+
+class PressRests(unittest.TestCase):
+    """A press 50 ms after the first motion of a pointer that never moved is lost in the guest: the pointer is put
+    there, rests (longer the first time of a boot), and only then presses."""
+
+    def test_the_pointer_rests_before_it_presses(self):
+        sent, slept = [], []
+
+        class Q:
+            def command(self, name, events):
+                sent.append(events[0]["type"] + (":down" if events[0]["data"].get("down") else ""))
+
+        t = targets.VmTarget.__new__(targets.VmTarget)
+        t.vm = mock.Mock()
+        t.vm.cfg.display_size = (1280, 400)
+        t.vm._q.return_value = Q()
+        rec = mock.Mock()
+        with mock.patch("time.sleep", slept.append):
+            t.press(rec, 346, 159)
+            t.press(rec, 346, 159)
+        self.assertEqual(sent, ["abs", "btn:down", "btn"] * 2)
+        self.assertEqual(slept, [targets.VmTarget.FIRST_REST, 0.08, targets.VmTarget.RESTS, 0.08])
+        self.assertGreaterEqual(targets.VmTarget.FIRST_REST, 1.0)
+        with self.assertRaises(ValueError):
+            t.press(rec, 1280, 10)
 
 
 class E11Test(unittest.TestCase):

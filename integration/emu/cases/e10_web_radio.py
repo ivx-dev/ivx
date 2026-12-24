@@ -8,7 +8,7 @@ pointer event), a car that drives.
 
 BLOCKED when the image has no web radio (looked for). NOT_RUN when the place of the button is not kept for the image,
 or the guest has no way to the station: a public stream is not the image's to answer for."""
-from cases import NOT_RUN, Outcome, check, radio
+from cases import NOT_RUN, Outcome, base, check, radio
 
 ID, TITLE = "E10", "web radio: a press on Home's card and it is heard; the same button stops it"
 TARGETS = {"vm"}                    # the sound is read from the VM's recorded card
@@ -20,6 +20,12 @@ def run(ctx):
     blocked, checks = radio.absent(ctx)
     if blocked:
         return Outcome.of(checks, blocked=blocked)
+    blocked, more = base.ensure(ctx)
+    checks += more
+    if blocked:
+        return Outcome.of(checks, blocked=blocked)
+    if not all(c["pass"] for c in checks):
+        return Outcome.of(checks)
     checks += radio.ready(ctx)
     if not all(c["pass"] for c in checks):
         return Outcome.of(checks)

@@ -10,7 +10,7 @@ BLOCKED when the image has no web radio (looked for). An image without her core 
 nothing to stop, and it says so. NOT_RUN as E10: the button's place not kept, no way to the station."""
 import time
 
-from cases import NOT_RUN, Outcome, check, radio
+from cases import NOT_RUN, Outcome, base, check, radio
 from cases import units as U
 from cases.e05_system_ui import read_picture, shows_home
 
@@ -33,6 +33,12 @@ def run(ctx):
     blocked, checks = radio.absent(ctx)
     if blocked:
         return Outcome.of(checks, blocked=blocked)
+    blocked, more = base.ensure(ctx)
+    checks += more
+    if blocked:
+        return Outcome.of(checks, blocked=blocked)
+    if not all(c["pass"] for c in checks):
+        return Outcome.of(checks)
     checks += radio.ready(ctx)
     if not all(c["pass"] for c in checks):
         return Outcome.of(checks)

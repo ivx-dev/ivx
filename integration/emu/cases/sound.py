@@ -24,10 +24,13 @@ def heard(x, rate, floor=wav.ONSET_FLOOR, block=BLOCK):
 
 
 def since(ctx, mark, name):
-    """heard() of what the target's sound card played since mark, kept as name; None when it records none."""
-    path = ctx.target.speaker_since(ctx.rec, mark, name)
-    if not path:
+    """heard() of what the target's sound card played since mark, kept as name; None when it records none (its mark
+    is None)."""
+    if mark is None:
         return None
+    path = ctx.target.speaker_since(ctx.rec, mark, name)
+    if not path:                    # the card has played nothing yet: QEMU has not begun its file
+        return heard([], 1)
     rate, x = wav.read(path)
     return heard(x, rate)
 

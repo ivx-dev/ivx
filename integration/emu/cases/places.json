@@ -1,5 +1,12 @@
 {
- "_": "Places on the 1280x400 display, for a press (cases/places.py): [x, y] by image build name; \"any\" holds for every image without an entry of its own. Each with \"from\": who measured it, on which image, how. Empty until somebody with a guest has pressed there and seen it take.",
+ "_": "Places on the 1280x400 display, for a press (cases/places.py): [x, y] by image build name; \"any\" holds for every image without an entry of its own. Each with \"from\": who measured it, on which image, how.",
  "any": {
+  "home.radio.play": [
+   346,
+   159
+  ],
+  "from": {
+   "home.radio.play": "nina-controller, 24 December 2026, agl-ivi-demo-qt-ivx-emu-20261224210027: the middle of the round button on Home's Radio card, read off the rig's own picture of Home once the cards had their words; a press there played the station and a second stopped it (3 boots)"
+  }
  }
 }

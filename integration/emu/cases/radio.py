@@ -3,7 +3,7 @@ supervisor, mpd as its player, its turn asked of ivx-audiod, its card on Home), 
 by a press on Home's card, and judged from outside the guest by what the sound card played."""
 import time
 
-from cases import check, places, sound
+from cases import base, check, places, sound
 from cases.absence import look
 
 UI, AUDIO = "ivx-system-ui.service", "ivx-audiod.service"
@@ -13,7 +13,8 @@ PLAY = "home.radio.play"            # one button: play, and stop while it plays 
 # The first of the radio's five stations (radio/Stations.cpp): a public stream. Without a way to it from the guest
 # the radio cannot be judged, and the case says so instead of failing the image.
 STATION = ("ice2.somafm.com", 443)
-READY, START, ENOUGH = 30, 40, 3.0  # s: Home shown; from the press to the sound; how much sound counts as heard
+READY, START, ENOUGH = 60, 40, 3.0  # s: Home and the radio there; from the press to the sound; how much is heard
+KNOWN = "IVI Core knows this plugin now"    # the supervisor's journal, once a plugin's process is attached
 TAIL, QUIET = 2.0, 3.0              # s: what the player may still give after a stop; then this long without sound
 BEFORE = 3.0                        # s listened to before anybody asks
 
@@ -33,19 +34,25 @@ def ui_state(ctx):
 
 
 def ready(ctx):
-    """[check]: Home is shown, the radio's process and its player run."""
+    """[check]: Home is shown, the radio's process runs and is known to IVI Core, its player runs: waited for,
+    READY s at most, since a plugin's process starts after the System UI."""
+    ssh = lambda cmd: ctx.target.ssh(ctx.rec, cmd, timeout=20)[1].strip()        # noqa: E731
     own = f"journalctl -b --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value {UI})"
-    end, lines = time.monotonic() + READY, ""
+    end = time.monotonic() + READY
     while True:
-        lines = ctx.target.ssh(ctx.rec, f"{own} | grep '^ivx-system-ui:'", timeout=20)[1]
-        if "home shown" in lines or time.monotonic() >= end:
+        lines = ssh(f"{own} | grep '^ivx-system-ui:'")
+        radio = ssh(f"pgrep -f '^{PROCESS}' | head -1")
+        known = ssh(f"journalctl -b --no-pager -o cat -u {base.SUPERVISOR} | grep -c '{KNOWN}'")
+        player = ssh("pgrep -f '^(/usr/bin/)?mpd( |$)' | head -1")
+        if ("home shown" in lines and radio.isdigit() and known not in ("", "0") and player.isdigit()) \
+                or time.monotonic() >= end:
             break
         time.sleep(1)
-    radio = ctx.target.ssh(ctx.rec, f"pgrep -f '^{PROCESS}' | head -1", timeout=20)[1].strip()
-    player = ctx.target.ssh(ctx.rec, "pgrep -x mpd | head -1", timeout=20)[1].strip()
     return [check("Home is shown", "home shown" in lines, "; ".join(lines.split("\n")[-3:]).strip()
                   or f"no line of the System UI's own within {READY} s"),
             check("the radio's process runs", radio.isdigit(), f"pid {radio}" if radio else f"no process {PROCESS}"),
+            check("IVI Core knows a plugin's process", known not in ("", "0"),
+                  f"'{KNOWN}' {known or 0} times in the supervisor's journal"),
             check("its player (mpd) runs", player.isdigit(), f"pid {player}" if player else "no process mpd")]
 
 

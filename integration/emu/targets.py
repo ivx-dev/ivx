@@ -232,6 +232,7 @@ class VmTarget(Target):
                 "emulator_commit": git_rev(HERE, own="ivxemu")}
 
     def boot(self, rec, boot_n, timeout=240):
+        self._moved = False
         self.run_dir = os.path.join(self.run_root, f"boot-{boot_n}")
         os.makedirs(self.run_dir, exist_ok=True)
         cfg = self._ivm.VmConfig(image=self.image["vmdk"], kernel=self.image["kernel"], run_dir=self.run_dir,
@@ -299,6 +300,9 @@ class VmTarget(Target):
         rec.note("host", f"{name}: {len(data) // frame} frames at {rate} Hz x{channels}, from byte {max(mark, 44)}")
         return out
 
+    FIRST_REST, RESTS = 1.0, 0.2    # s between the pointer's arrival and the press: its first of a boot, and after
+    _moved = False
+
     def press(self, rec, x, y, hold=0.08):
         """A press and release at (x, y) of the guest's display, by QEMU's own pointer events on the guest's USB
         tablet: the device the window's mouse moves when a person sits there. No hand, and it says so."""
@@ -306,12 +310,17 @@ class VmTarget(Target):
         if not (0 <= x < w and 0 <= y < h):
             raise ValueError(f"({x}, {y}) is not on the {w}x{h} display")
         q = self.vm._q()            # the emulator library keeps no pointer of its own
+        # The pointer goes there first and rests, as a hand's does: a press 50 ms after the first motion of a
+        # pointer that never moved in this boot is lost (2 of 2 boots of 20261224210027); a second after it, it
+        # takes (README, "A press").
+        rest = self.RESTS if self._moved else self.FIRST_REST
         q.command("input-send-event", events=pointer_at(x, y, w, h))
-        time.sleep(0.05)
+        self._moved = True
+        time.sleep(rest)
         q.command("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": "left"}}])
         time.sleep(hold)
         q.command("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
-        rec.note("host", f"pointer pressed at ({x}, {y}) of {w}x{h} for {hold:g} s "
+        rec.note("host", f"pointer put at ({x}, {y}) of {w}x{h}, pressed {rest:g} s later for {hold:g} s "
                          f"(QMP input-send-event, no hand)")
         return True
 
