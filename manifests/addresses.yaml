@@ -43,6 +43,7 @@ plugins:
   - {id: 15, name: narration, prefix: narration, package: system.nina_narration}
   - {id: 16, name: settings, prefix: settings, package: system.nina_settings}
   - {id: 17, name: videos, prefix: videos, package: system.videos}     # YouTube, embedded
+  - {id: 18, name: calendar, prefix: calendar, package: system.nina_calendar}
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air

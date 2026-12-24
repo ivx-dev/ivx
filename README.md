@@ -50,7 +50,7 @@ of ivx, of the locked ivx-hmi or of the current contract profile that the ledger
 first, then use it in a model. What a plugin shares with others is declared here only and imported everywhere: the
 messages in [`ivx_plugin.art`](manifests/ivx_plugin.art), IVI Core's node in [`ivi_core.art`](manifests/ivi_core.art)
 Nina's in [`nina_port.art`](manifests/nina_port.art), her own cards' in
-[`nina_agenda.art`](manifests/nina_agenda.art), [`nina_narration.art`](manifests/nina_narration.art) and [`nina_timers.art`](manifests/nina_timers.art), and what the Vehicle Observer answers to plugins in
+[`nina_agenda.art`](manifests/nina_agenda.art), [`nina_calendar.art`](manifests/nina_calendar.art), [`nina_narration.art`](manifests/nina_narration.art) and [`nina_timers.art`](manifests/nina_timers.art), and what the Vehicle Observer answers to plugins in
 [`vehicle_observer.art`](manifests/vehicle_observer.art). A change is made here first. The check refuses a file that
 declares a message, interface or node in one of these packages and differs by a byte; it skips files that Git ignores,
 so name the directory a build fetched them to as one more argument. Before ivx-hmi's pin moves, run it on a checkout:
