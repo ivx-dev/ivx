@@ -16,7 +16,7 @@ import pathlib
 LOCAL_ENV = pathlib.Path(__file__).resolve().parent.parent / "local.env"
 
 
-def place(name, *under_home, local_env=LOCAL_ENV):
+def place(name, *under_home, local_env=LOCAL_ENV, environ=os.environ):
     """The path in the variable name; else in local.env; else under_home inside IVXEMU_HOME."""
     got = {}
     if local_env.exists():
@@ -24,7 +24,7 @@ def place(name, *under_home, local_env=LOCAL_ENV):
             key, sep, value = line.partition("=")
             if sep and not line.lstrip().startswith("#"):
                 got[key.strip()] = value.strip()
-    got.update(os.environ)
+    got.update(environ)
     if got.get(name):
         return pathlib.Path(got[name]).expanduser()
     return pathlib.Path(got.get("IVXEMU_HOME") or "~/.local/share/ivxemu").expanduser().joinpath(*under_home)

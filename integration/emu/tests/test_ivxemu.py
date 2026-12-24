@@ -1,5 +1,7 @@
 """The emulator package without a guest: its places, and no machine path in this public repository.
 CONTROLs: the environment wins over the file; a commented line is not a setting."""
+import contextlib
+import io
 import os
 import pathlib
 import sys
@@ -113,6 +115,43 @@ class Demo(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     demo.give_key(cfg, wrong)
             run.assert_not_called()
+
+    def call(self, *argv, run=None, port=2272, terminal=False, home="/nowhere/ivxemu"):
+        """(exit code, whether a guest was started or ended, what was said) of the command."""
+        env = {"IVXEMU_HOME": home, **({"IVXEMU_DEMO_RUN": str(run)} if run else {})}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, env), mock.patch.object(demo, "PORT", port), \
+             mock.patch.object(demo, "RUN", pathlib.Path(run or f"{home}/demo-run")), \
+             mock.patch.object(demo, "place", lambda *a, **k: place(*a, **{**k, "local_env": pathlib.Path("/nowhere")})), \
+             mock.patch.object(demo, "start", return_value="") as start, mock.patch.object(demo, "stop") as stop, \
+             mock.patch.object(demo.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = demo.main(list(argv))
+        return code, start.called or stop.called, out.getvalue()
+
+    def test_the_owners_guest_is_not_touched_by_a_script(self):
+        for command in ("start", "stop"):
+            code, touched, said = self.call(command)
+            self.assertEqual((code, touched), (2, False))
+            self.assertIn(f"demo {command} --owner", said)
+            # Half an own guest, and the owner's directory by its name, are the owner's too.
+            self.assertEqual(self.call(command, run=self.run_dir)[:2], (2, False))
+            self.assertEqual(self.call(command, port=2275)[:2], (2, False))
+            self.assertEqual(self.call(command, run="/nowhere/x/../ivxemu/demo-run", port=2275)[:2], (2, False))
+            # CONTROLs: the word, a person at a terminal, an own guest.
+            self.assertEqual(self.call(command, "--owner")[:2], (0, True))
+            self.assertEqual(self.call(command, terminal=True)[:2], (0, True))
+            self.assertEqual(self.call(command, run=self.run_dir, port=2275)[:2], (0, True))
+
+    def test_stop_says_which_guest_it_ends(self):
+        name = b"/images/ivx-x.wic.vmdk"
+        (self.run_dir / "disk.qcow2").write_bytes(
+            b"QFI\xfb\0\0\0\3" + (20).to_bytes(8, "big") + len(name).to_bytes(4, "big") + name)
+        (self.run_dir / "pid").write_text("1")
+        with mock.patch.object(demo, "running", return_value=1):
+            code, _, said = self.call("stop", run=self.run_dir, port=2275)
+        self.assertEqual(code, 0)
+        self.assertRegex(said, rf"ending the guest in {self.run_dir}, ivx-x.wic.vmdk, running since \d")
 
     def test_stop_removes_what_start_made_and_nothing_else(self):
         for name in ("disk.qcow2", "serial.log", "somebody.txt"):

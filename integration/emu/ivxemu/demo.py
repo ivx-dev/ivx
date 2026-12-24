@@ -7,6 +7,9 @@
     integration/emu/demo status
     integration/emu/demo stop           the guest ends, and her key with its disk
 
+With nothing set this is the owner's guest. Not typed at a terminal, start and stop refuse it without --owner: an agent
+sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own.
+
 A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
 (a cold start each time). The window takes the mouse as a finger; sound goes to this machine's speaker and,
 unless --no-mic, its microphone goes into the guest. stop ends the guest and removes what start made.
@@ -33,7 +36,8 @@ from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
 
 RUN = place("IVXEMU_DEMO_RUN", "demo-run")
-PORT = int(os.environ.get("IVXEMU_DEMO_PORT", 2272))     # the guest's ssh; a second demo needs its own, and its own run
+OWNERS_PORT = 2272
+PORT = int(os.environ.get("IVXEMU_DEMO_PORT", OWNERS_PORT))     # the guest's ssh; a second demo needs its own, and its own run
 KVM_CREATE_VM = 0xAE01
 KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
@@ -80,6 +84,31 @@ def running(run=RUN):
     except (OSError, ValueError):
         return 0
     return pid if str(run / "disk.qcow2").encode() in b" ".join(line) else 0
+
+
+def owners(run=None, port=None):
+    """Whether this is the guest that a person gets who sets nothing. Half an own guest (the directory or the port) is not
+    an own one."""
+    run, port = run or RUN, port or PORT
+    default = place("IVXEMU_DEMO_RUN", "demo-run",
+                    environ={k: v for k, v in os.environ.items() if k != "IVXEMU_DEMO_RUN"})
+    return port == OWNERS_PORT or run.resolve() == default.resolve()
+
+
+def which(run=RUN):
+    """The running guest in words: its run directory, its image and since when it runs."""
+    image = "an unknown image"
+    try:
+        with open(run / "disk.qcow2", "rb") as disk:    # the overlay's header names the image it lies on
+            head = disk.read(20)
+            at, size = int.from_bytes(head[8:16], "big"), int.from_bytes(head[16:20], "big")
+            if head[:4] == b"QFI\xfb" and at and 0 < size < 1024:
+                disk.seek(at)
+                image = os.path.basename(disk.read(size).decode(errors="replace"))
+    except OSError:
+        pass
+    since = time.strftime("%d %B %H:%M", time.localtime((run / "pid").stat().st_mtime))
+    return f"the guest in {run}, {image}, running since {since}"
 
 
 def ssh(cfg):
@@ -201,10 +230,19 @@ def main(argv=None):
     say = sub.add_parser("say")
     say.add_argument("text")
     sub.add_parser("status")
-    sub.add_parser("stop")
+    e = sub.add_parser("stop")
+    for command in (s, e):
+        command.add_argument("--owner", action="store_true", help="the owner's guest is meant, though no person types this")
     a = p.parse_args(argv)
+    if a.cmd in ("start", "stop") and owners() and not a.owner and not sys.stdin.isatty():
+        print("demo: this is the owner's guest; an agent's guest has its own run directory and port (IVXEMU_DEMO_RUN and "
+              f"IVXEMU_DEMO_PORT, both); to {'end' if a.cmd == 'stop' else 'start'} the owner's: demo {a.cmd} --owner",
+              file=sys.stderr)
+        return 2
     if a.cmd == "stop":
-        print("ended" if stop() else "it was not running")
+        if running(RUN):
+            print("ending " + which(RUN), flush=True)
+        print("ended" if stop(RUN) else "it was not running")
     elif a.cmd in ("key", "say", "crash"):
         if not running():
             print("demo: it does not run: demo start", file=sys.stderr)

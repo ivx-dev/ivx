@@ -34,6 +34,9 @@ the toolbar follows the guest's window with `xdotool` (X11).
   numbers as the image's `IVX_DISPLAY_*` (meta-ivx-emu weston-ini-conf).
 - `demo.py`: the image in a window with this machine's speaker and microphone, to show it to a
   person: `integration/emu/demo start | key | say | crash | status | stop`, a guest of its own, each time a cold start.
+  **Agents and scripts:** with nothing set it is the owner's guest, and `stop` deletes what is in it, Nina's key too. Set
+  both `IVXEMU_DEMO_RUN` (a run directory of your own) and `IVXEMU_DEMO_PORT` (not 2272) for every call. Without them
+  `start` and `stop` refuse unless typed at a terminal or given `--owner`, which is for who acts on the owner's word.
 - `godwit.py`: an emulated Godwit dial (USB HID 303a:4005 over usb-redir).
 - `service.py`: the service; `client.py`: the test library;
   `console.py`: the text console.
