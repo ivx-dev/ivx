@@ -58,6 +58,15 @@ def elf_machine(path):
     return ELF_MACHINES.get(int.from_bytes(head[18:20], order), f"machine 0x{int.from_bytes(head[18:20], order):x}")
 
 
+def pointer_at(x, y, w, h):
+    """QMP's events that put an absolute pointer at pixel (x, y) of a w x h display: each axis runs 0 to 0x7fff
+    over the display, both ends included."""
+    def axis(v, n):
+        return max(0, min(0x7fff, round(v * 0x7fff / max(1, n - 1))))
+    return [{"type": "abs", "data": {"axis": "x", "value": axis(x, w)}},
+            {"type": "abs", "data": {"axis": "y", "value": axis(y, h)}}]
+
+
 class NotRunnable(Exception):
     """The target could not be brought up: every case it would run is NOT_RUN with this reason."""
 
@@ -85,6 +94,10 @@ class Target:
         return rc
 
     def screen(self, rec, name):
+        return None
+
+    def press(self, rec, x, y, hold=0.08):
+        """A press and release at (x, y) of the display. None: this target has no pointer the rig can move."""
         return None
 
     unplaced = {}
@@ -285,6 +298,22 @@ class VmTarget(Target):
             w.writeframes(data)
         rec.note("host", f"{name}: {len(data) // frame} frames at {rate} Hz x{channels}, from byte {max(mark, 44)}")
         return out
+
+    def press(self, rec, x, y, hold=0.08):
+        """A press and release at (x, y) of the guest's display, by QEMU's own pointer events on the guest's USB
+        tablet: the device the window's mouse moves when a person sits there. No hand, and it says so."""
+        w, h = self.vm.cfg.display_size
+        if not (0 <= x < w and 0 <= y < h):
+            raise ValueError(f"({x}, {y}) is not on the {w}x{h} display")
+        q = self.vm._q()            # the emulator library keeps no pointer of its own
+        q.command("input-send-event", events=pointer_at(x, y, w, h))
+        time.sleep(0.05)
+        q.command("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": "left"}}])
+        time.sleep(hold)
+        q.command("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
+        rec.note("host", f"pointer pressed at ({x}, {y}) of {w}x{h} for {hold:g} s "
+                         f"(QMP input-send-event, no hand)")
+        return True
 
     def screen(self, rec, name):
         try:

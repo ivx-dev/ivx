@@ -1,0 +1,5 @@
+{
+ "_": "Places on the 1280x400 display, for a press (cases/places.py): [x, y] by image build name; \"any\" holds for every image without an entry of its own. Each with \"from\": who measured it, on which image, how. Empty until somebody with a guest has pressed there and seen it take.",
+ "any": {
+ }
+}

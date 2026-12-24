@@ -101,7 +101,17 @@ case on the subject.
 | E06 Nina's window | vm, board | BLOCKED while `nina-car-core` and `nina-car` are not in the image. Once they are: her `ivx.persona/1 ready … nopos` and `applied` lines |
 | E08 sound access | vm, board | With mpd playing the image's ringtone in a loop (no network), `aud-access-check` (ivx-hmi `audio/build-graph-check.sh`, from 3e0b765) as `agl-driver` on PipeWire's ordinary socket is refused all three mutes (another client's stream, a role loopback, the hardware sink), and it can't open the manager's socket. CONTROL in the case: root on the manager's socket gets all three done. The audio service's mute of a stream nobody asked for still holds. An image before 20261222215849 FAILS it: there the session could mute mpd |
 | E09 Databroker restart | vm, board | `kuksa-databroker` killed with SIGKILL while its clients are connected (a single SIGSEGV from outside doesn't stop it). It listens again within 10 s under a new process, its clients are back within 15 s, and `ivx-flexgw-sim --request v2 …Row1.Driver.Temperature 22.5` is answered within 10 s of the kill (CONTROL: and before it): a recovery bound, asked about twice a second from the kill on, with the time of the first answer and every refusal before it in the check's line. `--prepare 'touch /tmp/ivx-e09-no-provider'` stops the stand-in at the kill: the case must then FAIL at the bound. No `ss` in the image: `/proc/net/tcp`. An image before the reuse-address patch FAILS it (63-75 s) |
+| E10 web radio | vm | Run when named. BLOCKED while the image has no web radio. PASS: Home is shown, the radio's process and mpd run, the sound card is quiet before anybody asks; a press on Home's radio card (QEMU's pointer event, no hand) and the radio is heard within 40 s (3 s of sound on the recorded card), `ivx-audiod` wrote a new `aud.focus` line; the same button and the card is quiet from 2 s after it; the System UI kept its process. NOT_RUN when the button's place is not kept for the image (`cases/places.json`) or the guest has no way to the radio's first station: a public stream is not the image's to answer for. Not shown: which station, next, find, the page, Nina's tools, a finger |
+| E11 native with the agent absent | vm | Run when named. M1's "native still usable with agent absent". Nina's units (`nina*.service`) are stopped by systemd and must stay stopped by themselves; the System UI keeps its process and the picture is Home; then E10's press, sound and stop; her units are started again and must run within 30 s, whatever the case found. An image without her is the same case with nothing to stop |
+
+**Run when named.** E10 and E11 are in `cases.NAMED`, not in the default queue: `--cases E10,E11`. A case moves into
+`cases.ORDER` with the run that showed it on three boots of an image.
+
+**A press.** `ctx.target.press(rec, x, y)` presses and releases the guest's pointer there (the VM's USB tablet, by
+QEMU's own events; the board has none and answers None). Where a thing is on the screen is the image's layout: it is
+kept per image in `cases/places.json` with who measured it, as `levels.json` keeps the reference level, and a case
+whose place nobody kept is NOT_RUN and names it. `cases/sound.py` reads whether the recorded card played.
 
 **A new case** is a module in `cases/` with `ID`, `TITLE`, `TARGETS`, `NEEDS`, `SOUND`, `SCREEN` and `run(ctx)`
-returning an `Outcome`. Register it in `cases/__init__.py`. A case uses only `ctx.target.ssh/put/get`, the target's
+returning an `Outcome`. Register it in `cases/__init__.py`. A case uses only `ctx.target.ssh/put/get/press`, the target's
 recorder `ctx.rec`, and `ctx.artifacts` (name → path in the target). To send a case, put it on s-223d3b6a.
