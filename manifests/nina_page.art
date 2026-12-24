@@ -1,0 +1,44 @@
+// A card that Nina serves as a page of Nina Live's: what the page asks its panel goes to her node as it is, and so comes
+// what the panel tells its pages. Core gives the page a transport over these messages (globalThis.__ninaTransport) and
+// reads none of the JSON; what it means is nina-core's and the page's alone.
+//
+// The messages are here once, for every such card. Each card has a package of its own with its two nodes, as
+// nina_timers.art has: its number in the ledger is how the two find each other.
+//
+// Bounds, of Theia's runtime: a request is encoded into 4 KB, and what a process receives on a call into 48 KB. More does
+// not arrive. So there is one message for each and none in parts: Live's settings whole are about 26 KB.
+package system.nina_page
+
+import system.ivx_plugin.*
+
+message PageCall {
+    string path [max_size:128]      // as the page asks it, with its query: "/api/do"
+    bytes body [max_size:3800]      // JSON in UTF-8. Empty: the page only reads (GET)
+}
+message PageAnswer {
+    uint32 status                   // as HTTP's: 200; 404: not in a car; 413: the answer is longer than this may be
+    bytes body [max_size:40000]     // JSON in UTF-8
+}
+// What her panel tells its pages. Everybody who shows such a card hears those of all: who has another `plugin` drops it.
+message PageEvent {
+    uint32 plugin                   // the ledger's number of the card
+    string start [max_size:16]      // her process, as in its stamp
+    uint64 number                   // one more for each event of this card. A gap or another start: read all of it again
+    string name [max_size:32]       // of the event in the stream, "ev"
+    bytes body [max_size:40000]
+}
+// For the Frame, as every plugin has it: that she is there and whether something of the card goes on.
+message PageState {
+    PluginStamp stamp
+    uint32 plugin
+}
+message PageNow { }
+
+interface clientServer PageControl {
+    operation Now(in request: PageNow) returns PageState        // reads
+    operation Call(in request: PageCall) returns PageAnswer
+}
+interface senderReceiver PageEvents {
+    data PageState page_state
+    data PageEvent page_event
+}

@@ -1,0 +1,21 @@
+// Nina's settings, Nina Live's page. The ledger's id 16.
+package system.nina_settings
+
+import system.nina_page.*
+
+node atomic SettingsPlugin {                // in Nina's process
+    tipc type=0xd0495301 instance=16
+    reporting = true
+    ports {
+        server control provides PageControl
+        sender events provides PageEvents
+    }
+}
+node atomic SettingsView {
+    tipc type=0xd0495302 instance=16
+    reporting = true
+    ports {
+        client control requires PageControl
+        receiver events requires PageEvents
+    }
+}
