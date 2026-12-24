@@ -136,7 +136,7 @@ class Manifests(unittest.TestCase):
 
     def test_the_radio(self):
         self.assertEqual(manifest(Ledger(TEXT), "name: web-radio\nid: 1\n"), [])
-        hosts = "hosts: [ice2.somafm.com, stream.srg-ssr.ch, xn--bcher-kva.example]\n"
+        hosts = "hosts: [ice2.somafm.com, stream.srg-ssr.ch, xn--bcher-kva.example, '*.a.example']\n"
         self.assertEqual(manifest(Ledger(TEXT), "name: web-radio\nid: 1\n" + hosts), [])
 
     def test_a_plugin_without_a_node(self):
@@ -151,7 +151,7 @@ class Manifests(unittest.TestCase):
         self.refused("name: web-radio\n", "the ledger gave it 1")
 
     def test_what_is_no_host(self):
-        for host in ("https://a.example", "a.example:443", "a.example/x", "'*.a.example'", "A.example", "localhost",
+        for host in ("https://a.example", "a.example:443", "a.example/x", "'*'", "'*.example'", "'a.*.example'", "'*a.example'", "A.example", "localhost",
                      "192.0.2.1", "-a.example", "a..example", "'a.example\\n'", '"a.example\\n"', "7", "null", "''"):
             with self.subTest(host=host):
                 self.refused(f"name: web-radio\nid: 1\nhosts: [{host}]\n", "is not a host name")
