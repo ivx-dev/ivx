@@ -13,8 +13,9 @@ With nothing set this is the owner's guest. Not typed at a terminal, start and s
 sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own.
 
 A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
-(a cold start each time). The window takes the mouse as a finger; sound goes to this machine's speaker and,
-unless --no-mic, its microphone goes into the guest. stop ends the guest and removes what start made.
+(a cold start each time). The window takes the mouse as a finger; sound goes to this machine's speaker. The
+owner's guest hears the room by this machine's microphone, unless --no-mic; any other guest has none, unless --mic
+(PULSE_SOURCE in the environment names another source than the room's). stop ends the guest and removes what start made.
 
 The image and its kernel (bzImage-qemux86-64.bin in the same folder) are --image, or IVXEMU_DEMO_IMAGE in the
 environment or in local.env. --tcg runs without KVM and --headless without a window: to try it, not to show it.
@@ -47,7 +48,7 @@ CAR = "/etc/ivx/vehicle-standin"    # read again each time by the observer's sta
 HEARD = "/etc/ivx/heard-from"       # read again by the audio service at each question of Nina's core; no file: the driver
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
+def config(image, run=RUN, headless=False, tcg=False, mic=False, full_screen=False):
     # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
     # follows the guest's picture, 1:1. Only a full screen scales.
     size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
@@ -217,7 +218,9 @@ def main(argv=None):
     s = sub.add_parser("start")
     s.add_argument("--image", default=str(place("IVXEMU_DEMO_IMAGE", "demo", "ivx-demo.wic.vmdk")))
     s.add_argument("--full-screen", action="store_true")
-    s.add_argument("--no-mic", action="store_true")
+    hears = s.add_mutually_exclusive_group()
+    hears.add_argument("--mic", action="store_true", help="a guest that is not the owner's gets the microphone too")
+    hears.add_argument("--no-mic", action="store_true", help="the owner's guest does not get it")
     s.add_argument("--headless", action="store_true")
     s.add_argument("--tcg", action="store_true")
     sub.add_parser("key")
@@ -266,7 +269,7 @@ def main(argv=None):
         return 0 if running() else 3
     else:
         try:
-            print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=not a.no_mic,
+            print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
                                full_screen=a.full_screen)))
         except (RuntimeError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)

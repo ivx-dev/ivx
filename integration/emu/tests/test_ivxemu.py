@@ -79,11 +79,12 @@ class Demo(unittest.TestCase):
 
     def test_window_speaker_and_microphone(self):
         line = self.line()
-        for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-duplex", "/images/bzImage"):
+        for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-output", "/images/bzImage"):
             self.assertIn(part, line)
         self.assertNotIn("wav", line)
         self.assertIn("out.mixing-engine=off", line)    # QEMU's mixer makes the sound jump
-        self.assertNotIn("hda-duplex", self.line(mic=False))
+        self.assertNotIn("hda-duplex", line)
+        self.assertIn("hda-duplex", self.line(mic=True))
         self.assertIn("full-screen=on", self.line(full_screen=True))
         self.assertIn("tcg", self.line(tcg=True))
         self.assertNotIn("-enable-kvm", self.line(tcg=True))
@@ -163,6 +164,7 @@ class Demo(unittest.TestCase):
              mock.patch.object(demo.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = demo.main(list(argv))
+        self.mic = start.called and start.call_args.args[0].mic
         return code, start.called or stop.called, out.getvalue()
 
     def test_the_owners_guest_is_not_touched_by_a_script(self):
@@ -178,6 +180,14 @@ class Demo(unittest.TestCase):
             self.assertEqual(self.call(command, "--owner")[:2], (0, True))
             self.assertEqual(self.call(command, terminal=True)[:2], (0, True))
             self.assertEqual(self.call(command, run=self.run_dir, port=2275)[:2], (0, True))
+
+    def test_only_the_owners_guest_hears_the_room(self):
+        for hears, *start in ((True, "--owner"), (False, "--owner", "--no-mic")):
+            self.assertEqual(self.call("start", *start)[:2], (0, True))
+            self.assertIs(self.mic, hears)
+        for hears, *start in ((False,), (False, "--owner"), (False, "--no-mic"), (True, "--mic")):
+            self.assertEqual(self.call("start", *start, run=self.run_dir, port=2275)[:2], (0, True))
+            self.assertIs(self.mic, hears)
 
     def test_stop_says_which_guest_it_ends(self):
         name = b"/images/ivx-x.wic.vmdk"
