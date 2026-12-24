@@ -98,18 +98,21 @@ class Demo(unittest.TestCase):
              mock.patch("builtins.open", side_effect=AssertionError("KVM was opened")):
             self.assertIn("VirtualBox", demo.kvm_problem())
 
-    def test_car_changes_the_one_line_and_says_so_only_when_it_did(self):
+    def test_car_changes_the_one_line_and_heard_writes_the_seat(self):
         with tempfile.TemporaryDirectory() as d:
             file = pathlib.Path(d, "standin")
             real = subprocess.run
             run = lambda command, **kw: real(["sh", "-c", command[-1]], stdout=subprocess.DEVNULL)
-            with mock.patch.object(demo, "CAR", str(file)), mock.patch.object(demo, "running", return_value=1), \
+            seat = pathlib.Path(d, "heard-from")
+            with mock.patch.object(demo, "CAR", str(file)), mock.patch.object(demo, "HEARD", str(seat)), mock.patch.object(demo, "running", return_value=1), \
                  mock.patch.object(demo.subprocess, "run", side_effect=run):
                 file.write_text("area 599 108\ncar parked\n")
                 self.assertEqual(demo.main(["car", "driving"]), 0)
                 self.assertEqual(file.read_text(), "area 599 108\ncar driving\n")
                 file.write_text("area none\n")
                 self.assertNotEqual(demo.main(["car", "driving"]), 0)
+                self.assertEqual(demo.main(["heard", "rear"]), 0)
+                self.assertEqual(seat.read_text(), "rear\n")
 
     def test_another_process_with_the_number_is_not_the_demo(self):
         (self.run_dir / "pid").write_text(str(os.getpid()))

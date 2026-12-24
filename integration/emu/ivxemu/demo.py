@@ -5,6 +5,7 @@
     integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
     integration/emu/demo crash          the radio's process is killed: it comes back by itself
     integration/emu/demo car driving    or parked, or ready: what the car is said to do. The panel's gear does not say it
+    integration/emu/demo heard rear     or driver, passenger, unknown: whose words the next ones are taken for
     integration/emu/demo status
     integration/emu/demo stop           the guest ends, and her key with its disk
 
@@ -43,6 +44,7 @@ KVM_CREATE_VM = 0xAE01
 KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
 CAR = "/etc/ivx/vehicle-standin"    # read again each time by the observer's stand-in, which tells State Management
+HEARD = "/etc/ivx/heard-from"       # read again by the audio service at each question of Nina's core; no file: the driver
 
 
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
@@ -221,6 +223,8 @@ def main(argv=None):
     sub.add_parser("crash")
     car = sub.add_parser("car")
     car.add_argument("state", choices=("parked", "ready", "driving"))
+    heard = sub.add_parser("heard")
+    heard.add_argument("seat", choices=("driver", "passenger", "rear", "unknown"))
     say = sub.add_parser("say")
     say.add_argument("text")
     sub.add_parser("status")
@@ -237,7 +241,7 @@ def main(argv=None):
         if running(RUN):
             print("ending " + which(RUN), flush=True)
         print("ended" if stop(RUN) else "it was not running")
-    elif a.cmd in ("key", "say", "crash", "car"):
+    elif a.cmd in ("key", "say", "crash", "car", "heard"):
         if not running():
             print("demo: it does not run: demo start", file=sys.stderr)
             return 1
@@ -248,6 +252,8 @@ def main(argv=None):
             return subprocess.run([*ssh(cfg), "kill -9 $(pidof web_radio) && echo the radio was killed"]).returncode
         if a.cmd == "car":
             return subprocess.run([*ssh(cfg), f"sed -i 's/^car .*/car {a.state}/' {CAR} && grep '^car {a.state}$' {CAR}"]).returncode
+        if a.cmd == "heard":
+            return subprocess.run([*ssh(cfg), f"echo {a.seat} > {HEARD} && cat {HEARD}"]).returncode
         try:
             give_key(cfg, getpass.getpass("Nina's key (not shown): ") if sys.stdin.isatty() else sys.stdin.read())
         except (RuntimeError, subprocess.SubprocessError) as e:
