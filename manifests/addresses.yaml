@@ -39,7 +39,7 @@ plugins:
   - {id: 12, name: timers, prefix: timers, package: system.nina_timers}
   - {id: 13, name: agenda, prefix: agenda, package: null}
   - {id: 14, name: routines, prefix: routines, package: null}
-  - {id: 15, name: narration, prefix: narration, package: null}
+  - {id: 15, name: narration, prefix: narration, package: system.nina_narration}
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air
