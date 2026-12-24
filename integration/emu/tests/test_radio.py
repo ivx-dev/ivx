@@ -17,7 +17,7 @@ import cases  # noqa: E402
 import targets  # noqa: E402
 from cases import e10_web_radio as E10  # noqa: E402
 from cases import e11_agent_absent as E11  # noqa: E402
-from cases import base, places, radio, sound  # noqa: E402
+from cases import base, her_window, places, radio, sound  # noqa: E402
 
 RATE = 8000
 
@@ -53,9 +53,10 @@ class Guest:
         self.ui_restarts, self.commands = 0, []
         self.b = dict(radio=True, home=True, mpd=True, net=True, plays=True, stops=True, noisy=False, focus=True,
                       comes_back=False, ui_falls=False, process=True, starts_again=True, pointer=True, home_picture=True,
-                      delay=4.0, identity=True, supervisor=True, factory=True, known=True, no_file=False)
+                      delay=4.0, identity=True, supervisor=True, factory=True, known=True, no_file=False,
+                      window_blind=False, window_stuck=False)
         self.b.update(broken)
-        self.factory_steps = 0
+        self.factory_steps, self.away = 0, False
 
     # the cases' commands
     def ssh(self, rec, cmd, timeout=60.0, stdin=None, binary_out=False):
@@ -95,12 +96,14 @@ class Guest:
                 self.hers[names[0]] = "active"          # something started her again
             return 0, "".join(self.hers.get(n, "unknown") + "\n" for n in names), ""
         if cmd.startswith("systemctl stop"):
+            self.away = True
             for n in cmd.split()[2:]:
                 self.hers[n] = "inactive"
             if b["ui_falls"]:
                 self.ui_restarts += 1
             return 0, "", ""
         if cmd.startswith("systemctl start"):
+            self.away = b["window_stuck"]
             for n in cmd.split()[2:]:
                 self.hers[n] = "active" if b["starts_again"] else "failed"
             return 0, "", ""
@@ -138,6 +141,13 @@ class Guest:
         if self.b["home_picture"]:
             for y in range(12, 52):
                 data[3 * (y * 1280 + 12):3 * (y * 1280 + 92)] = bytes((222, 121, 90)) * 80
+        # her window: her mark, and her picture where the line "Her core is not there" would stand on its dark plate
+        x0, y0, x1, y1 = her_window.LINE
+        for y in range(25, 45):
+            data[3 * (y * 1280 + 940):3 * (y * 1280 + 960)] = bytes((237, 182, 128)) * 20
+        if not (self.away and not self.b["window_blind"]):
+            for y in range(y0, y1):
+                data[3 * (y * 1280 + x0):3 * (y * 1280 + x1)] = bytes((120, 118, 112)) * (x1 - x0)
         return rec.write(name + ".ppm", b"P6\n1280 400\n255\n" + bytes(data))
 
 
@@ -365,6 +375,15 @@ class E11Test(unittest.TestCase):
     def test_fail_when_the_system_ui_falls_with_her(self):
         out, _ = run(E11, ui_falls=True)
         self.assertIn("the System UI kept its process when she left", failed(out))
+
+    def test_fail_when_her_window_shows_her_though_her_core_is_stopped(self):
+        out, guest = run(E11, window_blind=True)
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her window says her core is not there"]))
+
+    def test_fail_when_her_window_does_not_find_her_again(self):
+        out, guest = run(E11, window_stuck=True)
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, [f"her window has her again within {E11.FOUND} s"]))
+        self.assertEqual(guest.hers["nina-car-core.service"], "active")
 
     def test_fail_when_home_is_not_the_picture(self):
         out, _ = run(E11, home_picture=False)

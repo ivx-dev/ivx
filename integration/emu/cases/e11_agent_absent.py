@@ -4,13 +4,15 @@ Implementation Roadmap v0.2, section 5, M1), which the ledger has on the host on
 
 Her core is stopped by systemd, as an operator would; her window's unit too, where the image has one. It must stay
 stopped by itself for the case's time: if something starts it again the case fails and names it. Afterwards what was
-stopped is started again, and the case says whether it came back: the target is left as it was found.
+stopped is started again, and the case says whether it came back: the target is left as it was found. Her window
+must say that her core is not there while it is not, and have her again once it is: a window that shows her present
+when nobody answers is a mistaken state.
 
 BLOCKED when the image has no web radio (looked for). An image without her core at all is the same case with
 nothing to stop, and it says so. NOT_RUN as E10: the button's place not kept, no way to the station."""
 import time
 
-from cases import NOT_RUN, Outcome, base, check, radio
+from cases import NOT_RUN, Outcome, base, check, her_window, radio
 from cases import units as U
 from cases.e05_system_ui import read_picture, shows_home
 
@@ -20,6 +22,7 @@ NEEDS = []
 SOUND, SCREEN = True, True
 HERS = "nina*.service"
 STAYS, BACK = 5, 30                 # s: stopped, it stays so; started again, it runs within this
+FOUND = 20                          # s: her window has her again (6 s after a minute away, 3 s after 6 s, seen)
 
 
 def active(ctx, names):
@@ -60,6 +63,9 @@ def run(ctx):
         picture = ctx.target.screen(ctx.rec, "host-without-her")
         wrong = shows_home(*read_picture(picture)) if picture else ["no picture of the guest's display"]
         checks.append(check("the picture is Home", not wrong, "; ".join(wrong) or "Home is the selected entry"))
+        if hers and picture:
+            told = her_window.read(picture)
+            checks.append(check("her window says her core is not there", told["absent"], told["said"]))
         why, more = radio.play_and_stop(ctx)
         checks += more
         still = active(ctx, hers)
@@ -79,6 +85,9 @@ def run(ctx):
                 time.sleep(1)
             checks.append(check(f"started again, she runs within {BACK} s (the target as it was found)",
                                 set(back.values()) == {"active"}, ", ".join(f"{n} {s}" for n, s in back.items())))
+            again = her_window.wait(ctx, lambda r: r["there"], FOUND, "host-she-is-back")
+            if again is not None:
+                checks.append(check(f"her window has her again within {FOUND} s", again["there"], again["said"]))
     if why:
         return Outcome(NOT_RUN, why, checks)
     return Outcome.of(checks)
