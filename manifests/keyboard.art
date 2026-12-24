@@ -1,0 +1,16 @@
+// The System UI's keyboard has a voice key: Nina's core hears for it and tells what it understood. She has it on a node
+// of her own process that speaks nina_page (the ledger's nina-keyboard, declared in no model): "plugin" 0 in its messages,
+// so that no card takes them for its own. No web page is given this way in: only the System UI turns the hearing on.
+package system.keyboard
+
+import system.nina_page.*
+
+// In the System UI's process.
+node atomic KeyboardEar {
+    tipc type=0xd049530a instance=0
+    reporting = true
+    ports {
+        client control requires PageControl
+        receiver events requires PageEvents
+    }
+}
