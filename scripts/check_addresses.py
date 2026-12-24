@@ -2,6 +2,7 @@
 """No TIPC address of IVX is used twice, and no model has one that manifests/addresses.yaml does not know.
 What the packages in manifests/*.art declare is declared there only: another file of such a package equals the one there
 byte for byte, or has only compositions and clusters (who runs the node is its own repository's to say).
+No plugin asks who sits where (CabinSeating).
 Each plugin.yaml has the name and the id that the ledger gave out, and the hosts it names are host names. Beside it, in
 nina/, every tool and every verb begins with the prefix that the ledger gave the plugin.
 ivx-hmi's plugins/template is left out: it has no name and no id until a plugin is made from it, and that one is read.
@@ -27,6 +28,7 @@ DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
 # A name of two parts or more, in lower case: no scheme, port, path, wildcard or bare number.
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 PREFIX = re.compile(r"[a-z][a-z0-9]*")  # no underscore: where it ends is never in doubt
+NOT_FOR_PLUGINS = re.compile(r"\brequires\s+(CabinSeating)\b")  # who sits where is Nina's core's to ask
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
 
 
@@ -158,6 +160,9 @@ def check(ledger, roots):
             package = package_of(text)
             if package in shared and DECLARES.search(bare(text)) and path.read_bytes() != shared[package].read_bytes():
                 problems.append(f"{path}: declares {package} and is not {shared[package].name} of ivx, byte for byte")
+            if match := NOT_FOR_PLUGINS.search(bare(text)):
+                if package in {row["package"] for row in ledger.plugins.values()}:
+                    problems.append(f"{path}: {package} is a plugin's and may not ask {match[1]}")
             try:
                 found = addresses(text)
             except ValueError as error:

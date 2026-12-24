@@ -59,6 +59,12 @@ class Models(unittest.TestCase):
     def test_the_radio_beside_the_core(self):
         self.assertEqual(self.problems(self.RADIO, self.CORE), "")
 
+    def test_no_plugin_asks_who_sits_where(self):
+        asks = "// requires CabinSeating\n" + self.RADIO.replace("instance=1\n}", "instance=1\n    ports { client seats requires CabinSeating }\n}", 1)
+        self.assertIn("system.web_radio is a plugin's and may not ask CabinSeating", self.problems(asks))
+        self.assertEqual(self.problems(self.RADIO + "// requires CabinSeating\n"), "")
+        self.assertEqual(self.problems(asks.replace("system.web_radio", "system.other").replace("0xD0495301 instance=1", "0xd0495303 instance=0").split("node atomic RadioView")[0]), "")
+
     def test_two_nodes_at_one_address(self):
         self.assertIn("used twice", self.problems(self.CORE, art("system.other", ("Core", "0xd0495302", 0))))
 

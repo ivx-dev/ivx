@@ -41,11 +41,34 @@ message CabinAir {
 }
 message CabinAirGet { }
 
+// Whether somebody sits in a seat: presence only, never who. For the rules of who may ask what in the cabin, so Nina's core
+// asks and nobody else: scripts/check_addresses.py refuses a plugin whose model does. Nothing of it is for a log.
+enum SeatOccupancy {
+    SEAT_NOT_KNOWN = 0              // and never taken for empty
+    SEAT_TAKEN = 1
+    SEAT_EMPTY = 2
+}
+message CabinSeat {
+    string position [max_size:16]   // "driver_seat", "front_seat", "rear_seat": the car's own map
+    SeatOccupancy occupancy
+    // One unbroken stretch of taken, as far as the observer saw: with another number somebody else may sit there, and what
+    // was said before is over. Never given twice while the car runs, also not by an observer that started again. 0: not taken.
+    uint64 stay
+}
+message CabinSeats {
+    CarAreaSource source
+    repeated CabinSeat seat [max_count:8]       // every seat that the car's map has, each time
+}
+message CabinSeatsGet { }
+
 interface clientServer CarPlace {
     operation AreaGet(in request: CarAreaGet) returns CarArea
 }
 interface clientServer CabinClimate {
     operation AirGet(in request: CabinAirGet) returns CabinAir
+}
+interface clientServer CabinSeating {
+    operation SeatsGet(in request: CabinSeatsGet) returns CabinSeats
 }
 
 node atomic VehicleObserver {
@@ -55,5 +78,6 @@ node atomic VehicleObserver {
     ports {
         server place provides CarPlace
         server air provides CabinClimate
+        server seats provides CabinSeating
     }
 }
