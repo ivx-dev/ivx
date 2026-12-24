@@ -1,0 +1,11 @@
+# E10, E11, E12 on agl-ivi-demo-qt-ivx-emu-20261224224320 (Theia dc59915, ivx-hmi d503df1), 25 December 2026, 3 boots
+# ivx 56dfd02; scripts/ci emu --cases E10,E11,E12 --boots 3; on the machine: reports/emu/20261224T231255Z-agl-ivi-demo-qt-ivx-emu-20261224224320
+boot 1 E10 PASS: 11 checks
+boot 2 E10 PASS: 11 checks
+boot 3 E10 PASS: 11 checks
+boot 1 E11 PASS: 18 checks
+boot 2 E11 PASS: 18 checks
+boot 3 E11 PASS: 18 checks
+boot 1 E12 PASS: 22 checks
+boot 2 E12 PASS: 22 checks
+boot 3 E12 PASS: 22 checks
