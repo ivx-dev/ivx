@@ -4,10 +4,43 @@ package system.ivi_core
 
 import system.ivx_plugin.*
 
+// The plugins of this car, for the Plugins card of the settings page (Nina Live's own card, which gets them beside what
+// Nina says of herself). Each is in the words that a person reads there.
+message CarPlugin {
+    string name [max_size:48]           // `name` in its plugin.yaml
+    string version [max_size:24]
+    string category [max_size:48]       // there too: a branch of the card, "branch" or "branch/group"
+    string about [max_size:200]         // `description` there
+    string state [max_size:32]          // "ready", or what else: "starting", "stopped", "failed", "off", "not answering"
+    string why [max_size:200]           // when it is not "ready", a sentence, if there is one
+    bool process                        // it has one of its own, which can be restarted
+    bool settings                       // it has a card of settings on the page
+}
+message CarPluginsNow { }
+message CarPlugins {
+    repeated CarPlugin plugins [max_count:32]
+}
+message CarPluginRestart {
+    string name [max_size:48]
+}
+message CarPluginConfigure {            // the settings page goes to its card
+    string name [max_size:48]
+}
+message CarPluginAnswer {
+    PluginReason reason                 // PLUGIN_OK: it was asked. What came of it is in the next CarPlugins
+}
+
+interface clientServer CarPluginList {
+    operation Now(in request: CarPluginsNow) returns CarPlugins   // reads
+    operation Restart(in request: CarPluginRestart) returns CarPluginAnswer
+    operation Configure(in request: CarPluginConfigure) returns CarPluginAnswer
+}
+
 node atomic CorePort {
     tipc type=0xD0495302 instance=0
     tag = "CORE"
     ports {
         server core provides PluginCore
+        server plugins provides CarPluginList
     }
 }
