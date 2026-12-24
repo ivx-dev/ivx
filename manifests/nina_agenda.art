@@ -1,0 +1,55 @@
+// What is coming, on the car's screen: a plugin to IVI Core whose node is served by Nina's core, in her process. It has no
+// process of its own. The ledger's id 13 (ivx manifests/addresses.yaml, agenda).
+//
+// One list by time, as Nina Live's Agenda: her calendar's next two days, the open tasks, the timers that have not rung, the
+// routines that still run today. No operation: that card has none.
+package system.nina_agenda
+
+import system.ivx_plugin.*
+
+enum AgendaKind {
+    AGENDA_KIND_UNKNOWN = 0     // of a later Nina: shown without a sign of its own
+    AGENDA_EVENT        = 1
+    AGENDA_TASK         = 2
+    AGENDA_TIMER        = 3
+    AGENDA_ROUTINE      = 4
+}
+enum AgendaAccount {            // where events and tasks come from
+    AGENDA_NOT_SIGNED_IN = 0    // nobody's calendar is in the car: the list is of timers and routines alone
+    AGENDA_SIGNED_IN     = 1
+    AGENDA_UNREACHABLE   = 2    // signed in, and its service did not answer: what is here may be old
+}
+message Coming {
+    AgendaKind kind
+    string what [max_size:96]
+    uint64 at                   // Unix s, when it begins, is due or rings; 0: it has no time. All day: that day's midnight here
+    uint64 end                  // Unix s; 0: none
+    bool all_day
+}
+message AgendaState {
+    PluginStamp stamp
+    AgendaAccount account
+    repeated Coming coming [max_count:12]   // the next first; those without a time last
+    uint32 more                             // beyond these
+}
+message AgendaNow { }
+
+interface clientServer   AgendaControl { operation Now(in request: AgendaNow) returns AgendaState }
+interface senderReceiver AgendaEvents  { data AgendaState agenda_state }
+
+node atomic AgendaPlugin {                  // in Nina's process
+    tipc type=0xd0495301 instance=13
+    reporting = true
+    ports {
+        server control provides AgendaControl
+        sender events provides AgendaEvents
+    }
+}
+node atomic AgendaView {
+    tipc type=0xd0495302 instance=13
+    reporting = true
+    ports {
+        client control requires AgendaControl
+        receiver events requires AgendaEvents
+    }
+}

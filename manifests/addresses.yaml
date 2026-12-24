@@ -38,7 +38,7 @@ plugins:
   - {id: 11, name: persona-teodor, prefix: null, package: null}
   # Nina's own cards: views in IVI Core like every plugin's, their nodes served by her core (s-c79583d8).
   - {id: 12, name: timers, prefix: timers, package: system.nina_timers}
-  - {id: 13, name: agenda, prefix: agenda, package: null}
+  - {id: 13, name: agenda, prefix: agenda, package: system.nina_agenda}
   - {id: 14, name: routines, prefix: routines, package: null}
   - {id: 15, name: narration, prefix: narration, package: system.nina_narration}
   - {id: 16, name: settings, prefix: settings, package: system.nina_settings}
