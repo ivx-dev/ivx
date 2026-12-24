@@ -28,7 +28,7 @@ message CarAreaGet { }
 
 
 // The cabin's air by zone, of revisor's reviewed design (s-e069938d) what a card shows. A number that is not known is in
-// no element: never 0, and never an old one. Nothing here sets anything: a deed goes another way, by Nina's rules.
+// no element: never 0, and never an old one. What sets it is VehicleCapability, below.
 message CabinZone {
     string zone [max_size:16]                   // "driver", "passenger", "rear", "cabin": the car's own map
     repeated float celsius [max_count:1]        // measured
@@ -61,6 +61,34 @@ message CabinSeats {
 }
 message CabinSeatsGet { }
 
+// The way back to the vehicle (IVX-VEH §4.0; s-e069938d notes/vehicle-observer.md, section 5). One setting of one zone at a
+// time. The answer says whether it was handed on, never that it is so: that is what CabinAir says afterwards.
+enum CabinAirTaken {
+    CABIN_AIR_TAKEN_UNKNOWN = 0
+    CABIN_AIR_TAKEN = 1
+    CABIN_AIR_READ_ONLY = 2         // this vehicle lets nobody set that; nothing was sent. Every real one, today
+    CABIN_AIR_INVALID = 3           // not exactly one setting, or a number that cannot be
+    CABIN_AIR_UNAVAILABLE = 4       // nobody is there who carries it out
+}
+message CabinAirSet {
+    string zone [max_size:16]
+    repeated float set_celsius [max_count:1]
+    repeated uint32 fan_percent [max_count:1]
+}
+message CabinAirAnswer { CabinAirTaken taken }
+// What may be set at all: every zone that has something, and nothing else. No zone: nothing here may be set.
+message CabinAirCan {
+    string zone [max_size:16]
+    bool celsius
+    bool fan
+}
+message CabinAirCans { repeated CabinAirCan zone [max_count:8] }
+message CabinAirCansGet { }
+
+interface clientServer VehicleCapability {
+    operation AirCansGet(in request: CabinAirCansGet) returns CabinAirCans   // reads
+    operation AirSet(in request: CabinAirSet) returns CabinAirAnswer
+}
 interface clientServer CarPlace {
     operation AreaGet(in request: CarAreaGet) returns CarArea
 }
@@ -79,5 +107,14 @@ node atomic VehicleObserver {
         server place provides CarPlace
         server air provides CabinClimate
         server seats provides CabinSeating
+    }
+}
+
+// In the observer's process and on its one connection, but no port of it: what reads has nothing that sends.
+node atomic CapabilityGateway {
+    tipc type=0xd0495202 instance=0
+    reporting = true
+    ports {
+        server capability provides VehicleCapability
     }
 }

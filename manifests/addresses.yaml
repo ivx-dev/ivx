@@ -10,7 +10,7 @@ prefix: 0xd0495
 # package: the one Artheia package whose node may have instance 0; null = not fixed here.
 roles:
   - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: system.vehicle_observer, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
-  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, package: null, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
+  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, package: system.vehicle_observer, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
   - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
   - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: system.ivi_core, for: "IVI Core and, in its process, the plugins' view nodes"}
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
