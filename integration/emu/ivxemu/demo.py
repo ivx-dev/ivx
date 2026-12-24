@@ -180,7 +180,8 @@ def start(cfg):
                  60 * slow, vm)
             if cfg.mic:
                 wait("Nina's microphone", lambda: ok(f"{ASK} -do 'mic on'"), 30 * slow, vm)
-            said("Nina is there. She talks once she has her key: demo key")
+            said("Nina is there, and has her key" if ok(f"test -s {KEY}") else
+                 "Nina is there. She talks once she has her key: demo key")
         said("Ready.")
     except BaseException:
         stop(run)
