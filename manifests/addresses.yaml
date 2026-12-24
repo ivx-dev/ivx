@@ -46,7 +46,8 @@ plugins:
   - {id: 16, name: settings, prefix: settings, package: system.nina_settings}
   - {id: 17, name: videos, prefix: videos, package: system.videos}     # YouTube, embedded
   - {id: 18, name: screen, prefix: screen, package: system.screen}     # no card: what stands on the screen, by Nina's word; its node in the System UI's process
-  - {id: 19, name: notices, prefix: notices, package: system.notices}     # no card yet: notices (IVX-INF 4.6), behind IVX_NOTICES, OFF; ivx-hmi plugins/notices
+  - {id: 19, name: notices, prefix: notices, package: system.notices}     # no view: the service alone (IVX-INF 4.6), in no image; ivx-hmi plugins/notices
+  - {id: 20, name: navigation, prefix: navigation, package: system.navigation}     # no view: the service alone (IVX-INF 4.1), in no image; ivx-hmi plugins/navigation
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air
