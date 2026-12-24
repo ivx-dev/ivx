@@ -42,6 +42,7 @@ plugins:
   - {id: 15, name: narration, prefix: narration, package: null}
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
+  - {id: 65002, name: test-air, prefix: air, package: null}  # nina-car core/carcore/port/testthings/test-air
 
 # Numbers with one fixed node each, from before the scheme and still running.
 nodes:
