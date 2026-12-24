@@ -1,0 +1,66 @@
+# ivx-hmi bf6664a, 24 December 2026, the test machine, no guest
+# scripts/bazel test --lockfile_mode=error --jobs=4 --nocache_test_results //audio:policy_test //experience/... //tests/dial/... //tests/notices/... //plugins/common:profile_settings_test //plugins/common:settings_test //vehicle:simulated_test //tests/system-ui:audio_ui_test
+//audio:policy_test PASSED in 0.1s
+//experience:cards_test PASSED in 3.5s
+//experience:choices_test PASSED in 0.5s
+//experience:pane_host_test PASSED in 2.5s
+//experience:reference_test PASSED in 0.0s
+//experience:screen_lost_test PASSED in 0.1s
+//experience/attention:fuzz_test PASSED in 0.1s
+//experience/attention:policy_test PASSED in 0.1s
+//experience/rules:equal_test PASSED in 11.9s
+//experience/rules:pane_test PASSED in 10.9s
+//experience/rules:replay_test PASSED in 18.0s
+//experience/rules:rules_test PASSED in 0.6s
+//plugins/common:profile_settings_test PASSED in 0.0s
+//plugins/common:settings_test PASSED in 0.0s
+//tests/dial:dial_test PASSED in 1.6s
+//tests/dial:shortcut_test PASSED in 1.1s
+//tests/notices:notices_test PASSED in 1.6s
+//tests/system-ui:audio_ui_test PASSED in 4.2s
+//vehicle:simulated_test PASSED in 2.7s
+Executed 19 out of 19 tests: 19 tests pass.
+
+# what the tests with an id of the gate printed
+audio/policy_test: PASS AUD-T01 media starts: granted after the unmute is confirmed, effective 0.6500
+audio/policy_test: PASS AUD-T02 Nina TTS: media ducked to 0.0975 and restored to the current base 0.6500
+audio/policy_test: PASS AUD-T04 two duck leases end in either order: the remaining attenuation stays
+audio/policy_test: PASS AUD-T05 volume changed while ducked: the new base 0.4000 is restored
+audio/policy_test: PASS AUD-T06 user pauses during call: no automatic resume
+audio/policy_test: PASS HMI-T12 manual pause before interruption: playback remains paused
+audio/policy_test: PASS AUD-T07 source changed during an interruption: the old source is not resumed
+audio/policy_test: PASS AUD-T12 TTS process dies: lease revoked, duck removed, stray node muted
+audio/policy_test: PASS AUD-T13 expiry and duplicate release: idempotent, cross-client refused, renewal bounded
+audio/policy_test: PASS AUD-T15 stale token after restart: rejected; no live grant persists
+audio/policy_test: PASS AUD-T33 rapid focus requests: deterministic, queue bounded at 2, one lease per stream
+experience/choices_test: PASS EXP-T15 one choice, by voice, touch or the dial: the same id, and one admission
+experience/choices_test: PASS EXP-T16 expired, another person's, another session's, withdrawn: refused, and no service is told anything
+experience/screen_lost_test: PASS EXP-T33 the screen's process dies: nothing counts as shown, and no hand is taken for anything before the new one has shown Home
+tests/notices/notices_test: PASS INF-T15 deferred past its expiry: zero presentations of it, by the presenter's asking or in the state
+tests/notices/notices_test: PASS INF-T15 a ringing notice dismissed twice: one effective dismissal, zero call control operations
+plugins/common/profile_settings_test: PASS INF-T14 a failed save: the prior committed value survives, in the process and on its storage
+plugins/common/profile_settings_test: PASS INF-T14 profiles switched and an old request injected: stale, zero cross-profile changes or disclosures
+plugins/common/profile_settings_test: PASS INF-T14 each profile has its own, back again and after a restart; a name that is no folder's is refused
+vehicle/simulated_test: PASS INF-T13 run 1: without a chosen simulator every setting is refused as read only, zero writes reach the vehicle, nothing changes
+vehicle/simulated_test: PASS INF-T13 run 2: the chosen simulator carries out its three settings, labelled simulated; the measured cabin stays its own
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P01 AUD (simulated backend) wired into the System UI host; QML shows confirmed state, no audio rule
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P02 Radio audible while another presentation is foreground; Home and Nina toggles change nothing
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P03 duck confirmed before the prompt's grant, release restores 0.5000; trace in aud-p03-trace.txt
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P04 volume during a duck restores the new base; overlap, cancellation, pause, source change: no stale restoration
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P05 backend failure, owner death, expiry, duplicate release, stale epoch, backend restart: no false grant
+tests/system-ui/audio_ui_test: PASS AUD-EXP-P06 L8 down and replaced: Radio plays, volume works, new L8 reconciled from a snapshot; stale binding refused
+
+# ivx-hmi cb348a1, the audio policy again, with three ids more
+audio/policy_test: PASS AUD-T01 media starts: granted after the unmute is confirmed, effective 0.6500
+audio/policy_test: PASS AUD-T02 Nina TTS: media ducked to 0.0975 and restored to the current base 0.6500
+audio/policy_test: PASS AUD-T04 two duck leases end in either order: the remaining attenuation stays
+audio/policy_test: PASS AUD-T05 volume changed while ducked: the new base 0.4000 is restored
+audio/policy_test: PASS AUD-T03 navigation overlaps TTS: she stops, then the prompt; never both
+audio/policy_test: PASS AUD-T06 user pauses during call: no automatic resume
+audio/policy_test: PASS HMI-T12 manual pause before interruption: playback remains paused
+audio/policy_test: PASS AUD-T14 unauthorized client claims call role: denied
+audio/policy_test: PASS AUD-T07 source changed during an interruption: the old source is not resumed
+audio/policy_test: PASS AUD-T12 TTS process dies: lease revoked, duck removed, stray node muted
+audio/policy_test: PASS AUD-T13 expiry and duplicate release: idempotent, cross-client refused, renewal bounded
+audio/policy_test: PASS AUD-T15 stale token after restart: rejected; no live grant persists
+audio/policy_test: PASS AUD-T33 rapid focus requests: deterministic, queue bounded at 2, one lease per stream

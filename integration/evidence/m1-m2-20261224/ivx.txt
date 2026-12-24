@@ -1,0 +1,22 @@
+# ivx 3110909, 24 December 2026, the test machine, no guest
+# scripts/ci sitl: exit 0; scripts/ci host: exit 0; python3 sitl/native/mutate.py EXP: 9 of 9 killed
+# scripts/bazel test --lockfile_mode=error //sitl/native:gate_m1_test
+{"test":"EXP-T01","result":"PASS"}
+{"stage":"EXP-T02 the face not shown yet","tunes":0,"zooms":0}
+{"stage":"EXP-T02 zoom","tunes":0,"zooms":1}
+{"stage":"HMI-T03 the face not shown yet","tunes":0,"zooms":1}
+{"stage":"HMI-T03 tune","tunes":1,"zooms":1}
+{"test":"EXP-T02","result":"PASS"}
+{"test":"EXP-T03","result":"PASS"}
+{"stage":"EXP-T04 after the withdrawal","tunes":1,"zooms":0}
+{"test":"EXP-T04","result":"PASS"}
+{"stage":"EXP-T05 no ack","tunes":0,"zooms":0}
+{"stage":"EXP-T05 a late ack","tunes":0,"zooms":0}
+{"test":"EXP-T05","result":"PASS"}
+{"stage":"EXP-T06 the old session","tunes":0,"zooms":0}
+{"stage":"EXP-T06 the new session","tunes":1,"zooms":0}
+{"test":"EXP-T06","result":"PASS"}
+{"test":"EXP-T07","result":"PASS"}
+{"test":"EXP-T17","result":"PASS"}
+{"test":"EXP-T18","result":"PASS"}
+{"result":"PASS","scope":"M1 gate, host","run":"EXP-T01 T02 T03 T04 T05 T06 T07 T17 T18"}

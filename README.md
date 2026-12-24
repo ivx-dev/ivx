@@ -2,7 +2,7 @@
 
 Use this repository to reproduce the M0 source set and run the first native
 integration checks. Component code stays in the owning repositories.
-See the [G0 review](integration/g0.md) and [scenario guide](integration/).
+See the [G0 review](integration/g0.md), what is begun of [G1](integration/g1.md) and [G2](integration/g2.md), and [scenario guide](integration/).
 
 ## Quick start
 
