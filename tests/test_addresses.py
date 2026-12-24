@@ -70,7 +70,7 @@ class Models(unittest.TestCase):
 
     def test_refused_addresses(self):
         for kind, instance, words in (
-                ("0xd0495306", 0, "not in the ledger"), ("0xd0500001", 1, "not in the ledger"),
+                ("0xd0495fff", 0, "not in the ledger"), ("0xd0500001", 1, "not in the ledger"),
                 ("0xd0495001", 0, "retired"), ("0xd0495305", 0, "is nina-port's, package system.nina_port"),
                 ("0xd0495303", 1, "only instance is 0"), ("0xd0495301", 0, "no plugin's id"),
                 ("0xd0495301", 60000, "no plugin's id"), ("0xd0495301", 1, "plugin web-radio's"),
@@ -83,7 +83,7 @@ class Models(unittest.TestCase):
         self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
 
     def test_a_shared_package_is_declared_once(self):
-        self.assertEqual([p.name for p in SHARED], ["ivi_core.art", "ivx_plugin.art", "nina_port.art", "vehicle_observer.art"])
+        self.assertEqual([p.name for p in SHARED], ["dials.art", "ivi_core.art", "ivx_plugin.art", "nina_port.art", "vehicle_observer.art"])
         texts = [p.read_text() for p in SHARED]
         self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
         for source, text in zip(SHARED, texts):

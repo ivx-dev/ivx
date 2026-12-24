@@ -1,0 +1,38 @@
+// The car's two dials (IVX-HMI 20.8), told to the System UI. They come here and not through a window's keyboard: Nina's
+// window and the System UI's share the screen, and a dial works whichever was touched last.
+//
+// A message says what the hand did. What it is for is the System UI's to know (Projection::dials). Nobody keeps one: when
+// the System UI is not there, the turn was for nothing.
+package system.dials
+
+enum DialMove {
+    DIAL_MOVE_UNKNOWN = 0
+    DIAL_LEFT_BACK = 1              // one notch, against the clock
+    DIAL_LEFT_PRESSED = 2
+    DIAL_LEFT_FORWARD = 3
+    DIAL_RIGHT_BACK = 4
+    DIAL_RIGHT_PRESSED = 5
+    DIAL_RIGHT_FORWARD = 6
+}
+message DialMoved {
+    DialMove move
+}
+
+interface senderReceiver DialMoves { data DialMoved moved }
+
+// In the System UI's process.
+node atomic DialPort {
+    tipc type=0xD0495306 instance=0
+    ports {
+        receiver dials requires DialMoves
+    }
+}
+
+// Whatever reads the dials: in the emulator a stand-in that reads its keyboard, in a car the encoders' reader.
+node atomic DialSource {
+    tipc type=0xD0495307 instance=0
+    reporting = true
+    ports {
+        sender dials provides DialMoves
+    }
+}

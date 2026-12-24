@@ -16,6 +16,8 @@ roles:
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
   - {type: 0xd0495304, role: plugin-starter, instances: zero, state: given, package: null, for: "Starts the installed plugins"}
   - {type: 0xd0495305, role: nina-port, instances: zero, state: given, package: system.nina_port, for: "Nina's port, node NinaAgent in nina-car (s-9421bfa0)"}
+  - {type: 0xd0495306, role: dials, instances: zero, state: given, package: system.dials, for: "The System UI's port for the car's two dials (IVX-HMI 20.8)"}
+  - {type: 0xd0495307, role: dial-source, instances: zero, state: given, package: system.dials, for: "What reads the dials; in the emulator the stand-in dials-standin"}
 
 # id 0 is never a plugin. `package` is the Artheia package of the plugin's two nodes: the author fills it in with the
 # first model, and until then no model may use the id.
