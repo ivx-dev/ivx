@@ -1,0 +1,30 @@
+// Which seat a spoken turn was heard from: Nina's core asks the audio service once, when the turn has ended and before
+// it has its role (the owner's: the driver is the owner, the front passenger a member, anybody else a guest). The head
+// unit's directional microphone knows it; her core records by itself and does not.
+//
+// Whoever asks waits 100 ms at most, and no answer is HEARD_NOT_DETERMINED. It is no content of what was said, and it is
+// in no log of the audio service's. No plugin asks it (scripts/check_addresses.py).
+package system.heard_from
+
+enum HeardSeat {
+    HEARD_NOT_DETERMINED = 0        // also two seats in one turn, and times that cannot be
+    HEARD_DRIVER = 1
+    HEARD_FRONT_PASSENGER = 2
+    HEARD_REAR = 3
+}
+message HeardFrom {                 // ms of CLOCK_MONOTONIC, the device's own
+    uint64 begins
+    uint64 ends
+}
+message HeardAnswer {
+    HeardSeat seat
+    bool stand_in                   // no microphone says it: a file does, or somebody at a desk
+}
+
+interface clientServer TurnSeat { operation HeardFrom(in request: HeardFrom) returns HeardAnswer }
+
+// In the audio service's process, beside its port for plugins: a node of its own, so that no question of theirs holds it up.
+node atomic SeatPort {
+    tipc type=0xD0495308 instance=0
+    ports { server seat provides TurnSeat }
+}

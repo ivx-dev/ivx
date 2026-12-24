@@ -62,6 +62,7 @@ class Models(unittest.TestCase):
     def test_no_plugin_asks_who_sits_where(self):
         asks = "// requires CabinSeating\n" + self.RADIO.replace("instance=1\n}", "instance=1\n    ports { client seats requires CabinSeating }\n}", 1)
         self.assertIn("system.web_radio is a plugin's and may not ask CabinSeating", self.problems(asks))
+        self.assertIn("system.web_radio is a plugin's and may not ask TurnSeat", self.problems(asks.replace("CabinSeating", "TurnSeat")))
         self.assertEqual(self.problems(self.RADIO + "// requires CabinSeating\n"), "")
         self.assertEqual(self.problems(asks.replace("system.web_radio", "system.other").replace("0xD0495301 instance=1", "0xd0495303 instance=0").split("node atomic RadioView")[0]), "")
 
@@ -89,7 +90,7 @@ class Models(unittest.TestCase):
         self.assertEqual(ledger.refuses(0xd0495303, 0, "system.x.N"), "is reserved for audio")
 
     def test_a_shared_package_is_declared_once(self):
-        self.assertEqual([p.name for p in SHARED], ["dials.art", "ivi_core.art", "ivx_plugin.art", "nina_narration.art",
+        self.assertEqual([p.name for p in SHARED], ["dials.art", "heard_from.art", "ivi_core.art", "ivx_plugin.art", "nina_narration.art",
                                                       "nina_port.art", "nina_timers.art", "vehicle_observer.art"])
         texts = [p.read_text() for p in SHARED]
         self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
