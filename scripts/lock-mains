@@ -3,6 +3,7 @@
 
 We work on the mains (the owner, 2026-12-23): an image is built from them, and the
 lock says which commits they were. Vendor sources (AGL, Mender, boards) stay.
+The shared CI (.github) stays: every repository's workflow names it, and all move together.
 Theia's submodules follow its commit, and MODULE.bazel the lock. Prints what moved; commits nothing."""
 import json
 from pathlib import Path
@@ -13,7 +14,7 @@ import tempfile
 path = Path(__file__).resolve().parents[1] / "manifests/sources.lock.json"
 lock = json.loads(path.read_text())
 ours = [n for n, item in lock.items()
-        if item["remote"].startswith("https://github.com/ivx-dev/") or n == "theia"]
+        if (item["remote"].startswith("https://github.com/ivx-dev/") or n == "theia") and n != ".github"]
 new = {n: sp.check_output(["git", "ls-remote", "--exit-code", lock[n]["remote"], "refs/heads/main"],
                           text=True).split()[0] for n in ours}
 with tempfile.TemporaryDirectory() as tmp:

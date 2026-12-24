@@ -1,7 +1,7 @@
 {
   ".github": {
     "remote": "https://github.com/ivx-dev/.github.git",
-    "sha": "ecec0e165afa57f635f6a8ae6527bd4d46a22d0a",
+    "sha": "1b73ca4e78e13770ad5ed15d42ae4cd9d51d270f",
     "role": "workflow"
   },
   "ivx-docs": {
