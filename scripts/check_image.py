@@ -88,6 +88,8 @@ def settings(target, work, theia, lock):
     lines.append('INHERIT += "rm_work"')
     if target == "emu":
         lines.append("require conf/ivx-emu.inc")
+        if env("IVX_NINA_PROVISION"):
+            lines.append(f'IVX_NINA_PROVISION = "{env("IVX_NINA_PROVISION")}"')
     return "\n".join(lines) + "\n"
 
 
@@ -157,6 +159,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         "layers": {name: lock[name] for name in names},
         "agl": projects,
         "theia": pins,
+        # A test account's keys are in this image (meta-ivx-emu): it stays on the machine that built it.
+        "provisioned": target == "emu" and bool(os.environ.get("IVX_NINA_PROVISION")),
         "configuration": {name: hashlib.sha256((out / "conf" / name).read_bytes()).hexdigest()
                           for name in ("local.conf", "bblayers.conf")},
     }

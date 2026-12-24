@@ -116,7 +116,7 @@ made at first boot.
 The builder's own paths come from the environment: `IVX_WORKSPACE`,
 `IVX_BUILD_DIR` (kept across lock changes, so a rebuild is incremental),
 `DL_DIR`, `SSTATE_DIR`, `IVX_SSTATE_MIRRORS` (local sstate directories,
-colon-separated; AGL's public mirror is always used), `IVX_THEIA_DIST`,
+colon-separated; AGL's public mirror is always used), `IVX_NINA_PROVISION` (emulator only: a folder with a test account's keys, copied into the image, which then stays on this machine), `IVX_THEIA_DIST`,
 `BB_NUMBER_THREADS`, `PARALLEL_MAKE`.
 
 The emulator image can be built on the build machine only: Theia's packages ([record](manifests/theia-emu.json))
