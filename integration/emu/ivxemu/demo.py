@@ -46,7 +46,10 @@ def time_zone(link="/etc/localtime"):
 
 
 def config(image, run=RUN, headless=False, tcg=False, mic=True, full_screen=False):
-    display = "none" if headless else "gtk,gl=on,zoom-to-fit=on,window-close=off" + (",full-screen=on" if full_screen else "")
+    # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
+    # follows the guest's picture, 1:1. Only a full screen scales.
+    size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
+    display = "none" if headless else f"gtk,gl=on,{size},window-close=off"
     zone = time_zone()
     cfg = VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",

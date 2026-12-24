@@ -38,7 +38,7 @@ def picture(boxes, w=1280, h=400, as_png=False):
     data = bytearray(bytes((8, 12, 16)) * (w * h))
     for x0, x1, y0, y1 in boxes:
         for y in range(y0, y1):
-            data[3 * (y * w + x0):3 * (y * w + x1)] = bytes((247, 121, 57)) * (x1 - x0)
+            data[3 * (y * w + x0):3 * (y * w + x1)] = bytes((222, 121, 90)) * (x1 - x0)
     with tempfile.NamedTemporaryFile() as f:
         f.write(png(w, h, bytes(data)) if as_png else b"P6\n%d %d\n255\n" % (w, h) + data)
         f.flush()

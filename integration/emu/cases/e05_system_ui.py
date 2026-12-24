@@ -23,7 +23,7 @@ OFFERED = ("cd /tmp && XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-0 
 OTHER_SHELLS = ["homescreen.service", "ivx-shell.service"]
 READY = 30                  # seconds from the case's start to the first frame
 STAY = 5                    # seconds it must then keep its process
-ACCENT, NEAR = (0xF0, 0x7A, 0x3A), 24       # Theme.qml's accent; the emulator's display keeps 5 to 6 bits a colour
+ACCENT, NEAR = (0xD9, 0x77, 0x57), 24       # Theme.qml's accent (Nina Live's); the emulator's display keeps 5 to 6 bits a colour
 # On the 1280x400 surface. Home is the selected launcher entry, so it alone has the accent.
 HOME, NEXT_ENTRY, EMPTY = [(20, 32), (85, 32), (52, 14)], (135, 20), (5, 5)
 
