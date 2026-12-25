@@ -1,0 +1,11 @@
+# E10, E11, E12 on agl-ivi-demo-qt-ivx-emu-20261225112949 (ivx-hmi 689c833, nina-car 6a2b8fd, meta-ivx 7f93685), 25 December 2026, 3 boots
+# ivx 3c568bb; scripts/ci emu --cases E10,E11,E12 --boots 3; on the machine: reports/emu/20261225T121020Z-agl-ivi-demo-qt-ivx-emu-20261225112949
+E10 boot 1: 11 checks, PASS
+E10 boot 2: 11 checks, PASS
+E10 boot 3: 11 checks, PASS
+E11 boot 1: 18 checks, PASS
+E11 boot 2: 18 checks, PASS
+E11 boot 3: 18 checks, PASS
+E12 boot 1: 22 checks, PASS
+E12 boot 2: 22 checks, PASS
+E12 boot 3: 22 checks, PASS
