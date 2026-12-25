@@ -5,6 +5,7 @@ IVXEMU_HOME, from the environment or from integration/emu/local.env (ignored by 
     vm/ivx-emu.wic, vm/bzImage-ivx-emu.bin   the shared emulator's image and kernel
     vm/run/                                  its overlay, sockets and logs
     pki/                                     the development CA (IVXEMU_PKI)
+    units/                                   the packs of units, with their keys (IVXEMU_UNITS)
     mender-admin.env, mender.crt             the local Mender server's token and certificate
                                              (IVXEMU_MENDER_ENV, IVXEMU_MENDER_CERT)
 

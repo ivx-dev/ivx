@@ -166,6 +166,16 @@ identity is not in the image, so the supervisor waits for it:
 The server tells devices apart by their network address, so each guest has one of its own, made from its run directory
 (`VmConfig.address`; `mac` sets another). Started afresh it is the same device with a new key, to be accepted again.
 
+That is a unit without a pack. A unit that nobody has to accept gets its identity before its first start, on this machine:
+
+    .venv/bin/python -m ivxemu.unit make car-1 car-2 --server 10.0.2.2   # or --list FILE; the server is told of each
+    .venv/bin/python -m ivxemu.unit image IMAGE.wic car-1                # IMAGE-car-1.wic, the pack on its boot partition
+
+The image needs meta-ivx-emu's package `ivx-unit`: its first start takes the pack (device id, the key for the server, Theia's key
+and certificate, the server's address and certificate) and removes it. The unit is then named by its device id, not its network
+address. `--server` is this machine's address as the unit sees it. Packs stay in `IVXEMU_UNITS` (default `units/`, 0700): the same
+name gives the same pack, so a card written again is the same unit. They hold private keys, as does an image with one in it.
+
 A side package (an rpm, here the AGL launcher without homescreen) goes through the agent:
 
     mender-artifact write module-image -T rpm --compatible-types ivx-emu \

@@ -1,0 +1,104 @@
+"""A unit's pack (ivxemu.unit): made once and kept, known to the server beforehand, on the first partition of the unit's image.
+CONTROLs: another key under the same id is refused; an image that is there is not written over; no key is printed."""
+import contextlib
+import io
+import os
+import pathlib
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from ivxemu import unit  # noqa: E402
+
+
+class Server:
+    """Mender's device list, as deviceauth's v2 calls show it."""
+    def __init__(self):
+        self.devices = []
+
+    def find(self, device_id):
+        return [d for d in self.devices if d["identity_data"] == {"device_id": device_id}]
+
+    def _req(self, method, path, body):
+        assert (method, path) == ("POST", "/api/management/v2/devauth/devices"), (method, path)
+        self.devices.append({"identity_data": body["identity_data"], "auth_sets": [{"pubkey": body["pubkey"], "status": "preauthorized"}]})
+
+
+class Unit(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.d = pathlib.Path(t.name)
+        (self.d / "server.crt").write_text("a certificate\n")
+        self.place = dict(units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt")
+
+    def make(self, name="car-1", server="192.0.2.10"):
+        return unit.make(name, server, **self.place)
+
+    def test_a_unit_keeps_its_identity(self):
+        a = self.make()
+        pack = self.d / "units/car-1/ivx-unit.tar"
+        first = pack.read_bytes()
+        self.assertEqual((a, first), (self.make(), pack.read_bytes()))
+        self.assertNotEqual(a, self.make("car-2"))
+        self.assertEqual(a, self.make(server="192.0.2.11"))          # only the address is another
+        with tarfile.open(pack) as t:
+            got = {m.name: t.extractfile(m).read().decode() for m in t}
+        self.assertEqual(sorted(got), ["device-id", "made", "mender.pem", "server", "server.crt", "sums", "theia-ca.crt", "theia.crt", "theia.key"])
+        self.assertEqual(got["server"], "192.0.2.11 docker.mender.io s3.docker.mender.io\n")
+        self.assertNotIn("PRIVATE", got["theia-ca.crt"] + got["theia.crt"])
+        text = subprocess.run(["openssl", "x509", "-noout", "-text"], input=got["theia.crt"], capture_output=True, text=True).stdout
+        self.assertIn(f"URI:theia:rig:{a}", text)
+        subprocess.run(["openssl", "verify", "-CAfile", str(self.d / "pki/ca.crt"), str(self.d / "units/car-1/theia.crt")], check=True, capture_output=True)
+        self.assertEqual(stat.S_IMODE((self.d / "units").stat().st_mode), 0o700)
+        for f in (self.d / "units/car-1").iterdir():
+            self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600, f)
+
+    def test_the_server_is_told_once(self):
+        s = Server()
+        self.make()
+        self.assertEqual(["preauthorized"] * 2, [unit.register(s, "car-1", self.d / "units") for _ in range(2)])
+        self.assertEqual(1, len(s.devices))
+        self.assertNotIn("PRIVATE", str(s.devices))
+        s.devices[0]["auth_sets"][0]["pubkey"] = "another"
+        self.assertRaises(RuntimeError, unit.register, s, "car-1", self.d / "units")
+
+    def test_bad_names_and_addresses(self):
+        for name, server in (("../x", "192.0.2.10"), ("", "192.0.2.10"), ("car-1", ""), ("car-1", "192.0.2.10 evil")):
+            self.assertRaises(ValueError, self.make, name, server)
+
+    def test_the_image_of_a_unit(self):
+        img = self.d / "base.wic"
+        with open(img, "wb") as f:
+            f.truncate(24 << 20)
+        subprocess.run(["/sbin/sfdisk", "-q", str(img)], input="label: gpt\nstart=2048,size=20480,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\nsize=8192\n", text=True, check=True)
+        subprocess.run(["mformat", "-i", f"{img}@@1048576", "-T", "20480", "-h", "16", "-s", "63"], check=True)
+        self.make()
+        before = img.read_bytes()
+        out = unit.into(img, "car-1", units=self.d / "units")
+        self.assertEqual(("base-car-1.wic", 0o600, before), (out.name, stat.S_IMODE(out.stat().st_mode), img.read_bytes()))
+        self.assertEqual((self.d / "units/car-1/ivx-unit.tar").read_bytes(),
+                         subprocess.run(["mtype", "-i", f"{out}@@1048576", "::ivx-unit.tar"], capture_output=True, check=True).stdout)
+        self.assertRaises(FileExistsError, unit.into, img, "car-1", units=self.d / "units")
+
+    def test_the_command_prints_no_key_and_goes_on(self):
+        s, out, err = Server(), io.StringIO(), io.StringIO()
+        (self.d / "list").write_text("car-1\nBAD\ncar-2\n")
+        whole = unit.make
+        with mock.patch.object(unit.fleet, "Mender", lambda: s), mock.patch.object(unit, "make", lambda n, a: whole(n, a, **self.place)), \
+                mock.patch.object(unit, "register", lambda m, n: Unit.reg(m, n, self.d / "units")), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(1, unit.main(["make", "--list", str(self.d / "list"), "--server", "192.0.2.10"]))
+        self.assertEqual(["car-1", "car-2"], [line.split()[0] for line in out.getvalue().splitlines()])
+        self.assertNotIn("KEY", out.getvalue() + err.getvalue())
+
+    reg = staticmethod(unit.register)
+
+
+if __name__ == "__main__":
+    unittest.main()

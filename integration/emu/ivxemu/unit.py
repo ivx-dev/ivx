@@ -1,0 +1,157 @@
+"""ivxemu.unit: a unit's identity, made on this machine before the unit's first start (nobody accepts anything by hand).
+
+    python -m ivxemu.unit make NAME... [--list FILE]     # packs for one unit or for hundreds, known to the Mender server
+    python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
+
+A pack is one tar file: the unit's device id (a UUID), its key for Mender's server, its key and certificate for Theia (signed by the
+CA of ivxemu.pki, whose key stays here), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu)
+takes it from the boot partition and removes it. The server is told beforehand (preauthorize) with {"device_id": ...}, as the
+ground station does it, and accepts the unit at its first call.
+
+A unit keeps its pack (IVXEMU_UNITS, 0700): the same NAME gives the same pack, so a card written again is the same unit. Two
+cards with one pack that run at once are one unit twice. A pack and an image with one are secrets of this machine. No key is printed.
+"""
+import argparse
+import io
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+import uuid
+
+from ivxemu import fleet, pki
+from ivxemu.places import place
+
+UNITS = place("IVXEMU_UNITS", "units")
+SERVER = os.environ.get("IVXEMU_UNIT_SERVER", "")          # the server's address as the unit sees it
+NAMES = "docker.mender.io s3.docker.mender.io"             # what the server's certificate is made for
+PACK = "ivx-unit.tar"
+
+
+def _public(key):
+    return pki._openssl("pkey", "-in", str(key), "-pubout").decode()
+
+
+def _tar(files):
+    """The same bytes for the same files."""
+    files = dict(files)
+    files["sums"] = "".join(f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files)).encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.USTAR_FORMAT) as t:
+        for n in sorted(files):
+            i = tarfile.TarInfo(n)
+            i.size, i.mode = len(files[n]), 0o600
+            t.addfile(i, io.BytesIO(files[n]))
+    return out.getvalue()
+
+
+def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
+    """The unit's pack, made if it has none; the keys and the id stay when only the server's address is another. Returns its device id."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name):
+        raise ValueError(f"no name for a unit: {name!r} (a-z, 0-9, -)")
+    if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", server or ""):
+        raise ValueError("the server's address as the unit sees it: --server A.B.C.D")
+    units.mkdir(parents=True, exist_ok=True)
+    os.chmod(units, 0o700)
+    d = units / name
+    old = os.umask(0o077)
+    try:
+        if not d.exists():
+            new = units / f".{name}.new"
+            shutil.rmtree(new, ignore_errors=True)
+            new.mkdir()
+            ident = str(uuid.uuid4())
+            pki._openssl("genpkey", "-algorithm", "ED25519", "-out", str(new / "mender.pem"))
+            pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
+            csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
+            crt = pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir)
+            (new / "theia.crt").write_bytes(crt)
+            (new / "made").write_text(f"{int(time.time())}\n")
+            (new / "device-id").write_text(ident + "\n")
+            new.rename(d)                                   # whole or not at all
+        files = {n: (d / n).read_bytes() for n in ("device-id", "made", "mender.pem", "theia.key", "theia.crt")}
+        files["theia-ca.crt"] = pki.ensure_ca(pki_dir).read_bytes()
+        files["server"] = f"{server} {NAMES}\n".encode()
+        files["server.crt"] = pathlib.Path(server_crt or fleet.MENDER_CERT).read_bytes()
+        (d / f"{PACK}.new").write_bytes(_tar(files))
+        (d / f"{PACK}.new").rename(d / PACK)
+    finally:
+        os.umask(old)
+    return (d / "device-id").read_text().strip()
+
+
+def register(mender, name, units=UNITS):
+    """The server knows the unit's key: told now, or already. Returns the unit's status there."""
+    ident, key = (units / name / "device-id").read_text().strip(), _public(units / name / "mender.pem")
+    for dev in mender.find(device_id=ident):
+        for a in dev["auth_sets"]:
+            if a["pubkey"].split() == key.split() and a["status"] in ("accepted", "preauthorized"):
+                return a["status"]
+        raise RuntimeError(f"{name}: the server has this device id with another key, or refused it")
+    mender._req("POST", "/api/management/v2/devauth/devices", {"identity_data": {"device_id": ident}, "pubkey": key})
+    return "preauthorized"
+
+
+def into(image, name, out=None, units=UNITS):
+    """A copy of the image with the unit's pack on its first partition. Needs mtools, no root, no mount."""
+    image = pathlib.Path(image)
+    if image.suffix != ".wic":
+        raise ValueError("a .wic file is needed: unpack a compressed one, or qemu-img convert -O raw a .vmdk")
+    out = pathlib.Path(out or image.with_name(f"{image.stem}-{name}.wic"))
+    if out.exists():
+        raise FileExistsError(f"{out} is there already")
+    table = json.loads(subprocess.run(["/sbin/sfdisk", "-J", str(image)], check=True, capture_output=True).stdout)["partitiontable"]
+    at = min(p["start"] for p in table["partitions"]) * table.get("sectorsize", 512)
+    new = out.with_name(out.name + ".new")
+    old = os.umask(0o077)
+    try:
+        subprocess.run(["cp", "--sparse=always", "--reflink=auto", "--no-preserve=mode", str(image), str(new)], check=True)
+        os.chmod(new, 0o600)
+        subprocess.run(["mcopy", "-o", "-i", f"{new}@@{at}", str(units / name / PACK), f"::{PACK}"], check=True)
+        back = subprocess.run(["mtype", "-i", f"{new}@@{at}", f"::{PACK}"], check=True, capture_output=True).stdout
+        if back != (units / name / PACK).read_bytes():
+            raise RuntimeError("the pack on the image is not the pack")
+        new.rename(out)
+    finally:
+        os.umask(old)
+        new.unlink(missing_ok=True)
+    return out
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m ivxemu.unit", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("make", help="packs for units, and the server told")
+    m.add_argument("names", nargs="*")
+    m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
+    m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
+    i = sub.add_parser("image", help="the image for one unit")
+    i.add_argument("image", type=pathlib.Path)
+    i.add_argument("name")
+    i.add_argument("--out", type=pathlib.Path)
+    a = p.parse_args(argv)
+    if a.cmd == "image":
+        print(into(a.image, a.name, a.out))
+        print(f"one card at a time: two that run with the pack of {a.name} are one unit twice", file=sys.stderr)
+        return 0
+    names = a.names + ([n.strip() for n in a.list.read_text().splitlines() if n.strip()] if a.list else [])
+    if not names or len(set(names)) != len(names):
+        p.error("no unit named, or one twice")
+    server, bad = fleet.Mender(), 0
+    for n in names:                                         # one that fails does not stop the others; asked again, it goes on
+        try:
+            print(n, make(n, a.server), register(server, n), flush=True)
+        except (ValueError, RuntimeError, OSError) as e:
+            bad += 1
+            print(n, "FAILED:", e, file=sys.stderr, flush=True)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
