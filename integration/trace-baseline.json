@@ -1,0 +1,40 @@
+{
+ "recorded_on_a_subject": [
+  "g3.md|Nina's plugins are installed and served in the image, and she does the car's deeds through them"
+ ],
+ "pass_without_a_named_record": [
+  "g0.md|AC04 Theia as a Bazel module, real runtime path",
+  "g0.md|AC07 reproducible, explicit gate status",
+  "g0.md|T01 native TIPC",
+  "g0.md|T02 simulated AGL gRPC",
+  "g0.md|T04 exclusive lifecycle ownership",
+  "g0.md|T06 one candidate",
+  "g2.md|AUD-T01 to T05, T07, T12 to T15, T33",
+  "g2.md|AUD-T06 a pause in a call",
+  "g2.md|AUD-T25 WirePlumber restarts",
+  "g2.md|AUD-T26 the audio service is killed",
+  "g3.md|The external conversation loop preserved"
+ ],
+ "unheadered_evidence": [
+  "integration/evidence/0e6dfd6/checks.txt",
+  "integration/evidence/8ae66c8/hosted/theia-per-etcd-outage.txt",
+  "integration/evidence/946bb3f/hosted/theia-per-etcd-outage.txt",
+  "integration/evidence/m1-m2-20261224/e12.txt",
+  "integration/evidence/m1-m2-20261224/image-000521.txt",
+  "integration/evidence/m1-m2-20261224/image-012907.txt",
+  "integration/evidence/m1-m2-20261224/image-015306.txt",
+  "integration/evidence/m1-m2-20261224/image-022009.txt",
+  "integration/evidence/m1-m2-20261224/image-070006.txt",
+  "integration/evidence/m1-m2-20261224/image-082235.txt",
+  "integration/evidence/m1-m2-20261224/image-095508.txt",
+  "integration/evidence/m1-m2-20261224/image-112949.txt",
+  "integration/evidence/m1-m2-20261224/image-224320.txt",
+  "integration/evidence/m1-m2-20261224/ivx-hmi.txt",
+  "integration/evidence/m1-m2-20261224/ivx.txt",
+  "integration/evidence/m1-m2-20261224/t07.txt",
+  "integration/evidence/m1-m2-20261225/dials-in-a-guest.txt",
+  "integration/evidence/m1-m2-20261225/image-112949-ivx-image.txt",
+  "integration/evidence/m1-m2-20261225/ivx-hmi.txt",
+  "integration/evidence/m1-m2-20261225/ivx.txt"
+ ]
+}

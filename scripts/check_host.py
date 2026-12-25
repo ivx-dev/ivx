@@ -101,6 +101,8 @@ def host(root, src, evidence, run_dir):
     # The current contract profile gives the check addresses that are deployed (scripts/ci remote).
     run("addresses", [sys.executable, "scripts/check_addresses.py", root, src / "ivx-hmi", api2])
     run("register", [sys.executable, "validation/check_register.py"], docs)
+    # Every id a ledger names is in a register; every PASS names a record that exists (IVX-VAL-002 R1).
+    run("trace", [sys.executable, "integration/trace.py", root, docs, src / "ivx-hmi"])
     run("fm", [sys.executable, "research/infotainment/check_radio.py"], docs)
     for repo in ["ivx-device", "meta-ivx", "meta-ivx-bsp"]:
         run(repo, ["scripts/ci", "host"], src / repo)
