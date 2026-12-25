@@ -34,9 +34,29 @@ CHECKS = 9
 
 AUDIOD = "ivx-audiod"
 
+# The tone's first second falls out of the guest's sound while the guest still starts (its screens and Nina load until
+# some seconds after ssh answers): 17 of 18 boots failed so when this case ran first, on images that pass after E02
+# (ivx-image, s-5d62e618, 24 December). So the case waits for CALM seconds in a row with the processors at least IDLE
+# per cent idle. A guest that is not calm within SETTLE seconds is judged as it is: an image always busy is a finding.
+CALM, IDLE, SETTLE = 3, 80, 45
+SETTLED = (f"n=0; s=0; read _ a b c d e f g h _ < /proc/stat; t0=$((a+b+c+d+e+f+g+h)); i0=$((d+e)); "
+           f"while [ $s -lt {SETTLE} ] && [ $n -lt {CALM} ]; do sleep 1; s=$((s+1)); "
+           f"read _ a b c d e f g h _ < /proc/stat; t=$((a+b+c+d+e+f+g+h)); i=$((d+e)); "
+           f"p=$((100*(i-i0)/(t-t0+1))); t0=$t; i0=$i; echo idle $p; "
+           f"if [ $p -ge {IDLE} ]; then n=$((n+1)); else n=0; fi; done; [ $n -ge {CALM} ]")
+
 
 def run(ctx):
     return judge(ctx)
+
+
+def settle(t, rec):
+    """Wait until the guest has finished starting; what was seen, for the record. Never a verdict by itself."""
+    rc, out, _ = t.ssh(rec, SETTLED, timeout=SETTLE + 30)
+    idle = [ln.split()[1] for ln in out.splitlines() if ln.startswith("idle ")]
+    rec.note("target", f"{'calm' if rc == 0 else f'NOT calm in {SETTLE} s, judged as it is'} after {len(idle)} s; "
+                       f"idle per cent each second: {' '.join(idle)}")
+    return rc == 0
 
 
 def audiod_quiet(t, rec):
@@ -67,6 +87,7 @@ def judge(ctx):
     """The tool's run and the duck read from the target's recorded sound (E03 on the VM's card, E04 on the board's
     sink monitor): one judgement for both."""
     tool, t, rec = ctx.artifacts["aud-graph-check"], ctx.target, ctx.rec
+    settle(t, rec)
     mark = t.speaker_mark(rec)
     if mark is None:
         return Outcome(NOT_RUN, f"target {t.name} gave no recording of its sound")

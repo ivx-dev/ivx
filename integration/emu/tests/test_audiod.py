@@ -114,6 +114,24 @@ class AudiodTest(unittest.TestCase):
         self.assertFalse(c[0]["pass"])
         self.assertIn("after: not active", c[0]["detail"])
 
+    def test_waits_for_the_guest_before_anything_else(self):
+        t = Target()
+        judged(t)
+        self.assertEqual(t.log[0], e03_duck.SETTLED)
+
+    def test_control_a_guest_never_calm_is_judged_all_the_same(self):
+        class Busy(Target):
+            def ssh(self, rec, cmd, timeout=None):
+                if cmd == e03_duck.SETTLED:
+                    self.log.append(cmd)
+                    return 1, "idle 3\n" * e03_duck.SETTLE, ""
+                return super().ssh(rec, cmd, timeout)
+
+        t = Busy()
+        o = judged(t)
+        self.assertTrue([x for x in t.log if "--out" in x])
+        self.assertEqual(o.status, "FAIL")     # this stand-in gives no sound: a red check, never NOT_RUN
+
 
 if __name__ == "__main__":
     unittest.main()

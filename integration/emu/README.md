@@ -67,6 +67,11 @@ The default was twice the cores (64) until 23 December. On image 20261222232518,
 count (ivx-controller, s-223d3b6a), until the highest load with three clean boots is measured. That waits for the
 second writer of the radio's StreamMute to be gone (s-231e13df).
 
+**The guest's own load.** The screens and Nina go on loading for some seconds after ssh answers, and sound played then
+falls out. E03 therefore waits for three calm seconds in a row (80 % idle), 45 s at most, and writes down each second; a
+guest that is never calm is judged as it is. Run alone on 20261225082235, 25 December, load 2 to 3 on the machine: 1 of 6
+boots passed without the wait, 6 of 6 with it (5 to 26 s waited).
+
 ## Evidence
 
 ```
