@@ -9,8 +9,7 @@ prefix: 0xd0495
 # state: `given` = a model may declare it; `reserved` = held, no model may declare it yet.
 # package: the one Artheia package whose node may have instance 0; null = not fixed here.
 roles:
-  - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: system.vehicle_observer, for: "Vehicle Observer, reads the Databroker (s-e069938d)"}
-  - {type: 0xd0495202, role: capability-gateway, instances: zero, state: given, package: system.vehicle_observer, for: "The way back to the vehicle, in the observer's process (s-e069938d)"}
+  - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: system.vehicle_observer, for: "Vehicle Observer: the car's place, state and seats, of the Databroker (s-e069938d)"}
   - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
   - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: system.ivi_core, for: "IVI Core and, in its process, the plugins' view nodes"}
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
@@ -64,6 +63,7 @@ nodes:
 
 # Never given again. `first` to `last`, both included.
 retired:
+  - {first: 0xd0495202, last: 0xd0495202, was: "The capability gateway, the way back to the vehicle in the observer's process. Now the plugin that has the signals sets them (IVX-VEH-002 section 2)"}
   - {first: 0xd0495000, last: 0xd04950df, was: "Drafts of s-9cfbb379: a plugin's node, 5000 + its number. Now role plugin"}
   - {first: 0xd04950e0, last: 0xd04950ff, was: "Drafts: examples and tests (50e1 audio, now role audio; 50e2 Nina, 50e3 air source, 50e4 experience layer)"}
   - {first: 0xd0495100, last: 0xd04951df, was: "Drafts of s-9cfbb379: a plugin's view node, 5100 + its number. Now role ivi-core"}
@@ -73,6 +73,6 @@ retired:
 # What may be set in the vehicle, and who sets it: one program for each path, and it alone has a token for it. `code`: the
 # folder of ivx-hmi with its table (vehicle/link/Readings.h). Everybody else asks that program (IVX-VEH-002 section 2).
 vehicle:
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature, set_by: capability-gateway, code: vehicle}
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Passenger.Temperature, set_by: capability-gateway, code: vehicle}
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed, set_by: capability-gateway, code: vehicle}
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature, set_by: hvac, code: plugins/hvac}
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Passenger.Temperature, set_by: hvac, code: plugins/hvac}
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed, set_by: hvac, code: plugins/hvac}

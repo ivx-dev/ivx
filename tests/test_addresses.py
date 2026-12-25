@@ -227,11 +227,11 @@ class Vehicle(unittest.TestCase):
             return "\n".join(check_vehicle(Ledger(ledger), [Path(tmp)])[0])
 
     def test_the_writer_of_the_ledger(self):
-        self.assertEqual(self.problems({"vehicle/Cabin.h": self.ROW % (self.FAN, "true"), "x.scope": f"# its own\ngroup:theia\nactuate:{self.FAN}\n"}), "")
+        self.assertEqual(self.problems({"plugins/hvac/Signals.h": self.ROW % (self.FAN, "true"), "x.scope": f"# its own\ngroup:theia\nactuate:{self.FAN}\n"}), "")
 
     def test_a_second_writer(self):
-        self.assertIn("is set by capability-gateway alone, in vehicle/", self.problems({"plugins/hvac/apps/Air.cc": self.ROW % (self.FAN, "true")}))
-        self.assertIn("is set by capability-gateway alone", self.problems({"vehicles/Air.cc": (self.ROW % (self.FAN, "true")).replace("Kind", "ivx::vehicle::Kind").replace(", ", ",\n ")}))
+        self.assertIn("is set by hvac alone, in plugins/hvac/", self.problems({"vehicle/Air.cc": self.ROW % (self.FAN, "true")}))
+        self.assertIn("is set by hvac alone", self.problems({"plugins/hvac2/Air.cc": (self.ROW % (self.FAN, "true")).replace("Kind", "ivx::vehicle::Kind").replace(", ", ",\n ")}))
 
     def test_who_reads_or_tests_is_no_writer(self):
         self.assertEqual(self.problems({"plugins/a.h": self.ROW % (self.FAN, "false"), "plugins/b.h": f'{{"{self.FAN}", Kind::Whole, 0, 100}},',
@@ -247,15 +247,15 @@ class Vehicle(unittest.TestCase):
         self.assertEqual(self.problems({"vehicle.scope": "read provide actuate", "reader.scope": "read"}), "")
 
     def test_a_row_that_cannot_be_read(self):
-        found = self.problems({"vehicle/link/Readings.h": "", "vehicle/Cabin.h": self.ROW % (self.FAN, "kMaySet")})
-        self.assertIn(f"no row in vehicle/ sets {self.FAN}", found)
-        self.assertNotIn(self.FAN, self.problems({"vehicle/link/Readings.h": "", "vehicle/Cabin.h": self.ROW % (self.FAN, "true")}))
+        found = self.problems({"vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "kMaySet")})
+        self.assertIn(f"no row in plugins/hvac/ sets {self.FAN}", found)
+        self.assertNotIn(self.FAN, self.problems({"vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "true")}))
 
     def test_the_ledgers_own_rows(self):
-        row = "  - {path: " + self.FAN + ", set_by: capability-gateway, code: vehicle}\n"
+        row = "  - {path: " + self.FAN + ", set_by: hvac, code: plugins/hvac}\n"
         self.assertEqual(TEXT.count(row), 1)
         for new, words in ((row * 2, "is given twice"), (row.replace(".FanSpeed", ".*"), "is not the path of one signal"),
-                           (row.replace("capability-gateway", "nobody"), "which is no role and no plugin")):
+                           (row.replace("hvac,", "nobody,"), "which is no role and no plugin")):
             self.assertRegex("\n".join(Ledger(TEXT.replace(row, new)).problems), words)
 
 
