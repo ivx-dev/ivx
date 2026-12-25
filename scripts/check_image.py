@@ -62,7 +62,8 @@ def theia_files(directory, pins):
 
 # Recipes that build our own sources, and the lock's name for each: the lock alone says
 # which commit goes into an image; the SRCREV in a recipe is for a build without ivx.
-OWN = {"ivx-hmi": "ivx-hmi", "ivx-plugin-tool": "ivx-hmi", "theia-node": "theia", "artheia-native": "artheia"}
+OWN = {"ivx-hmi": "ivx-hmi", "ivx-plugin-tool": "ivx-hmi", "ivx-nina-view": "ivx-hmi",
+       "theia-node": "theia", "artheia-native": "artheia"}
 
 
 def settings(target, work, theia, lock):

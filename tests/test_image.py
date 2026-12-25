@@ -70,6 +70,7 @@ class Image(unittest.TestCase):
         # The lock's commits, not a recipe's own.
         for text in (emu, pi4):
             self.assertIn(f'SRCREV:pn-ivx-hmi = "{"i" * 40}"\n', text)
+            self.assertIn(f'SRCREV:pn-ivx-nina-view = "{"i" * 40}"\n', text)
             self.assertIn(f'SRCREV:pn-theia-node = "{"t" * 40}"\n', text)
         self.assertNotIn("ivx-emu.inc", pi4)
 
