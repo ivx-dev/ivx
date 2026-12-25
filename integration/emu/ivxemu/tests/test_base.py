@@ -11,9 +11,9 @@ import pytest
 from ivxemu import fleet, pki
 
 # The master role's executor tree (manifest.services.rig): nm, fw and tsync are not started
-# at boot (run_on_start false), every other service is.
+# at boot (run_on_start false), every other service is. vucm, which Theia before 68018993 has too, is not asked for.
 STARTED = ["com", "crypto", "diag", "idsm", "log", "osi", "per", "phm", "rds", "shwa", "sm",
-           "ucm", "vucm"]
+           "ucm"]
 
 
 def sh(emu, cmd):
