@@ -51,7 +51,7 @@ plugins:
   - {id: 21, name: fm-radio, prefix: fm, package: system.fm_radio}     # no view: the native FM service alone, a stand-in tuner (IVX-INF 4.2), in no image; ivx-hmi plugins/fm_radio
   - {id: 22, name: profile, prefix: profile, package: system.profile}     # no view: the service alone, the active profile and its epoch (IVX-INF 4.6, IVX-SEC 4.1), behind IVX_PROFILES, in no image; ivx-hmi plugins/profile
   - {id: 23, name: diagnostics, prefix: diagnostics, package: system.diagnostics}
-  - {id: 24, name: car-manual, prefix: manual, package: null}
+  - {id: 24, name: car-manual, prefix: manual, package: system.car_manual}     # ivx-manual-plugin, a repository of its own
   - {id: 25, name: cabin-management, prefix: cabin, package: system.cabin_management}     # "Cabin" on the screen; id 2 is her rules and another thing
   - {id: 26, name: nina-question, prefix: question, package: system.nina_question}     # her question to the person, as a card of the shell; ivx-controller, 25 December 2026
   # From 65001 on: plugins that exist in tests only and are never installed.
