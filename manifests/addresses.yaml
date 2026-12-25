@@ -27,7 +27,7 @@ roles:
 # `prefix`: every tool that Nina has of the plugin, and every verb of its port, is PREFIX_something. null: it has none.
 plugins:
   - {id: 1, name: web-radio, prefix: radio, package: system.web_radio}
-  - {id: 2, name: cabin, prefix: cabin, package: null}     # her rules of who may ask what; the device is hvac
+  - {id: 2, name: cabin, prefix: null, package: null}     # her rules of who may ask what: no tool in any image; its prefix is 25's since 25 December 2026
   - {id: 3, name: hvac, prefix: hvac, package: system.hvac}
   - {id: 4, name: climate, prefix: climate, package: null}
   - {id: 5, name: weather, prefix: weather, package: system.weather}
@@ -52,7 +52,7 @@ plugins:
   - {id: 22, name: profile, prefix: profile, package: system.profile}     # no view: the service alone, the active profile and its epoch (IVX-INF 4.6, IVX-SEC 4.1), behind IVX_PROFILES, in no image; ivx-hmi plugins/profile
   - {id: 23, name: diagnostics, prefix: diagnostics, package: system.diagnostics}
   - {id: 24, name: car-manual, prefix: manual, package: null}
-  - {id: 25, name: cabin-management, prefix: null, package: system.cabin_management}     # "Cabin" on the screen; no tools for Nina yet, so no prefix; id 2 is her rules and another thing
+  - {id: 25, name: cabin-management, prefix: cabin, package: system.cabin_management}     # "Cabin" on the screen; id 2 is her rules and another thing
   - {id: 26, name: nina-question, prefix: question, package: system.nina_question}     # her question to the person, as a card of the shell; ivx-controller, 25 December 2026
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
