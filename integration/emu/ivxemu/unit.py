@@ -1,6 +1,7 @@
 """ivxemu.unit: a unit's identity, made on this machine before the unit's first start (nobody accepts anything by hand).
 
     python -m ivxemu.unit make NAME... [--list FILE]     # packs for one unit or for hundreds, known to the Mender server
+    python -m ivxemu.unit make NAME --wifi FOLDER        # and the Wi-Fi of that one board, as its ConnMan kept it
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
 
 A pack is one tar file: the unit's device id (a UUID), its key for Mender's server, its key and certificate for Theia (signed by the
@@ -36,6 +37,7 @@ GS_URL = os.environ.get("IVXEMU_GS_URL", "http://localhost:8088")
 GS_KEY_FILE = os.environ.get("IVXEMU_GS_KEY_FILE", "")
 NAMES = "docker.mender.io s3.docker.mender.io"             # what the server's certificate is made for
 PACK = "ivx-unit.tar"
+WIFI = r"wifi_[0-9a-f]{12}_([0-9a-f]{2}){1,32}_managed_psk"
 
 
 def _public(key):
@@ -80,6 +82,7 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             (new / "device-id").write_text(ident + "\n")
             new.rename(d)                                   # whole or not at all
         files = {n: (d / n).read_bytes() for n in ("device-id", "made", "mender.pem", "theia.key", "theia.crt")}
+        files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
         files["theia-ca.crt"] = pki.ensure_ca(pki_dir).read_bytes()
         files["server"] = f"{server} {NAMES}\n".encode()
         files["server.crt"] = pathlib.Path(server_crt or fleet.MENDER_CERT).read_bytes()
@@ -88,6 +91,34 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
     finally:
         os.umask(old)
     return (d / "device-id").read_text().strip()
+
+
+def wifi(name, folder, units=UNITS):
+    """The Wi-Fi networks that ConnMan kept on this very board (FOLDER/<service>/settings; a service is named after the board's own
+    wireless address), for the unit's pack; those it had are replaced. The pack then has their passwords. Returns how many."""
+    d, new, kept = units / name, units / name / ".wifi.new", {}
+    for one in sorted(pathlib.Path(folder).glob("wifi_*/settings")):
+        service = one.parent.name
+        if not re.fullmatch(WIFI, service):
+            raise ValueError("a folder that is no Wi-Fi network with a password")
+        lines = one.read_text().splitlines()
+        if f"[{service}]" not in lines or not any(line.startswith("Passphrase=") for line in lines):
+            raise ValueError("a network's settings are not its own, or have no password")
+        # ConnMan removes, at its start, a network that a .config file once brought and that has that file no more.
+        kept[service] = "\n".join(line for line in lines if not line.startswith("Config.")) + "\n"
+    if not kept:
+        raise ValueError(f"no Wi-Fi network in {folder}")
+    old = os.umask(0o077)
+    try:
+        shutil.rmtree(new, ignore_errors=True)
+        for service, text in kept.items():
+            (new / service).mkdir(parents=True)
+            (new / service / "settings").write_text(text)
+        shutil.rmtree(d / "wifi", ignore_errors=True)
+        new.rename(d / "wifi")
+    finally:
+        os.umask(old)
+    return len(kept)
 
 
 def register(mender, name, units=UNITS):
@@ -159,6 +190,7 @@ def main(argv=None):
     m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
     m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
     m.add_argument("--by", choices=["mender", "ground-station"], default="mender", help="who tells the server")
+    m.add_argument("--wifi", type=pathlib.Path, metavar="FOLDER", help="the networks that ConnMan kept on this one board")
     i = sub.add_parser("image", help="the image for one unit")
     i.add_argument("image", type=pathlib.Path)
     i.add_argument("name")
@@ -171,9 +203,14 @@ def main(argv=None):
     names = a.names + ([n.strip() for n in a.list.read_text().splitlines() if n.strip()] if a.list else [])
     if not names or len(set(names)) != len(names):
         p.error("no unit named, or one twice")
+    if a.wifi and len(names) != 1:
+        p.error("--wifi is of one board")
     server, bad = fleet.Mender() if a.by == "mender" else None, 0
     for n in names:                                         # one that fails does not stop the others; asked again, it goes on
         try:
+            if a.wifi:
+                make(n, a.server)
+                wifi(n, a.wifi)
             print(n, make(n, a.server), register(server, n) if server else register_gs(n), flush=True)
         except (ValueError, RuntimeError, OSError) as e:
             bad += 1

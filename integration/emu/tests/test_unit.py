@@ -44,6 +44,28 @@ class Unit(unittest.TestCase):
     def make(self, name="car-1", server="192.0.2.10"):
         return unit.make(name, server, **self.place)
 
+    def test_a_boards_wifi(self):
+        self.make()
+        service = "wifi_020000000001_" + "Invented".encode().hex() + "_managed_psk"
+        said = f"[{service}]\nName=Invented\nFavorite=true\nAutoConnect=true\nPassphrase=not-a-real-one\n"
+        kept = self.d / "kept" / service
+        kept.mkdir(parents=True)
+        (kept / "settings").write_text(said + "Config.file=x\nConfig.ident=service_x\n")
+        self.assertEqual(unit.wifi("car-1", self.d / "kept", units=self.place["units"]), 1)
+        a = self.make()
+        with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
+            self.assertEqual(t.extractfile(f"wifi/{service}/settings").read().decode(), said)     # ConnMan would remove one with Config.file
+            self.assertIn(f"  wifi/{service}/settings\n", t.extractfile("sums").read().decode())
+        self.assertEqual(stat.S_IMODE((self.d / f"units/car-1/wifi/{service}/settings").stat().st_mode), 0o600)
+        self.assertEqual(a, self.make())
+        self.make("car-2")                                           # another unit has none of it
+        self.assertNotIn(b"wifi", (self.d / "units/car-2/ivx-unit.tar").read_bytes())
+        (kept / "settings").write_text(said.replace(service, "wifi_x"))
+        for bad in (self.d / "kept", self.d / "nothing"):            # CONTROL: refused, and what the unit had stays
+            with self.assertRaises(ValueError):
+                unit.wifi("car-1", bad, units=self.place["units"])
+        self.assertEqual((self.d / f"units/car-1/wifi/{service}/settings").read_text(), said)
+
     def test_a_unit_keeps_its_identity(self):
         a = self.make()
         pack = self.d / "units/car-1/ivx-unit.tar"
