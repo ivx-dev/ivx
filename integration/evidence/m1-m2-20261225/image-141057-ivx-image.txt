@@ -1,0 +1,42 @@
+# ivx-evidence 1
+case: the emulator rig's cases E01, E02, E03, E05, E06, E08, E09 on the ordinary image after M1's closing
+result: PASS 21/21
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=d090c9a ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 14:32:51 to 14:36:27 UTC (pascal)
+ran-by: ivx-image
+stimulus: scripts/ci emu --cases E01,E02,E03,E05,E06,E08,E09: three cold boots, every case at each
+
+Seven cases at three boots each. The run's own folder on the machine: reports/emu/20261225T143251Z-agl-ivi-demo-qt-ivx-emu-20261225141057
+
+boot 1 E01: PASS
+boot 2 E01: PASS
+boot 3 E01: PASS
+E01 PASS, 3 of 3 boots
+boot 1 E02: PASS
+boot 2 E02: PASS
+boot 3 E02: PASS
+E02 PASS, 3 of 3 boots
+boot 1 E03: PASS own x0.5, ducked x0.125, restored x0.5
+boot 2 E03: PASS own x0.5, ducked x0.125, restored x0.5
+boot 3 E03: PASS own x0.5, ducked x0.125, restored x0.5
+E03 PASS, 3 of 3 boots
+boot 1 E05: PASS
+boot 2 E05: PASS
+boot 3 E05: PASS
+E05 PASS, 3 of 3 boots
+boot 1 E06: PASS
+boot 2 E06: PASS
+boot 3 E06: PASS
+E06 PASS, 3 of 3 boots
+boot 1 E08: PASS
+boot 2 E08: PASS
+boot 3 E08: PASS
+E08 PASS, 3 of 3 boots
+boot 1 E09: PASS
+boot 2 E09: PASS
+boot 3 E09: PASS
+E09 PASS, 3 of 3 boots
+
+NOT_RUN here: E04 (the board's), E07 (needs ivx-hmi's scenarios program), E10 to E12 (ivx), E13 and E14 (later).
