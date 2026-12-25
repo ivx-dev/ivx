@@ -54,6 +54,21 @@ class Trace(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("trace: 0 problems", out)
 
+    def test_matrix_out_of_date(self):
+        rows = ["| HMI-T25 from outside | — | **PASS** | [the run](evidence/run1/hmi-t25.txt) |"]
+        (self.root / "integration/m6-subset.md").write_text("| Id | What |\n|---|---|\n| HMI-T25 | from outside |\n")
+        self.ledger(rows)
+        with redirect_stdout(io.StringIO()):
+            tr.main([str(self.root), str(self.docs), str(self.hmi), "--matrix", str(self.root / "integration/matrix.md")])
+        matrix = (self.root / "integration/matrix.md").read_text()
+        self.assertIn("| HMI-T25 | NOT_RUN | PASS (g1.md) |", matrix)
+        code, out = self.ledger(rows)
+        self.assertEqual(code, 0, out)
+        (self.root / "integration/matrix.md").write_text(matrix.replace("PASS (g1.md)", "NOT_RUN"))
+        code, out = self.ledger(rows)
+        self.assertEqual(code, 1)
+        self.assertIn("integration/matrix.md is not what the ledgers and m6-subset.md give", out)
+
     def test_unknown_id(self):
         code, out = self.ledger(["| EXP-T99 made up | NOT_RUN | — | |"])
         self.assertEqual(code, 1)

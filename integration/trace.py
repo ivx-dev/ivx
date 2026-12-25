@@ -283,7 +283,11 @@ def main(argv):
     print(f"PASS rows recorded on a subject: {len(on_subject)}; PASS rows naming no record: {len(unreferenced)}; "
           f"evidence files without the header: {len(plain)} (each list only shrinks)")
     if matrix_out:
-        write_matrix(root, Path(matrix_out), known, seen)
+        Path(matrix_out).write_text(make_matrix(root, known, seen))
+    elif (root / "integration/matrix.md").exists() and \
+            (root / "integration/matrix.md").read_text() != make_matrix(root, known, seen):
+        problems.append("integration/matrix.md is not what the ledgers and m6-subset.md give: "
+                        "run trace.py ROOT DOCS HMI --matrix integration/matrix.md and commit it")
     if "--write-baseline" in argv:  # only to begin the lists; afterwards they are only shortened by hand
         baseline_file.write_text(json.dumps({"recorded_on_a_subject": sorted(on_subject),
                                              "pass_without_a_named_record": sorted(unreferenced),
@@ -296,7 +300,7 @@ def main(argv):
     return 1 if problems else 0
 
 
-def write_matrix(root, out, known, seen):
+def make_matrix(root, known, seen):
     subset_file = root / "integration/m6-subset.md"
     ids = re.findall(r"^\| ((?:SW T\d|[A-Z0-9-]+-(?:T|IT)\d{2})) \|", subset_file.read_text(), re.M) if subset_file.exists() \
         else sorted(known)
@@ -306,7 +310,7 @@ def write_matrix(root, out, known, seen):
     for i in ids:
         row = [" ".join(f"{s} ({w.split(':')[0]})" for s, w in seen.get((i, t), {}).items()) or "NOT_RUN" for t in tiers]
         lines.append(f"| {i} | " + " | ".join(row) + " |")
-    out.write_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":
