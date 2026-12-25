@@ -1,0 +1,28 @@
+# ivx-evidence 1
+case: the emulator rig's cases E10, E11, E12 on the ordinary image after M1's closing
+result: PASS 9/9
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=800a9b2 ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 14:38:25 to about 14:59 UTC (pascal)
+ran-by: ivx
+stimulus: scripts/ci emu --cases E10,E11,E12 --boots 3: cold boots, every case at each; then E12 --boots 1 twice
+
+Eight passes in the run 20261225T143825Z. E12 of its third boot is NOT_RUN: the machine's load before the case was 38.2,
+and the rig judges no sound case above 32. Repeated alone: 20261225T145740Z NOT_RUN, the radio's station did not answer
+the guest (from the host it answered a moment later); 20261225T145811Z PASS. So E12's three passes are of two runs.
+
+20261225T143825Z
+boot 1 E10 PASS 
+boot 1 E11 PASS 
+boot 1 E12 PASS 
+boot 2 E10 PASS 
+boot 2 E11 PASS 
+boot 2 E12 PASS 
+boot 3 E10 PASS 
+boot 3 E11 PASS 
+boot 3 E12 NOT_RUN the build machine's load before the case, 38.2 (1 min), is above 32: a sound case's timing is not judged above it (IVX_EMU_MAX_LOAD)
+20261225T145740Z
+boot 1 E12 NOT_RUN a connection from the guest to the station: none
+20261225T145811Z
+boot 1 E12 PASS

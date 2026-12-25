@@ -1,0 +1,26 @@
+# ivx-evidence 1
+case: the first word after her voice: whole after her end, and the mark of a sentence whose beginning she missed
+result: RUN 26 sentences
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=800a9b2 ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 16:44 to 16:57 EET (pascal)
+ran-by: ivx
+stimulus: a made voice on a private microphone: 18 sentences 0.15 to 1.1 s after a sound of hers, then 8 begun before the end of her answer
+
+One run each, no person's voice, no cabin, no radio playing. 'Passenger side to N degrees please.' every time.
+
+AFTER HER END, 9 sentences, 0.6 to 1.1 s after her last sound: 9 of 9 heard whole, 9 of 9 the passenger's side set.
+  missed_start on 0 of 9.
+INTO A PAUSE of her answer, 9 sentences: all over before her microphone opened again (it opened 5.2 to 5.6 s after they
+  began): nothing heard, nothing done, no mark. So these 18 had no sentence of which a part was heard, unlike those on
+  20261225112949, and could not show the mark. Therefore eight more:
+ACROSS THE END of her answer, 8 sentences begun 9.8 or 10.2 s after her first sound, 0.5 to 1.2 s before her last:
+  missed_start on 8 of 8 openings of her microphone; on 6 of 6 claims that came of them (two brought no claim).
+  cut_ms 580 to 1620.
+  WHAT CAME OF THEM, the mark deciding nothing yet: 6 of 8 set the DRIVER's side, which nobody asked for:
+  'Add to 18° please.', "I'd turn 19 degrees, please.", '21° please.', '23° please.', '24 degrees please.',
+  'Add the 19° please.' The number was right each time, the side was lost with the beginning.
+
+NOT SHOWN: a false mark with the radio or the road (claudia's 45 with the radio playing); a real cabin and voice.
+The recordings, both plans (trial.py, trial2.py) and the reader are on the machine: /bigdata/work/ivx-emu/first-word.

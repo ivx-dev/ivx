@@ -1,7 +1,5 @@
 {
- "recorded_on_a_subject": [
-  "g3.md|Nina's plugins are installed and served in the image, and she does the car's deeds through them"
- ],
+ "recorded_on_a_subject": [],
  "pass_without_a_named_record": [
   "g0.md|AC04 Theia as a Bazel module, real runtime path",
   "g0.md|AC07 reproducible, explicit gate status",
