@@ -115,6 +115,26 @@ class Image(unittest.TestCase):
         self.assertEqual(record["ivx"], "a" * 40)
         self.assertEqual(record["manifest"]["name"], "i-1.manifest")
 
+    def test_an_image_without_its_own_list_leaves_no_record(self):
+        def image(name, at, latest):
+            def during(src):
+                deploy = src.parents[1] / "build-pi4/tmp/deploy/images/m"
+                os.utime(deploy / "i-1.manifest", (100, 100))
+                (deploy / name).write_text("image")
+                os.utime(deploy / name, (at, at))
+                (deploy / "i.manifest").symlink_to("i-1.manifest")
+                (deploy / "i.wic").symlink_to(latest)
+            return during
+        with TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "half an image.*i-1.manifest.*i-2.wic"):
+                self.build(tmp, image("i-2.wic", 200, "i-2.wic"))
+            self.assertEqual(list(Path(tmp).rglob("*.sources.json")), [])
+        # Its own image, written after the list; and the link of a kind that is no longer made.
+        for name, at in ("i-1.wic", 200), ("i-0.wic", 50):
+            with TemporaryDirectory() as tmp:
+                record, _ = self.build(tmp, image(name, at, name))
+            self.assertEqual(record["manifest"]["name"], "i-1.manifest")
+
     def test_development_material_needs_a_development_image(self):
         with TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "not an image for a car(.|\n)*a key"):

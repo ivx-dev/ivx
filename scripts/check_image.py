@@ -170,7 +170,16 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
                  key=lambda f: f.stat().st_mtime, default=None)
     if newest is None:
         raise ValueError(f"BitBake succeeded but left no manifest in {deploy}")
+    # The run after an interrupted one can call itself good and leave an image without its list of packages (seen on
+    # 25 December 2026): then the newest list is another image's.
+    stem = newest.name[:-len(suffix)]
+    link = next((f.name[:-len(suffix)] for f in deploy.glob(f"*{suffix}") if f.is_symlink() and f.resolve() == newest.resolve()), None)
+    others = sorted(f.resolve().name for f in deploy.glob(f"{link}.*") if link and f.is_symlink() and f.exists()
+                    and not f.resolve().name.startswith(stem + ".") and f.stat().st_mtime > newest.stat().st_mtime)
+    if others:
+        raise ValueError(f"half an image: the newest list of packages is {newest.name}, and newer than it are "
+                         f"{', '.join(others)}: throw the image's folder away and build it whole")
     record["manifest"] = {"name": newest.name, "sha256": hashlib.sha256(newest.read_bytes()).hexdigest()}
-    target_file = deploy / (newest.name[:-len(suffix)] + ".sources.json")
+    target_file = deploy / (stem + ".sources.json")
     target_file.write_text(json.dumps(record, indent=2) + "\n")
     print("Sources recorded in", target_file, flush=True)
