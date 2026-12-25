@@ -93,11 +93,13 @@ class Unit(unittest.TestCase):
         ident = self.make()
         key = self.d / "key"
         with mock.patch.multiple(unit, GS_URL=f"http://127.0.0.1:{s.server_port}/", GS_KEY_FILE=str(key)):
-            key.write_text("k\n")
+            key.write_text("# a comment\nGS_API_KEY=k\n")
             self.assertEqual("preauthorized", unit.register_gs("car-1", self.d / "units"))
-            key.write_text("wrong\n")
+            key.write_text("GS_API_KEY=wrong\n")
             with self.assertRaises(RuntimeError) as no:
                 unit.register_gs("car-1", self.d / "units")
+            key.write_text("wrong\n")
+            self.assertRaises(RuntimeError, unit.register_gs, "car-1", self.d / "units")
         self.assertNotIn("wrong", str(no.exception))
         self.assertEqual(("/api/devices/preauthorize", ident), (asked[0][0], asked[0][2]["controller_id"]))
         self.assertNotIn("PRIVATE", str(asked))

@@ -104,13 +104,17 @@ def register(mender, name, units=UNITS):
 
 def register_gs(name, units=UNITS):
     """The same through the ground station, which knows the unit by its device id as "controller id". Its key comes from the file
-    that IVXEMU_GS_KEY_FILE names; it is never printed."""
+    that IVXEMU_GS_KEY_FILE names (a line GS_API_KEY=...); it is never printed."""
     if not GS_KEY_FILE:
         raise RuntimeError("the ground station asks for its key: IVXEMU_GS_KEY_FILE names the file")
+    lines = pathlib.Path(GS_KEY_FILE).read_text().splitlines()
+    key = next((line.partition("=")[2].strip().strip("\"'") for line in lines if line.startswith("GS_API_KEY=")), "")
+    if not key:
+        raise RuntimeError("the file of IVXEMU_GS_KEY_FILE has no line GS_API_KEY=...")
     ident = (units / name / "device-id").read_text().strip()
     body = {"controller_id": ident, "pubkey": _public(units / name / "mender.pem"), "name": name}
     r = urllib.request.Request(GS_URL.rstrip("/") + "/api/devices/preauthorize", data=json.dumps(body).encode(), method="POST",
-                               headers={"Content-Type": "application/json", "X-GS-Key": pathlib.Path(GS_KEY_FILE).read_text().strip()})
+                               headers={"Content-Type": "application/json", "X-GS-Key": key})
     try:
         with urllib.request.urlopen(r, timeout=60) as resp:
             got = json.loads(resp.read())
