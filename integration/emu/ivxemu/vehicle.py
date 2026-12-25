@@ -266,10 +266,21 @@ class FlexGateway:
         self.emit("gateway", kind, detail if detail is not None else {k: v for k, v in obj.items() if k != "seq"})
         return r
 
-    def set_vss(self, values):
-        r = self._call({"op": "vss", "values": values}, "vss", timeout=5)
-        self.desired_vss.update(r.get("accepted") or {})
-        self.emit("gateway", "vss.result", {k: r.get(k) for k in ("accepted", "unknown", "rejected", "clamped")})
+    def set_vss(self, values, term_ms=0):
+        """With a term the stand-in releases a value by itself when it is not set again in time: whoever feeds a drive
+        may die. Such values are not put back after a restart, and no value of theirs is in the trace: it may be a place."""
+        if not term_ms:
+            r = self._call({"op": "vss", "values": values}, "vss", timeout=5)
+            self.desired_vss.update(r.get("accepted") or {})
+            self.emit("gateway", "vss.result", {k: r.get(k) for k in ("accepted", "unknown", "rejected", "clamped")})
+            return r
+        if self._hello().get("protocol", 1) < 3:   # it would keep them for ever, and say nothing of that
+            self.error = "the image's ivx-flexgw-sim knows no term (protocol 3): a newer image"
+            raise GatewayDown(self.error)
+        r = self._call({"op": "vss", "values": values, "term_ms": term_ms}, "vss",
+                       {"values": len(values), "term_ms": term_ms}, timeout=5)
+        for p in r.get("accepted") or {}:
+            self.desired_vss.pop(p, None)
         return r
 
     def release(self, paths=None, can=False):
