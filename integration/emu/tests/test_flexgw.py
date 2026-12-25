@@ -58,6 +58,10 @@ class Link(unittest.TestCase):
         self.assertTrue(self.said)
         self.assertNotIn("42.5", repr(self.said))
 
+    def test_no_link_is_not_an_old_image(self):
+        with self.assertRaisesRegex(GatewayDown, "not connected"):
+            self.gateway.set_vss({AT: 42.506}, term_ms=2000)
+
     def test_a_stand_in_without_terms_is_refused(self):
         g = self.guest(2)
         with self.assertRaisesRegex(GatewayDown, "newer image"):

@@ -263,6 +263,8 @@ class FlexGateway:
             self.emit("gateway", "vss.result", {"unknown": r.get("unknown"),
                                                 **{k: unplaced(r.get(k)) for k in ("accepted", "rejected", "clamped")}})
             return r
+        if not self._hello():
+            self.request({"op": "hello"})          # says why there is no link
         if self._hello().get("protocol", 1) < 3:   # it would keep them for ever, and say nothing of that
             self.error = "the image's ivx-flexgw-sim knows no term (protocol 3): a newer image"
             raise GatewayDown(self.error)
