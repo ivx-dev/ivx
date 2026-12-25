@@ -1,0 +1,17 @@
+# ivx-evidence 1
+ids: AUD-T24, AUD-T25, AUD-T26
+result: PASS AUD-T24 3/3, PASS AUD-T25 3/3, PASS AUD-T26 3/3
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=d4ded67 ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 17:23:12 to 17:25:21 EET (pascal)
+ran-by: claudia
+stimulus: scripts/ci emu --image agl-ivi-demo-qt-ivx-emu-20261225141057 --cases E13 --boots 3 (runner integration/emu/run.py at d4ded67), after waitrig.sh said one guest besides the owner's
+
+The rig's E13, the sound's restarts, with the web radio playing: PipeWire restarted, then the WirePlumber instances, then
+the audio service killed; each time the units come back with none failed, the audio service has its clients again, no
+turn is held for a quiet card, and the radio left playing is heard again by itself. Run 20261225T152312Z:
+
+boot 1 E13 PASS
+boot 2 E13 PASS
+boot 3 E13 PASS

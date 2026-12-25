@@ -1,0 +1,20 @@
+# ivx-evidence 1
+ids: HMI-T04
+result: PASS HMI-T04 3/3
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=fd2ec6b ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 17:21:36 to 17:22:04 EET (pascal)
+ran-by: claudia
+stimulus: in my guest, from Home: the right dial turned forward 12 notches 150 ms apart (./demo dial right forward 12 --gap 0.15); 0.6 s into the turn a finger on the Climate tab (QMP tablet); a picture 1.5 s after the last notch; then one notch after the rest and a picture; three rounds, and the same turn without the finger as the control
+
+The image sets IVX_DIALS_REST=400. Each round: about eight notches came after the finger, all within 150 ms of the one
+before, and Climate stayed up (pictures a): no notch applied to what the finger opened. One notch after the rest turned
+to the next open card, Weather (pictures b), as Dials.h says of "a card is up". Control: the same turn without a finger
+walks the mark over Home's cards to the last one, What and why. Picture: hmi-t04-141057.jpg (rounds 1 to 3, a and b,
+then the control).
+
+Learned first and not counted: a notch sent 60 to 90 ms after a finger while the dial was at rest IS applied, and that is
+right by the rule (only a hand that is turning when the screen changes turns for nothing). EXP-T32 (L8 made anew in a
+card or a gesture) is NOT run here: L8 is made anew inside the System UI's process, and a guest has no way to do that
+alone from outside.

@@ -1,0 +1,21 @@
+# ivx-evidence 1
+case: the car's two dials on the image: the right walks Home's cards and back, fast notches are all counted, the left is the volume
+result: PASS 3/3
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=fd2ec6b ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 17:16:55 to about 17:22:35 EET (pascal)
+ran-by: claudia
+stimulus: in my guest, ./demo dial (the keys of ivx-dials-standin); the screen read from pictures, the volume from ivx-audiod's log (MasterGain)
+
+1. RIGHT, one notch at a time, 1.2 s apart, from Home with no mark: forward Radio, Weather, Climate, News, Videos, Agenda,
+   Timers, What and why, then two more that do nothing; back the same eight in mirror order to Radio, then three that do
+   nothing. The ends hold; a notch past an end is not kept. (On 112949 the walk went round from Timers to Radio: this
+   image has What and why as a card and stops at both ends.) The order is the tabs' order, not the cards' places: the
+   mark goes Radio, up to Weather, across to Climate, down to News.
+2. RIGHT, fast, from Radio: forward 4 at 50 ms to Videos, forward 3 at 30 ms to What and why, back 7 at 30 ms to Radio.
+   No notch lost.
+3. LEFT: back 1, back 1: MasterGain 1.00, 0.95, 0.90; forward 1, forward 1: 0.95, 1.00; back 3 at 50 ms: 0.85 (three
+   commands); forward 3 at 50 ms: 1.00; forward 2 at the top: no command.
+Picture: dials-141057.jpg (forward one by one, back one by one, the fast turns).
+Not pressed: the right dial's press (it opens the marked card, and no film is loaded by anybody).

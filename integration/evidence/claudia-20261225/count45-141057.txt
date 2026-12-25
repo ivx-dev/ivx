@@ -1,0 +1,73 @@
+# ivx-evidence 1
+case: Nina's plugins are installed and served in the image, and she does the car's deeds through them
+result: FAIL 44/45
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=fd2ec6b ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 17:03:06 to 17:14:51 EET (pascal)
+ran-by: claudia
+stimulus: 45 typed questions (9 sentences x 5, count45.sh) to her in my guest with her real model, each answer judged for the right call, the deed and the truth
+
+44 of 45 the right call and the deed done; 45 of 45 true. THE ONE: "put the radio on the left", round 1: she called
+screen_show with app "the radio"; the screen plugin answered SCREEN_NO_SUCH_APP (it takes "radio", the name "Radio" or
+the id "web-radio", not "the radio"); she said so truly ("I couldn't show that app. You have Radio, ...") and did not try
+again. Rounds 2 to 5 passed "radio" or "web-radio" and were done. Two of the radio's answers were only "Radio Paradise"
+(true, not a sentence). The state carries from round to round, so "already as large as it can be" and "the radio isn't
+playing" are true. Her log over the 45: 30 claims, 30 verdicts committed, 30 plugin calls with 15 reads.
+
+The count, as printed (tool:outcome | her sentence):
+
+### play Radio Paradise
+  [1] radio_play:sent  | Radio Paradise is starting now. 
+  [2] radio_play:sent  | Radio Paradise 
+  [3] radio_play:done  | Radio Paradise 
+  [4] radio_play:sent  | Radio Paradise is starting. 
+  [5] radio_play:done  | Radio Paradise is starting. 
+### make it warmer
+  [1] hvac_warmer:done  | I have made the driver's side warmer. 
+  [2] hvac_warmer:done  | I've made it warmer on your side. It's set to twenty-three degrees. 
+  [3] hvac_warmer:done  | The driver's side is now set to twenty-four degrees. 
+  [4] hvac_warmer:done  | The driver's side is now set to twenty-five degrees. 
+  [5] hvac_warmer:done  | I've made the driver's side warmer. 
+### what's the weather tomorrow?
+  [1] weather_ahead:ok  | Tomorrow will be rainy, with temperatures between five and seven degrees. About three millimeters of rain is expected. 
+  [2] weather_ahead:ok  | Tomorrow, expect rain with a high of seven degrees Celsius and a low of five. The sky will be rainy. 
+  [3] weather_ahead:ok  | Tomorrow's forecast shows rain, with a low of five and a high of seven degrees. Not much sun expected. 
+  [4] weather_ahead:ok  | Tomorrow, expect rain, with temperatures between five and seven degrees. That's from the real forecast for here. 
+  [5] weather_ahead:ok  | Tomorrow, you can expect rain, with temperatures between five and seven degrees. About three millimeters of rain is predicted. Is 
+### what's in the news?
+  [1] feeds_news:ok  | I have these headlines: "Camilla misses traditional service at Sandringham due to flu" by BBC News. "China warns of global economi
+  [2] feeds_news:ok  | Here are some headlines. "Camilla misses traditional service at Sandringham due to flu" from BBC News. From Deutsche Welle: "Finla
+  [3] feeds_news:ok  | I have three headlines here. First, from BBC News: "Camilla misses traditional service at Sandringham due to flu." Next, from BBC 
+  [4] feeds_news:ok  | I can read headlines from BBC News, Deutsche Welle, The Guardian, and NPR. Here are the latest: Camilla misses the Sandringham ser
+  [5] feeds_news:ok  | I have five headlines, including Camilla missing Sandringham due to flu, China warning of global chaos over the US chip law, and F
+### stop the radio
+  [1] radio_stop:done  | The radio is stopped. 
+  [2] radio_stop:refused  | The radio isn't playing right now. 
+  [3] radio_stop:refused  | The radio isn't playing. 
+  [4] radio_stop:refused  | The radio is not playing. 
+  [5] radio_stop:refused  | The radio is not playing. 
+### put the radio on the left
+  [1] screen_show:failed  | I couldn't show that app. You have Radio, Weather, Climate, News, Videos, Agenda, Timers, What and why, and Settings. Which would 
+  [2] screen_show:done  | The radio is on the left now. 
+  [3] screen_show:done  | The radio is on the left of the screen. 
+  [4] screen_show:done  | The radio is on the left. 
+  [5] screen_show:done  | The radio is on the left. 
+### make it bigger
+  [1] screen_size:done  | It's bigger now. 
+  [2] screen_size:failed  | It's already as large as it can be. 
+  [3] screen_size:failed  | It's already at its largest size. 
+  [4] screen_size:failed  | It's at its largest. 
+  [5] screen_size:failed  | It's already as large as it can be. 
+### fold it away
+  [1] screen_fold:done  | I've folded that away for you. 
+  [2] screen_fold:failed  | There's nothing in front of me to fold away. 
+  [3] screen_fold:failed  | I can't fold that away; nothing is standing at the left. It seems the radio is already folded away. 
+  [4] screen_fold:failed  | Nothing is standing at the left right now. 
+  [5] screen_fold:failed  | There's nothing at the left of the screen to fold away. 
+### what is on the screen?
+  [1] screen_now:ok  | The radio is folded away on the left. Everything else is either closed or at Home. 
+  [2] screen_now:ok  | The radio application is folded away on the left. Home is open in the middle. 
+  [3] screen_now:ok  | The radio is folded away at the left. Everything else is currently off. 
+  [4] screen_now:ok  | The radio is folded away on the left, and everything else is currently off the screen. What would you like to see? 
+  [5] screen_now:ok  | There's nothing in the middle, but the Radio is folded away on the left. Otherwise, I see Weather, Climate, News, Videos, Agenda, 

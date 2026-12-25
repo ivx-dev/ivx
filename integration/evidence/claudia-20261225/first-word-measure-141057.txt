@@ -1,0 +1,16 @@
+# ivx-evidence 1
+case: her first word, the measure's second half: not more than one false mark in her 45 with the radio playing
+result: PASS 0/30
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225141057
+commits: ivx=fd2ec6b ivx-hmi=4f906d4 nina-car=c3deec8 meta-ivx=42b7de3 meta-ivx-emu=5afd3d8
+date: 2026-12-25 17:03:06 to 17:14:51 EET (pascal)
+ran-by: claudia
+stimulus: the 45 typed questions of count45-141057.txt; the radio started in rounds 1 to 5 and stopped in round 21; her log (log.db with its -wal, copied before the guest stopped), table events, stream gate, kind claim
+
+Of 30 claim rows over the 45, none carries missed_start: no false mark. 11 of them were made while the radio played
+(make it warmer x5 and the first stop among them), 19 after it stopped. That the radio was really heard: at 17:16:04 EET,
+in the same guest, "play Radio Paradise" again and 6 s of my private sink measured -22.2 to -24.9 dBFS, then stopped.
+What this does not show: the questions are typed and my guest's microphone is silent, so a false mark could come only
+from inside the guest (her own sound reaching her capture); a spoken question over the radio is the first half's run
+(first-word-141057.txt).
