@@ -1,0 +1,37 @@
+# ivx-evidence 1
+case: the install suite's case 3 again on a slow guest: Navigation and Weather out (c2) and in (c3) by bundles, up to N times, until it fails
+result: FAIL 7/8
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225175304
+commits: ivx-hmi=654b0d4 nina-car=29ec01e ivx=e02acc8
+date: 2026-12-25 23:33:10 to 23:47:00 EET (pascal)
+ran-by: claudia
+stimulus: install.py (claudia's, beside theia's guest.py) in a guest of my own: one processor, CPU quota 120 %, mender-update install of bundles made of the image's own packages under new releases; the guest's whole journal kept on the failure
+
+| Install | Bundle | Exit | Took | Read |
+|---|---|---|---|---|
+| 1 | c2 | 0 | 44 s | right |
+| 2 | c3 | 0 | 37 s | right; the kept place the same |
+| 3 | c2 | 0 | 44 s | right |
+| 4 | c3 | 0 | 51 s | right; the kept place the same |
+| 5 | c2 | 0 | 47 s | right |
+| 6 | c3 | 0 | 31 s | right; the kept place the same |
+| 7 | c2 | 0 | 33 s | right |
+| 8 | c3 | 1 | 217 s | "ivx-bundle: c2 runs again": taken back, c2 whole again |
+
+The cause, from the guest's journal (Theia's supervisor, EET):
+
+    23:43:55 watchdog: engine loop stalled 5227ms (e.g. a slow stop_worker) — forgiving the gap so live children aren't false-positive killed
+    23:43:58 watchdog: com (pid=692) missed heartbeats (last seen 3095 ms ago); SIGTERMing     (and so every child of the platform and the plugins)
+    23:44:02 supervisor services_sup exceeded restart intensity (3 in 5s) — escalating
+    23:44:09 supervisor exiting; theia-supervisor.service: Main process exited, code=exited, status=1/FAILURE
+    23:44:15 Started Theia supervisor (master): the execution manager.
+    23:44:30 watchdog: engine loop stalled 14238ms
+
+One stall of the supervisor's own loop on a starved machine is forgiven for itself, yet three seconds later every child
+is judged by heartbeats it could not have received, killed, and the whole platform goes down and starts again. The
+module then found Navigation and Weather not running and rightly laid the former bundle back.
+
+An earlier run on the same guest (23:18 to 23:41) ended at the test's own limit of 400 s for one install, without a
+verdict and without a journal; the suite now waits 30 minutes for one install, keeps every install's whole output and
+reads the journal again until it comes.
