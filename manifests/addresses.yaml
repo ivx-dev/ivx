@@ -52,6 +52,7 @@ plugins:
   - {id: 22, name: profile, prefix: profile, package: system.profile}     # no view: the service alone, the active profile and its epoch (IVX-INF 4.6, IVX-SEC 4.1), behind IVX_PROFILES, in no image; ivx-hmi plugins/profile
   - {id: 23, name: diagnostics, prefix: diagnostics, package: null}
   - {id: 24, name: car-manual, prefix: manual, package: null}
+  - {id: 25, name: cabin-management, prefix: null, package: system.cabin_management}     # "Cabin" on the screen; no tools for Nina yet, so no prefix; id 2 is her rules and another thing
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air
