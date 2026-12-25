@@ -10,6 +10,7 @@ prefix: 0xd0495
 # package: the one Artheia package whose node may have instance 0; null = not fixed here.
 roles:
   - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: system.vehicle_observer, for: "Vehicle Observer: the car's place, state and seats, of the Databroker (s-e069938d)"}
+  - {type: 0xd0495203, role: diagnostic-source, instances: zero, state: reserved, package: null, for: "Who reads faults (s-a5ed9b30)"}
   - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
   - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: system.ivi_core, for: "IVI Core and, in its process, the plugins' view nodes"}
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
@@ -49,6 +50,8 @@ plugins:
   - {id: 20, name: navigation, prefix: navigation, package: system.navigation}     # no view: the service alone (IVX-INF 4.1), in no image; ivx-hmi plugins/navigation
   - {id: 21, name: fm-radio, prefix: fm, package: system.fm_radio}     # no view: the native FM service alone, a stand-in tuner (IVX-INF 4.2), in no image; ivx-hmi plugins/fm_radio
   - {id: 22, name: profile, prefix: profile, package: system.profile}     # no view: the service alone, the active profile and its epoch (IVX-INF 4.6, IVX-SEC 4.1), behind IVX_PROFILES, in no image; ivx-hmi plugins/profile
+  - {id: 23, name: diagnostics, prefix: diagnostics, package: null}
+  - {id: 24, name: car-manual, prefix: manual, package: null}
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air
