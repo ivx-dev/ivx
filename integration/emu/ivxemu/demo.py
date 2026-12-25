@@ -17,6 +17,8 @@ A guest of its own beside the shared emulator: own run directory, own ports, fro
 guest is heard on this machine's speaker and hears the room by its microphone, unless --no-mic. Any other guest is
 silent unless --sound, and deaf unless --mic; PULSE_SINK and PULSE_SOURCE in the environment name other devices than
 the desk's, and a guest with a PULSE_SINK has its sound there. stop ends the guest and removes what start made.
+A guest that is not the owner's asks no update server: its update client (mender-authd, mender-updated) is masked on
+its kernel's command line, unless --update-client (a guest that is to take an update).
 
 The image and its kernel (bzImage-qemux86-64.bin in the same folder) are --image, or IVXEMU_DEMO_IMAGE in the
 environment or in local.env. --tcg runs without KVM and --headless without a window: to try it, not to show it.
@@ -49,12 +51,20 @@ CAR = "/etc/ivx/vehicle-standin"    # read again each time by the observer's sta
 HEARD = "/etc/ivx/heard-from"       # read again by the audio service at each question of Nina's core; no file: the driver
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False):
+# The update client of a guest that is not the owner's: masked from its first moment (ivx-controller, 25 December: a guest
+# of an agent's asked the showing's Mender server from boot, 07:19 to 07:22, until it was stopped by hand), unless the guest
+# is to take an update (--update-client). The owner's guest is not touched.
+UPDATE_CLIENT = ("mender-authd.service", "mender-updated.service")
+QUIET = " " + " ".join(f"systemd.mask={u}" for u in UPDATE_CLIENT)
+
+
+def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False, update_client=False):
     # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
     # follows the guest's picture, 1:1. Only a full screen scales.
     size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
     display = "none" if headless else f"gtk,gl=on,{size},window-close=off"
-    return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"),
+    quiet = {} if owners(run) or update_client else {"append": VmConfig.append + QUIET}
+    return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"), **quiet,
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, mic=mic,
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
@@ -169,6 +179,9 @@ def start(cfg):
     try:
         said("the guest starts")
         wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 60 * slow, vm)
+        if QUIET in cfg.append and not ok_now(vm, f"! systemctl is-active -q {' '.join(UPDATE_CLIENT)}"):
+            vm.exec(f"systemctl stop {' '.join(UPDATE_CLIENT)}; systemctl mask --runtime {' '.join(UPDATE_CLIENT)}")
+            said("its update client ran, though masked: stopped now")
         pki.provision(Guest(vm))
         said("it has its identity, Theia starts")
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
@@ -190,6 +203,10 @@ def start(cfg):
         stop(run)
         raise
     return ""
+
+
+def ok_now(vm, command):
+    return vm.exec(command, timeout=30)[0] == 0
 
 
 def stop(run=RUN):
@@ -226,6 +243,8 @@ def main(argv=None):
     s.add_argument("--sound", action="store_true", help="a guest that is not the owner's is heard too")
     s.add_argument("--headless", action="store_true")
     s.add_argument("--tcg", action="store_true")
+    s.add_argument("--update-client", action="store_true",
+                   help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
     sub.add_parser("key")
     sub.add_parser("crash")
     car = sub.add_parser("car")
@@ -274,7 +293,7 @@ def main(argv=None):
         try:
             print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
                                sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")),
-                               full_screen=a.full_screen)))
+                               full_screen=a.full_screen, update_client=a.update_client)))
         except (RuntimeError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1

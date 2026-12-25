@@ -166,6 +166,7 @@ class Demo(unittest.TestCase):
             code = demo.main(list(argv))
         cfg = start.call_args.args[0] if start.called else None
         self.mic, self.audio, self.name = (cfg.mic, cfg.audio, cfg.name) if cfg else (None, None, None)
+        self.append, self.cfg = (cfg.append, cfg) if cfg else (None, None)
         return code, start.called or stop.called, out.getvalue()
 
     def test_the_owners_guest_is_not_touched_by_a_script(self):
@@ -181,6 +182,20 @@ class Demo(unittest.TestCase):
             self.assertEqual(self.call(command, "--owner")[:2], (0, True))
             self.assertEqual(self.call(command, terminal=True)[:2], (0, True))
             self.assertEqual(self.call(command, run=self.run_dir, port=2275)[:2], (0, True))
+
+    def test_a_guest_not_the_owners_asks_no_update_server(self):
+        """ivx-controller, 25 December: an agent's guest asked the showing's Mender server from boot. Its update client is
+        masked from the kernel's command line, before anything runs. CONTROLs: the owner's guest's line is as it was;
+        --update-client keeps the client for a guest that is to take an update."""
+        masks = ("systemd.mask=mender-authd.service", "systemd.mask=mender-updated.service")
+        self.assertEqual(self.call("start", run=self.run_dir, port=2275)[:2], (0, True))
+        for m in masks:
+            self.assertIn(m, self.append)
+            self.assertIn(m, " ".join(vm.Vm(self.cfg, None).command_line()))  # on the guest's kernel line
+        self.assertEqual(self.call("start", "--update-client", run=self.run_dir, port=2275)[:2], (0, True))
+        self.assertEqual(self.append, vm.VmConfig.append)
+        self.assertEqual(self.call("start", "--owner")[:2], (0, True))
+        self.assertEqual(self.append, vm.VmConfig.append)
 
     def test_only_the_owners_guest_hears_the_room(self):
         for hears, *start in ((True, "--owner"), (False, "--owner", "--no-mic")):
