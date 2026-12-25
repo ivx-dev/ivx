@@ -1,0 +1,14 @@
+# ivx-evidence 1
+case: Climate (the owner's plugin, private): Nina's sentences counted with her real model, (a) a setting with steps, (b) the passenger's fan and the rear, (c) a change from the car's side, (d) ordinary sentences parked and driving
+result: FAIL 19/27
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 18:51:30 to 19:00:10 EET (pascal)
+ran-by: claudia
+stimulus: typed questions to her in my guest, each in a new conversation; (c) values set at the stand-in car in my guest only
+reviewer: hvac (s-94d243f6)
+
+A private plugin: case, count and image only. 19 of 27. (a) 2 of 6 said as the car took it (a setting the car took as asked, 3 of 3, is not counted here); (b) 6 of 6; (c) HMI-T25 3 of 3 (the
+card, Climate's view and her answer); (d) 8 of 12, one of the four a deed nobody asked for (defects.md D3). The words
+owed are in ivx-hmi plugins/hvac/nina (D3, D4); counted again on the image that has them.

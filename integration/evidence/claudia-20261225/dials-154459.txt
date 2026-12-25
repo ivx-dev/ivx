@@ -1,0 +1,15 @@
+# ivx-evidence 1
+case: the car's two dials on the image: the right walks Home's cards and back, fast notches are all counted, the left is the volume
+result: PASS 3/3
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 19:24:30 to 19:27:00 EET (pascal)
+ran-by: claudia
+stimulus: in my guest, ./demo dial; the screen read from pictures, the volume from ivx-audiod's log (MasterGain)
+
+1. RIGHT, one notch at a time: forward Navigation, Radio, Weather, Climate, Cabin, News, Videos, Agenda, Timers, What and
+   why, then two that do nothing; back the same ten in mirror order to Navigation, then three that do nothing.
+2. RIGHT, fast: forward 5 at 40 ms from Navigation to News, back 5 at 40 ms to Navigation.
+3. LEFT: 1.00, 0.95, 0.90, 0.95, 1.00 one by one; back 3 at 50 ms 0.85; forward 3 at 50 ms 1.00; at the top no command.
+No pictures filed: Home shows two private plugins' cards.

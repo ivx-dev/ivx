@@ -1,0 +1,12 @@
+# ivx-evidence 1
+ids: HMI-T04
+result: PASS HMI-T04 3/3
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 19:25:50 to 19:26:40 EET (pascal)
+ran-by: claudia
+stimulus: in my guest, from Home: the right dial turned forward 12 notches 150 ms apart; 0.6 s into the turn a finger on the Climate tab; a picture 1.5 s after the last notch; then one notch after the rest and a picture; three rounds
+
+Each round Climate opened in the pane and none of the notches after the finger moved anything; the notch after the rest
+moved Home's mark (in this image a plugin opens in the pane and Home stays beside it). As on 141057.

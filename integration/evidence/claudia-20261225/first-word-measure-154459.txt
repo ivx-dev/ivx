@@ -1,0 +1,12 @@
+# ivx-evidence 1
+case: her first word, the measure's second half: not more than one false mark in her 45 with the radio playing
+result: PASS 0/27
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 19:12:10 to 19:24:06 EET (pascal)
+ran-by: claudia
+stimulus: the 45 typed questions of count45-154459.txt; the radio begun five times in rounds 1 to 5, stopped in round 21; her log copied before the guest stopped, stream gate, kind claim
+
+27 claim rows, none with missed_start. As on 141057: the questions are typed and my guest's microphone is silent, so a
+false mark could come only from inside the guest.

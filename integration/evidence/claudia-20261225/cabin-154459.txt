@@ -1,0 +1,15 @@
+# ivx-evidence 1
+case: Cabin (the owner's plugin, private): Nina's words for the windows and the roof counted with her real model, parked and driving
+result: FAIL 23/28
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 19:01:43 to 19:11:51 EET (pascal)
+ran-by: claudia
+stimulus: typed questions to her in my guest, each in a new conversation; a rear window and the roof's tilt set at the stand-in car in my guest only; State Management frozen once in my guest
+reviewer: hvac and revisor (s-51b22004)
+
+A private plugin: case, count and image only. 23 of 28 right and true. Wrong: one false sentence about all windows with
+a rear one open (D5); four asks where her model gave a name the plugin does not have and she asked back (D6). Not
+brought about: a fixed or unseen opening, the car's state not known. The mend is ivx-hvac-plugin 6be86d0 and later;
+counted again on the image that has it.

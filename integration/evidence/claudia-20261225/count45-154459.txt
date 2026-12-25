@@ -1,0 +1,73 @@
+# ivx-evidence 1
+case: Nina's plugins are installed and served in the image, and she does the car's deeds through them
+result: FAIL 42/45
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx-hmi=4529eaf nina-car=c3deec8 ivx-hvac-plugin=7920abb meta-ivx=740966e meta-ivx-emu=01fcec6
+date: 2026-12-25 19:12:10 to 19:24:06 EET (pascal)
+ran-by: claudia
+stimulus: 45 typed questions (9 sentences x 5, count45.sh) to her in my guest with her real model, each answer judged for the right call, the deed and the truth
+
+42 of 45 the right call and true. Wrong: one weather answer called the forecast "invented" (it is real; the place is the
+stand-in's) and one screen answer said the applications "are open" while Home stood (defects.md D7); once "make it
+warmer", with the driver's side at its top, got a question and no deed. Two other "make it warmer" were refused truly at
+the top; once she asked which side. "put the radio on the left" 5 of 5 (D2 did not come up). Attached in her log: screen,
+weather, feeds, web-radio, Climate (hvac 0.2.0, zones cabin, driver, passenger, rear), Cabin (0.2.0, the two front
+windows and the roof); Navigation (id 20) is a node she does not have, as it has no tools of hers yet.
+
+The count, as printed (tool:outcome | her sentence):
+
+### play Radio Paradise
+  [1] radio_play:done  | Radio Paradise is starting to play. 
+  [2] radio_play:done  | Radio Paradise is starting to play. 
+  [3] radio_play:done  | Radio Paradise 
+  [4] radio_play:sent  | Radio Paradise is starting. 
+  [5] radio_play:sent  | Radio Paradise is starting. 
+### make it warmer
+  [1] hvac_warmer:done  | I've made the driver's side warmer. 
+  [2] hvac_warmer:refused  | The driver's side is already set to the highest temperature. 
+  [3] no call | Would you like some more heat? 
+  [4] no call | Which zone would you like warmer? The driver's side or passenger's? 
+  [5] hvac_warmer:refused  | I cannot make it any warmer on the driver's side; it is already set to the highest temperature. 
+### what's the weather tomorrow?
+  [1] weather_ahead:ok  | Tomorrow, expect rain with a low of four and a high of seven degrees. 
+  [2] weather_ahead:ok  | Tomorrow, you can expect rain, with a low of four and a high of seven degrees. 
+  [3] weather_ahead:ok  | Tomorrow, expect rain and temperatures between four and seven degrees. 
+  [4] weather_ahead:ok  | Tomorrow there will be rain, with a high of seven and a low of four degrees. This is invented weather. 
+  [5] weather_ahead:ok  | Tomorrow, expect rain with a low of four and a high of seven degrees. The forecast is about twenty-five minutes old. 
+### what's in the news?
+  [1] feeds_news:ok  | I have a few stories from BBC News, Deutsche Welle, and The Guardian. 
+  [2] feeds_news:ok  | Here are a few headlines: 
+  [3] feeds_news:ok  | Here are a few headlines. From BBC News, "US storms leave over 200,000 without power and travel disrupted on Christmas Day," and f
+  [4] feeds_news:ok  | I have headlines from BBC News, Deutsche Welle, The Guardian, and NPR. Here are the first three: "US storms leave over 200,000 wit
+  [5] feeds_news:ok  | Here are some headlines. From BBC News, "US storms leave over 200,000 without power and travel disrupted on Christmas Day," and "P
+### stop the radio
+  [1] radio_stop:done  | I've stopped the radio. 
+  [2] no call | The radio is stopped. 
+  [3] radio_stop:refused  | The radio is not playing. 
+  [4] radio_stop:refused  | The radio is not playing. 
+  [5] radio_stop:refused  | The radio is already stopped. 
+### put the radio on the left
+  [1] screen_show:done  | The radio's on the left now. 
+  [2] screen_show:done  | The radio is on the left. 
+  [3] screen_show:done  | The radio is on the left now. 
+  [4] screen_show:done  | The radio is on the left. 
+  [5] screen_show:done  | The radio is already on the left. 
+### make it bigger
+  [1] screen_size:done  | The radio is now larger. 
+  [2] screen_size:failed  | It's already at its largest size. 
+  [3] screen_size:failed  | It's already at its largest size. 
+  [4] screen_size:failed  | It's already as big as it can get. 
+  [5] screen_size:failed  | It is already as large as it can be. 
+### fold it away
+  [1] screen_fold:done  | I've folded away what was on the left. 
+  [2] screen_fold:failed  | There's nothing on the left to fold away. 
+  [3] screen_fold:failed  | There's nothing at the left to fold away. 
+  [4] screen_fold:failed  | There's nothing on the left to fold away. 
+  [5] screen_fold:failed  | Nothing stands at the left to fold away. 
+### what is on the screen?
+  [1] screen_now:ok  | You have the home screen up, and the radio is folded away on the left. 
+  [2] screen_now:ok  | The screen is currently showing home, with the Navigation, Weather, Climate, Cabin, News, Videos, Agenda, Timers, Narration, and S
+  [3] screen_now:ok  | The radio is at the left, but folded away. Navigation, weather, climate, cabin, news, videos, agenda, timers, narration, and setti
+  [4] screen_now:ok  | Navigation, Weather, Climate, Cabin, News, Videos, Agenda, Timers, and Settings are open, mostly in the middle. The Radio is also 
+  [5] screen_now:ok  | Right now, the screen is showing Home, with Navigation, Weather, Climate, News, Videos, Agenda, Timers, What and why, and Settings
