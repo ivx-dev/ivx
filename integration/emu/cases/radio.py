@@ -76,6 +76,15 @@ def focus(ctx):
 def play_and_stop(ctx):
     """(why it could not be judged or None, [check]): quiet before anybody asks; a press on Home's card and the radio
     is heard; the audio service gave it a turn; the same button and it is quiet."""
+    why, checks = play(ctx)
+    if why or not checks or "heard within" in checks[-1]["check"]:   # not heard: nothing to stop
+        return why, checks
+    return None, checks + stop(ctx)
+
+
+def play(ctx, quiet_first=True, name="host-playing.wav"):
+    """(why it could not be judged or None, [check]): (quiet before anybody asks;) a press on Home's card and the
+    radio is heard; the audio service gave it a turn. The radio is left playing when the last check passed."""
     t, checks = ctx.target, []
     at = places.where(places.image_of(t), PLAY)
     if at is None:
@@ -84,9 +93,10 @@ def play_and_stop(ctx):
     mark = t.speaker_mark(ctx.rec)
     if mark is None:
         return "this target records no sound card", checks
-    time.sleep(BEFORE)
-    h = sound.since(ctx, mark, "host-before.wav")
-    checks.append(check("quiet before anybody asks", h is not None and h["first"] is None, sound.said(h)))
+    if quiet_first:
+        time.sleep(BEFORE)
+        h = sound.since(ctx, mark, "host-before.wav")
+        checks.append(check("quiet before anybody asks", h is not None and h["first"] is None, sound.said(h)))
     turns = len(focus(ctx))
     mark = t.speaker_mark(ctx.rec)
     if not t.press(ctx.rec, *at):
@@ -94,7 +104,7 @@ def play_and_stop(ctx):
     end, h = time.monotonic() + START, None
     while time.monotonic() < end:
         time.sleep(2)
-        h = sound.since(ctx, mark, "host-playing.wav")
+        h = sound.since(ctx, mark, name)
         if h and h["sound"] >= ENOUGH:
             break
     if not h or h["sound"] < ENOUGH:
@@ -108,11 +118,17 @@ def play_and_stop(ctx):
     new = focus(ctx)[turns:]
     checks.append(check("the audio service gave a turn after the press", bool(new),
                         "; ".join(new[-2:]) or "no new aud.focus line of ivx-audiod"))
-    t.press(ctx.rec, *at)
+    return None, checks
+
+
+def stop(ctx):
+    """[check]: the same button, and the card is quiet."""
+    t, checks = ctx.target, []
+    t.press(ctx.rec, *places.where(places.image_of(t), PLAY))
     time.sleep(TAIL)
     mark = t.speaker_mark(ctx.rec)
     time.sleep(QUIET)
     h = sound.since(ctx, mark, "host-stopped.wav")
     checks.append(check(f"the same button stops it: quiet from {TAIL:g} s after the press",
                         h is not None and h["first"] is None, sound.said(h)))
-    return None, checks
+    return checks
