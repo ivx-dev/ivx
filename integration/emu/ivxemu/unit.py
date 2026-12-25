@@ -23,6 +23,8 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
+import urllib.request
 import uuid
 
 from ivxemu import fleet, pki
@@ -30,6 +32,8 @@ from ivxemu.places import place
 
 UNITS = place("IVXEMU_UNITS", "units")
 SERVER = os.environ.get("IVXEMU_UNIT_SERVER", "")          # the server's address as the unit sees it
+GS_URL = os.environ.get("IVXEMU_GS_URL", "http://localhost:8088")
+GS_KEY_FILE = os.environ.get("IVXEMU_GS_KEY_FILE", "")
 NAMES = "docker.mender.io s3.docker.mender.io"             # what the server's certificate is made for
 PACK = "ivx-unit.tar"
 
@@ -98,6 +102,25 @@ def register(mender, name, units=UNITS):
     return "preauthorized"
 
 
+def register_gs(name, units=UNITS):
+    """The same through the ground station, which knows the unit by its device id as "controller id". Its key comes from the file
+    that IVXEMU_GS_KEY_FILE names; it is never printed."""
+    if not GS_KEY_FILE:
+        raise RuntimeError("the ground station asks for its key: IVXEMU_GS_KEY_FILE names the file")
+    ident = (units / name / "device-id").read_text().strip()
+    body = {"controller_id": ident, "pubkey": _public(units / name / "mender.pem"), "name": name}
+    r = urllib.request.Request(GS_URL.rstrip("/") + "/api/devices/preauthorize", data=json.dumps(body).encode(), method="POST",
+                               headers={"Content-Type": "application/json", "X-GS-Key": pathlib.Path(GS_KEY_FILE).read_text().strip()})
+    try:
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            got = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{name}: the ground station says {e.code}: {e.read().decode(errors='replace')[:300]}")
+    if got.get("controller_id") != ident:
+        raise RuntimeError(f"{name}: the ground station registered another id")
+    return got["status"]
+
+
 def into(image, name, out=None, units=UNITS):
     """A copy of the image with the unit's pack on its first partition. Needs mtools, no root, no mount."""
     image = pathlib.Path(image)
@@ -131,6 +154,7 @@ def main(argv=None):
     m.add_argument("names", nargs="*")
     m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
     m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
+    m.add_argument("--by", choices=["mender", "ground-station"], default="mender", help="who tells the server")
     i = sub.add_parser("image", help="the image for one unit")
     i.add_argument("image", type=pathlib.Path)
     i.add_argument("name")
@@ -143,10 +167,10 @@ def main(argv=None):
     names = a.names + ([n.strip() for n in a.list.read_text().splitlines() if n.strip()] if a.list else [])
     if not names or len(set(names)) != len(names):
         p.error("no unit named, or one twice")
-    server, bad = fleet.Mender(), 0
+    server, bad = fleet.Mender() if a.by == "mender" else None, 0
     for n in names:                                         # one that fails does not stop the others; asked again, it goes on
         try:
-            print(n, make(n, a.server), register(server, n), flush=True)
+            print(n, make(n, a.server), register(server, n) if server else register_gs(n), flush=True)
         except (ValueError, RuntimeError, OSError) as e:
             bad += 1
             print(n, "FAILED:", e, file=sys.stderr, flush=True)

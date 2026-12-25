@@ -1,7 +1,9 @@
 """A unit's pack (ivxemu.unit): made once and kept, known to the server beforehand, on the first partition of the unit's image.
 CONTROLs: another key under the same id is refused; an image that is there is not written over; no key is printed."""
 import contextlib
+import http.server
 import io
+import json
 import os
 import pathlib
 import stat
@@ -9,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -68,6 +71,38 @@ class Unit(unittest.TestCase):
         self.assertNotIn("PRIVATE", str(s.devices))
         s.devices[0]["auth_sets"][0]["pubkey"] = "another"
         self.assertRaises(RuntimeError, unit.register, s, "car-1", self.d / "units")
+
+    def test_the_ground_station_tells_the_server(self):
+        asked = []
+
+        class Station(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                asked.append((self.path, self.headers["X-GS-Key"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                ok = asked[-1][1] == "k"
+                self.send_response(200 if ok else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps({"controller_id": asked[-1][2]["controller_id"], "status": "preauthorized"} if ok else {}).encode())
+
+            def log_message(self, *a):
+                pass
+
+        s = http.server.HTTPServer(("127.0.0.1", 0), Station)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        ident = self.make()
+        key = self.d / "key"
+        with mock.patch.multiple(unit, GS_URL=f"http://127.0.0.1:{s.server_port}/", GS_KEY_FILE=str(key)):
+            key.write_text("k\n")
+            self.assertEqual("preauthorized", unit.register_gs("car-1", self.d / "units"))
+            key.write_text("wrong\n")
+            with self.assertRaises(RuntimeError) as no:
+                unit.register_gs("car-1", self.d / "units")
+        self.assertNotIn("wrong", str(no.exception))
+        self.assertEqual(("/api/devices/preauthorize", ident), (asked[0][0], asked[0][2]["controller_id"]))
+        self.assertNotIn("PRIVATE", str(asked))
+        with mock.patch.object(unit, "GS_KEY_FILE", ""):
+            self.assertRaises(RuntimeError, unit.register_gs, "car-1", self.d / "units")
 
     def test_bad_names_and_addresses(self):
         for name, server in (("../x", "192.0.2.10"), ("", "192.0.2.10"), ("car-1", ""), ("car-1", "192.0.2.10 evil")):
