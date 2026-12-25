@@ -91,7 +91,7 @@ class Models(unittest.TestCase):
 
     def test_a_shared_package_is_declared_once(self):
         self.assertEqual([p.name for p in SHARED], ["dials.art", "heard_from.art", "ivi_core.art", "ivx_plugin.art", "keyboard.art", "nina_agenda.art", "nina_narration.art", "nina_page.art",
-                                                      "nina_port.art", "nina_settings.art", "nina_timers.art", "vehicle_observer.art"])
+                                                      "nina_port.art", "nina_settings.art", "nina_timers.art", "profile.art", "vehicle_observer.art"])
         texts = [p.read_text() for p in SHARED]
         self.assertEqual(self.problems(*texts, *texts, "package system.x\nimport system.ivx_plugin.*\n"), "")
         for source, text in zip(SHARED, texts):

@@ -1,0 +1,40 @@
+// The active profile (IVX-INF 4.6, IVX-SEC 4.1): whose settings are in use in the car. One node holds it, with an epoch
+// that only grows; each plugin is told every switch and acts for a profile only as told, never for one that a payload
+// names (SEC-T02: "profile strings are not credentials", IVX-SEC :81).
+//
+// The owner, 24 December 2026: "ONE ACCOUNT IN THE CAR ... multi-account is future work, we will not do it"; ruled from
+// it by ivx-controller on ivx s-fd30baf8 (steps/profile-page.md): one profile, the account's; every start takes it; a
+// switch is an operation only, for the tests and a later login, offered to nobody; the seat is never read (IVX-SEC :79:
+// who cannot be inferred from the seat). A switch closes admission first and then tells the plugins (IVX-SEC 4.1): an
+// answer of an older epoch changes nothing anywhere.
+//
+// Behind IVX_PROFILES (off), in no image, no view: ivx-hmi plugins/profile.
+package system.profile
+
+import system.ivx_plugin.*
+
+message ActiveProfile {
+    string profile [max_size:32]    // a folder's name, 31 characters at most: small letters, digits, - and _
+    uint64 epoch                    // one more at each switch and at each start: never the same twice, across restarts too
+}
+message ProfileNow { }
+message ProfileSwitch {
+    string profile [max_size:32]
+    uint64 expected_epoch           // the epoch the caller saw: another is refused, and nothing changes
+}
+message ProfileAnswer { PluginReason reason  ActiveProfile active }    // active: what stands now, also after a no
+
+interface senderReceiver ProfileEvents { data ActiveProfile active_profile }
+interface clientServer ProfileReading { operation Now(in request: ProfileNow) returns ActiveProfile }
+// By itself, so that who reads is not handed the switch: no plugin requires it.
+interface clientServer ProfileSwitching { operation Switch(in request: ProfileSwitch) returns ProfileAnswer }
+
+node atomic ProfilePlugin {
+    tipc type=0xd0495301 instance=22
+    reporting = true
+    ports {
+        server reading provides ProfileReading
+        server switching provides ProfileSwitching
+        sender events  provides ProfileEvents
+    }
+}
