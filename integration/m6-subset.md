@@ -203,7 +203,9 @@ decided for the Pi 4). Registers at ivx-docs 1c65ce1; made by claudia's subset2.
 | EXP-T01 | VAL-IT35 | Start L8 with Nina stopped |
 | HMI-T17 | VAL-IT35 | Experience crash/restart |
 
-## Added by name to the working list, and serving no gate line: 23, left out unless a line is named for them
+## Added by name to the working list, and serving no gate line: 23
+
+Not in M6's gate by the owner's decision of 25 December (the forty); each stays in its own document's ledger (ivx-controller's ruling, 25 December, on the test-pyramid subject).
 
 | Id | Why it was added |
 |---|---|
@@ -230,3 +232,6 @@ decided for the Pi 4). Registers at ivx-docs 1c65ce1; made by claudia's subset2.
 | `HMI-T01` | a deed of hers |
 | `HMI-T25` | a deed of hers |
 | `EXP-T29` | unknown driving state is never parked |
+
+- The capture four (AUD-T21 to AUD-T23, AI-T25) belong to her microphone through the audio service (follow-ups, line 2) and are counted when that is built.
+- AI-T11 and EXP-T40 (no live vehicle write) rest on the owner's "no vehicle evidence" for M6.
