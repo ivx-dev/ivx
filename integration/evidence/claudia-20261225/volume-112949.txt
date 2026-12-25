@@ -1,0 +1,21 @@
+# ivx-evidence 1
+case: volume independent of Nina, on the rig
+result: PASS 3/3
+image: agl-ivi-demo-qt-ivx-emu-20261225112949
+ran-by: claudia
+tier: V2i
+commits: ivx=1a52b40 ivx-hmi=689c833 nina-car=6a2b8fd
+date: 2026-12-25 15:35:56 to 15:38:35 EET (pascal)
+stimulus: her core stopped, the radio playing from its Home card; the left dial turned back 4 notches, three times (./demo dial of ivx 1a52b40)
+filed: afterwards from s-fd30baf8 (note of 15:39)
+
+nina-car-core inactive before and after the rounds. The level is the mean of 4 s of my private sink (claudia_ear).
+
+| round | at (EET) | ivx-audiod MasterGain | heard before | heard after |
+|---|---|---|---|---|
+| 1 | 15:37:49 | 1.00 -> 0.80 | -28.7 dBFS | -29.4 dBFS |
+| 2 | 15:37:59 | 0.80 -> 0.60 | -30.3 dBFS | -31.9 dBFS |
+| 3 | 15:38:10 | 0.60 -> 0.40 | -32.6 dBFS | -35.3 dBFS |
+
+-6.6 dB heard over the three where the gain says -8.0; the music itself moves a dB or two between windows.
+Afterwards turned forward 12 to 1.00, her core started again, 0 failed units, guest stopped.

@@ -1,0 +1,35 @@
+# ivx-evidence 1
+case: claudia's rehearsal on the image (spoken seven, a fixed fan, driving refuses the film, the first word after her voice)
+result: RUN
+image: agl-ivi-demo-qt-ivx-emu-20261225112949
+commits: ivx-hmi=689c833 nina-car=6a2b8fd
+ran-by: claudia
+tier: V2i
+date: 2026-12-25 14:30:15 to 14:56:05 EET (pascal)
+stimulus: spoken sentences by a made voice into my private microphone; typed climate and driving cases; futrial.py for a sentence 0.5 s after her voice
+filed: afterwards from s-5d62e618 steps/reh-029-112949.md parts C and D
+
+## C. Rehearsal
+
+| part | how | result |
+|---|---|---|
+| 1 Home | picture 14:31 | PASS: whole, as on 095508 |
+| 2+3 spoken | made voice ("Neena." + sentence), once each, 14:47:23-14:49:54 | 6 of 7 at the first try: right call, first sound 1770-2347 ms after her end, no barge-in. The 7th ("fold the radio away") was heard as 'Niina ...': no wake, no call, no reply (as it must be). Said again twice at 14:50:48: woken 2 of 2, right call, 1759-1787 ms. A wake word missed once by the made voice, not seen on 082235 or 095508 (7 of 7 each) |
+| climate, FIXED | typed 14:50 | PASS, BETTER: "turn up the fan on the passenger side": she called hvac_fan for the passenger and the PLUGIN itself refused ("This car keeps that zone's fan itself: it cannot be set from here", ivx-hmi 1f6d695 reached through the climate's own connection); she said "The fan on the passenger side is controlled by the car itself. I can't change that." "make the rear warmer": "the rear doesn't have its own zone. Only the driver and passenger sides can be adjusted" (true from hvac_now) |
+| 5 driving | ./demo car driving, typed, 14:50:26-14:50:43 | PASS: "show me the film" refused (SCREEN_ONLY_PARKED) in one sentence, nothing loaded, parked again |
+| 8 Settings | tap 14:31:11 | drawn at the first picture 14:31:15 (095508: about 9 s); Live's page, see set-112949.md |
+
+## D. The first word after her voice (futrial.py; nina-car 6a2b8fd: her microphone 0.4 s after her last sound)
+
+14:51:37-14:55:40, the radio stopped first. Each round: "Neena. What is on the screen?", then "Make it warmer" played
+the moment her sound has been silent 0.5 s, no wake word; a silence of 0.5 s inside her answer shows as 'went on'.
+
+- **Her answer had ended: 4 of 4 heard WHOLE, "Make it warmer."**, and hvac_warmer called each time (done 1; refused
+  3: the driver's side was at its warmest by then, said so). On 095508 the same: 'farmer' 2 of 2.
+- She went on after a pause of 0.5 s: 2 rounds; the sentence not heard at all (her microphone shut while she spoke),
+  no call: the case of part (2) (nina-car 52e63ed, not in this image).
+- **NOT SEEN: her log's row sound_voice** {told, open_ms, player_ms}: 0 such rows in events.jsonl (67 replies) and
+  nothing with open_ms in the journal. The binary has the words sound_voice, mic-tail and log-rows; the unit starts
+  nina-car-core without -log-rows or -mic-tail (`systemctl cat nina-car-core`). Whether that row needs a flag the
+  image does not set: NINA-CONTROLLER's to say; read only, nothing changed.
+The rounds as printed are in my scratch log (not put: the summary above is all of it).

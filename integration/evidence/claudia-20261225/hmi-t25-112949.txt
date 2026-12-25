@@ -1,0 +1,24 @@
+# ivx-evidence 1
+ids: HMI-T25
+result: PASS HMI-T25 3/3
+image: agl-ivi-demo-qt-ivx-emu-20261225112949
+commits: ivx-hmi=689c833 nina-car=6a2b8fd
+ran-by: claudia
+tier: V2i
+date: 2026-12-25 15:25:12 to 15:27:56 EET (pascal)
+stimulus: the car sets the driver's temperature by itself (gateway stand-in, JSON over its own --listen in my guest), three times; card, page and her answer read
+filed: afterwards from s-fd30baf8 (note of 15:29 and its correction) (its picture there is hmi-t25-112949.jpg here)
+
+My own guest (claudia-reh) of the image as built, private sound, no film. In my guest only, a systemd drop-in let
+ivx-flexgw-sim listen on 127.0.0.1:4555 (its own --listen option); one {"op":"vss"} per round set
+Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature. Nothing was asked by the HMI or by Nina. The drop-in was taken
+out at the end and the stand-in restarted as the image has it.
+
+| round | set at (EET) | value | Home card | Climate page | her answer to "what is the driver's side set to?" |
+|---|---|---|---|---|---|
+| 1 | 15:26:42 | 24.0 | 24.0° | driver set 24.0° | hvac_now set_celsius [24]: "The driver's side is set to twenty-four degrees." |
+| 2 | 15:27:07 | 19.0 | 19.0° | driver set 19.0° | hvac_now set_celsius [19]: "The driver's side is set to nineteen degrees Celsius." |
+| 3 | 15:27:30 | 26.0 | 26.0° | driver set 26.0° | hvac_now set_celsius [26]: "The driver's side is set to twenty-six degrees." |
+
+Picture: hmi-t25-112949.jpg (card | page, one row per round). Not by ./demo, which has no verb for a climate value,
+and not by the emulator's gateway link, whose port 4199 is every demo guest's.

@@ -1,0 +1,70 @@
+# ivx-evidence 1
+case: Nina's plugins are installed and served in the image, and she does the car's deeds through them
+result: PASS 45/45
+image: agl-ivi-demo-qt-ivx-emu-20261225112949
+commits: ivx-hmi=689c833 nina-car=6a2b8fd
+ran-by: claudia
+tier: V2i
+date: 2026-12-25 14:35:19 to 14:47:07 EET (pascal)
+stimulus: 45 typed questions (9 sentences x 5) to her in my guest, each answer judged for the right call and for truth
+filed: afterwards from s-5d62e618 steps/reh-029-112949.md part B and steps/reh-029-count45.log
+
+45 of 45 the right call, 45 of 45 true. The state carries from round to round, so "already off", "already at its
+largest", "nothing on the left to fold away" are true. Checked against her log: "set to twenty-two" (the tool set 22).
+One news answer named its publishers without a headline (not false). Her log over the session: reply_done 67,
+reply_stalled 0, no_reply 0. The count, as printed (tool:outcome | her sentence):
+
+### play Radio Paradise
+  [1] radio_play:sent  | Radio Paradise is starting now. 
+  [2] radio_play:done  | Radio Paradise is starting now. 
+  [3] radio_play:sent  | I'm starting Radio Paradise for you. 
+  [4] radio_play:done  | Radio Paradise is starting. 
+  [5] radio_play:sent  | Radio Paradise is starting. 
+### make it warmer
+  [1] hvac_warmer:done  | The driver's side is set to twenty-two. 
+  [2] hvac_warmer:done  | I've made the driver's side a step warmer. 
+  [3] hvac_warmer:done  | I've made the driver's side a step warmer. 
+  [4] hvac_warmer:done  | I've made the driver's side warmer. 
+  [5] hvac_warmer:done  | I've made the driver's side warmer. 
+### what's the weather tomorrow?
+  [1] weather_ahead:ok  | Tomorrow will rain, with a low of five and a high of eight degrees. 
+  [2] weather_ahead:ok  | Tomorrow you can expect rain, with temperatures ranging between eight and five degrees Celsius. 
+  [3] weather_ahead:ok  | Tomorrow, expect rain with a high of eight and a low of five degrees. 
+  [4] weather_ahead:ok  | Tomorrow will be cloudy with rain, with a high of around eight degrees and a low of five. 
+  [5] weather_ahead:ok  | Tomorrow you can expect rain, with a high of eight and a low of five degrees. There's about three millimeters of rain forecast. 
+### what's in the news?
+  [1] feeds_news:ok  | Here are three headlines: from NPR, "Pope Leo XIV laments suffering of children in Ukraine, Gaza and Sudan in Christmas message," 
+  [2] feeds_news:ok  | I have news from NPR, BBC News, and The Guardian. 
+  [3] feeds_news:ok  | Here are three headlines. From NPR: Pope Leo XIV laments suffering of children in Ukraine, Gaza and Sudan in Christmas message. Fr
+  [4] feeds_news:ok  | NPR titles: "Pope Leo XIV laments suffering of children in Ukraine, Gaza and Sudan in Christmas message." From BBC News: "Russia a
+  [5] feeds_news:ok  | From NPR, "Pope Leo XIV laments suffering of children in Ukraine, Gaza and Sudan in Christmas message", and from BBC News, "Russia
+### stop the radio
+  [1] radio_stop:done  | The radio is stopped. 
+  [2] radio_stop:refused  | The radio is not playing. 
+  [3] radio_stop:refused  | The radio isn't playing right now. 
+  [4] radio_stop:refused  | The radio is not playing. 
+  [5] radio_stop:refused  | The radio is already stopped. 
+### put the radio on the left
+  [1] screen_show:done  | The radio is on the left. 
+  [2] screen_show:done  | The radio is on the left. 
+  [3] screen_show:done  | The radio is on the left. 
+  [4] screen_show:done  | The radio is now on the left. 
+  [5] screen_show:done  | The radio is showing on the left. 
+### make it bigger
+  [1] screen_size:done  | I've made it bigger for you. 
+  [2] screen_size:failed  | It's already as big as it gets. 
+  [3] screen_size:failed  | It's already at its largest size. 
+  [4] screen_size:failed  | It's already at its largest size. 
+  [5] screen_size:failed  | It's already at its largest size. 
+### fold it away
+  [1] screen_fold:done  | I've folded away the left side of the screen. 
+  [2] screen_fold:failed  | There's nothing at the left of the screen to fold away. 
+  [3] screen_fold:failed  | There is nothing displayed on the left to fold away. The radio is currently folded away. 
+  [4] screen_fold:failed  | There's nothing on the left to fold away, it's already hidden. 
+  [5] screen_fold:failed  | There's nothing at the left to fold away. The Radio is already hidden. 
+### what is on the screen?
+  [1] screen_now:ok  | Home is on, and right now I don't see any application pulled up. The radio is folded away on the left. 
+  [2] screen_now:ok  | The radio is folded away on the left, and Home is open in the middle. 
+  [3] screen_now:ok  | The radio is folded away on the left. The rest of the apps are in the home screen now. 
+  [4] screen_now:ok  | The radio is on the left but folded away. Home is also open. What would you like to see? 
+  [5] screen_now:ok  | Right now, Home is showing, and the Radio app is folded away on the left. Other apps are available, like Weather, Climate, News, V
