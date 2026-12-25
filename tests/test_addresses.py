@@ -246,6 +246,11 @@ class Vehicle(unittest.TestCase):
             self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"read:Vehicle.Speed\n{wide}\n"}))
         self.assertEqual(self.problems({"vehicle.scope": "read provide actuate", "reader.scope": "read"}), "")
 
+    def test_a_row_that_cannot_be_read(self):
+        found = self.problems({"vehicle/link/Readings.h": "", "vehicle/Cabin.h": self.ROW % (self.FAN, "kMaySet")})
+        self.assertIn(f"no row in vehicle/ sets {self.FAN}", found)
+        self.assertNotIn(self.FAN, self.problems({"vehicle/link/Readings.h": "", "vehicle/Cabin.h": self.ROW % (self.FAN, "true")}))
+
     def test_the_ledgers_own_rows(self):
         row = "  - {path: " + self.FAN + ", set_by: capability-gateway, code: vehicle}\n"
         self.assertEqual(TEXT.count(row), 1)

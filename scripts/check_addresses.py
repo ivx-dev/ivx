@@ -271,16 +271,22 @@ def check_vehicle(ledger, roots):
     """(problems, number of settable rows and grants)."""
     problems, tokens, count = [], {}, 0
     for root in roots:
+        seen = set()
         for path in sorted({p for pattern in CODE for p in sources(root, pattern)}):
             if path.stem.endswith("_test"):
                 continue
             for signal in SETTABLE.findall(path.read_text(errors="replace")):
                 count += 1
+                seen.add(signal)
                 row = ledger.vehicle.get(signal)
                 if row is None:
                     problems.append(f"{path}: {signal} may be set, and the ledger names nobody who sets it")
                 elif not path.relative_to(root).is_relative_to(row["code"]):
                     problems.append(f"{path}: {signal} is set by {row['set_by']} alone, in {row['code']}/")
+        # Not seen is no clean result: the row may be written in a way that SETTABLE cannot read. (Before the library: no such rows.)
+        if (root / "vehicle/link/Readings.h").is_file():
+            problems += [f"{root}: no row in {row['code']}/ sets {signal}, as the ledger says"
+                         for signal, row in ledger.vehicle.items() if signal not in seen]
         for path in sources(root, "*.scope"):
             grants = [word for line in path.read_text().splitlines() if not line.startswith("#") for word in line.split()]
             if any(re.split(":", g)[0] == "provide" for g in grants):
