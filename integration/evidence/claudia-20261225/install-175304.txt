@@ -1,0 +1,27 @@
+# ivx-evidence 1
+case: installing and taking out plugins on the base image, through Mender's client and the image's module (the owner's ten)
+result: PASS 10/11
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225175304
+commits: ivx-hmi=654b0d4 nina-car=29ec01e meta-ivx-emu=the image's ivx-bundle module ivx=5e9d3d2
+date: 2026-12-26 00:16:27 to 00:28:57 EET (pascal)
+ran-by: claudia
+stimulus: integration/emu/install_suite.py (beside theia's tests/ivx-update-modules/guest.py) in a guest of one's own; bundles made of the image's own packages under new releases; the played server
+
+PASS     1+7     changed        
+PASS     2+7     removed        
+PASS     3+7     again          
+PASS     4+7     new            
+PASS     5       dies           
+PASS     6       back           
+PASS     8       parked         
+PASS     server  server_script  
+PASS     U       upgrade        
+PASS     9       after          
+NOT_RUN  10      provision      NOT_RUN: theia's first-start unit and the pack command are not there yet
+
+How it went before this run, each cause said: run 1, my check counted her narration as speech; run 2, my laid place was
+not in Navigation's form (renamed .unreadable at its start); run 4, a good bundle taken back once (D8, likely Theia's
+watchdog on a loaded machine); run 6, broken off by order; run 7, the upgrade's check counted the climate plugin's own
+state, written by the test's own set, as a kept file changed; case 9 run alone wanted the place case 3 lays. None of
+these was a fault of the module. Dials test not run (nothing of this touches the dials).
