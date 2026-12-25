@@ -47,8 +47,9 @@ See [evidence output](integration/#reports).
 The [address ledger](manifests/addresses.yaml) gives out IVX's TIPC numbers and plugin ids. The same run holds it:
 [`check_addresses.py`](scripts/check_addresses.py) fails on a number or an id used twice, and on an address in a model
 of ivx, of the locked ivx-hmi or of the current contract profile that the ledger does not know. Take a number there
-first, then use it in a model. Its `vehicle` part names the one program that may set each signal of the vehicle: a second
-one, or a token that sets more, fails here and before an image is built. What a plugin shares with others is declared here only and imported everywhere: the
+first, then use it in a model. Its `vehicle` part names the one owner of each domain of the vehicle's signals: a second
+writer, or a token that sets outside its owner's domains, fails here and before an image is built. A plugin in a repository of its
+own runs `check_addresses.py` over that repository; its exact list of signals stays there. What a plugin shares with others is declared here only and imported everywhere: the
 messages in [`ivx_plugin.art`](manifests/ivx_plugin.art), IVI Core's node in [`ivi_core.art`](manifests/ivi_core.art)
 Nina's in [`nina_port.art`](manifests/nina_port.art), her own cards' in
 [`nina_agenda.art`](manifests/nina_agenda.art), [`nina_narration.art`](manifests/nina_narration.art) and [`nina_timers.art`](manifests/nina_timers.art), and what the Vehicle Observer answers to plugins in

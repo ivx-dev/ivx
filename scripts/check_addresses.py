@@ -8,9 +8,11 @@ Each plugin.yaml has the name and the id that the ledger gave out, and the hosts
 "*.NAME" for all under one. Beside it, in nina/, every tool and every verb begins with the prefix that the ledger gave the plugin.
 ivx-hmi's plugins/template is left out: it has no name and no id until a plugin is made from it, and that one is read.
 
-What may be set in the vehicle has one writer: a settable row of a table (vehicle/link in ivx-hmi) stands in the folder that
-the ledger names for its path, and a token (*.scope) may `actuate` only such paths, each in one token. Who provides, the
-vehicle itself, is left out, and so are tests.
+Each domain of the vehicle's signals has one owner, and the ledger names it, not the signals: a settable row of a table
+(vehicle/link in ivx-hmi) stands in the owner's plugin, a token (*.scope) may `actuate` only paths of one owner's domains, each
+path in one token, and where the ledger says `reads`, only the owner's repository has a token to read there. A plugin of another
+repository is held to it by this same program, run over that repository. Who provides, the vehicle itself, is left out, and so
+are tests and a token for all of `read`.
 
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models and plugin.yaml
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
@@ -26,7 +28,7 @@ LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
 SHARED = sorted(LEDGER.parent.glob("*.art"))
 TEMPLATE = ("plugins", "template")
 FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "prefix", "package"},
-          "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}, "vehicle": {"path", "set_by", "code"}}
+          "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}, "vehicle": {"domain", "owner", "alone"}}
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
 DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
@@ -38,6 +40,10 @@ PATH = re.compile(r"Vehicle(?:\.[A-Z][A-Za-z0-9]*)+")  # one signal, no wildcard
 SETTABLE = re.compile(r'"(Vehicle[\w.]*)"\s*,\s*(?:\w+::)*Kind::\w+\s*,[^,{}]+,[^,{}]+,\s*true\b')
 CODE = ("*.h", "*.hh", "*.cc", "*.cpp")
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
+
+
+def within(path, domain):
+    return path == domain or path.startswith(domain + ".")
 
 
 class Ledger:
@@ -54,7 +60,7 @@ class Ledger:
         self.roles = {r["type"]: r for r in data["roles"]}
         self.plugins = {p["id"]: p for p in data["plugins"]}
         self.nodes = {(n["type"], n["instance"]): n["node"] for n in data["nodes"]}
-        self.vehicle = {v["path"]: v for v in data["vehicle"]}
+        self.vehicle = data["vehicle"]
         self.retired = [(r["first"], r["last"]) for r in data["retired"]]
         self._check(data)
 
@@ -69,13 +75,18 @@ class Ledger:
         once("prefix", [p["prefix"] for p in data["plugins"] if p["prefix"]])
         once("package", [p["package"] for p in data["plugins"] if p["package"]])
         once("node", [n["node"] for n in data["nodes"]])
-        once("path", [v["path"] for v in data["vehicle"]])
         writers = {r["role"] for r in data["roles"]} | {p["name"] for p in data["plugins"]}
         for row in data["vehicle"]:
-            if not PATH.fullmatch(row["path"]):
-                self.problems.append(f"ledger: {row['path']} is not the path of one signal")
-            if row["set_by"] not in writers:
-                self.problems.append(f"ledger: {row['path']} is set by {row['set_by']}, which is no role and no plugin")
+            if not PATH.fullmatch(row["domain"]):
+                self.problems.append(f"ledger: {row['domain']} is not the path of one domain")
+            if row["owner"] not in writers:
+                self.problems.append(f"ledger: {row['domain']} belongs to {row['owner']}, which is no role and no plugin")
+            if row["alone"] not in ("sets", "reads"):
+                self.problems.append(f"ledger: {row['domain']}: alone is sets or reads")
+        for i, one in enumerate(data["vehicle"]):
+            for two in data["vehicle"][i + 1:]:
+                if one["alone"] == two["alone"] and (within(one["domain"], two["domain"]) or within(two["domain"], one["domain"])):
+                    self.problems.append(f"ledger: {one['domain']} and {two['domain']}: one is in the other")
         ranges = [(r["type"], r["type"], r["role"]) for r in data["roles"]]
         # Rows of `nodes` may share a type when their instances differ.
         once("address", [f"{n['type']:#x}:{n['instance']}" for n in data["nodes"]])
@@ -96,6 +107,10 @@ class Ledger:
         for row in data["roles"]:
             if row["instances"] not in ("zero", "plugin", "core") or row["state"] not in ("given", "reserved"):
                 self.problems.append(f"ledger: role {row['role']}: instances or state is not one of the known words")
+
+    def owner(self, signal, alone):
+        """Whose the signal is, or None."""
+        return next((v["owner"] for v in self.vehicle if v["alone"] == alone and signal != v["domain"] and within(signal, v["domain"])), None)
 
     def refuses(self, kind, instance, node):
         """Why this node may not have this address, or None."""
@@ -271,35 +286,53 @@ def check_vehicle(ledger, roots):
     """(problems, number of settable rows and grants)."""
     problems, tokens, count = [], {}, 0
     for root in roots:
+        plugins = {}
+        for path in sources(root, "plugin.yaml"):
+            name = yaml.safe_load(path.read_text())
+            plugins[path.parent] = name.get("name") if isinstance(name, dict) else None
         seen = set()
         for path in sorted({p for pattern in CODE for p in sources(root, pattern)}):
             if path.stem.endswith("_test"):
                 continue
             for signal in SETTABLE.findall(path.read_text(errors="replace")):
                 count += 1
-                seen.add(signal)
-                row = ledger.vehicle.get(signal)
-                if row is None:
+                owner = ledger.owner(signal, "sets")
+                seen.add(owner)
+                # The plugin whose folder it is in; code beside the plugins of a repository is any of theirs.
+                here = [plugins[p] for p in path.parents if p in plugins][:1] or (list(plugins.values()) if not (root / "vehicle/link").is_dir() else [])
+                if owner is None:
                     problems.append(f"{path}: {signal} may be set, and the ledger names nobody who sets it")
-                elif not path.relative_to(root).is_relative_to(row["code"]):
-                    problems.append(f"{path}: {signal} is set by {row['set_by']} alone, in {row['code']}/")
+                elif owner not in here:
+                    problems.append(f"{path}: {signal} is set by {owner} alone, in its own plugin")
         # Not seen is no clean result: the row may be written in a way that SETTABLE cannot read. (Before the library: no such rows.)
         if (root / "vehicle/link/Readings.h").is_file():
-            problems += [f"{root}: no row in {row['code']}/ sets {signal}, as the ledger says"
-                         for signal, row in ledger.vehicle.items() if signal not in seen]
+            problems += [f"{root}: no row of {name} sets anything, and the ledger gives it a domain" for name in sorted(filter(None, plugins.values()))
+                         if name not in seen and any(v["owner"] == name and v["alone"] == "sets" for v in ledger.vehicle)]
         for path in sources(root, "*.scope"):
             grants = [word for line in path.read_text().splitlines() if not line.startswith("#") for word in line.split()]
             if any(re.split(":", g)[0] == "provide" for g in grants):
                 continue
+            owners = set()
             for grant in grants:
                 what, _, signal = grant.partition(":")
+                if what == "read" and signal:
+                    alone = next((v["owner"] for v in ledger.vehicle if v["alone"] == "reads" and (within(signal.rstrip(".*"), v["domain"]) or within(v["domain"], signal.rstrip(".*")))), None)
+                    if alone and alone not in plugins.values():
+                        problems.append(f"{path}: may read {signal}, which {alone} alone reads")
                 if what != "actuate":
                     continue
                 count += 1
-                if signal not in ledger.vehicle:
+                owner = ledger.owner(signal, "sets") if PATH.fullmatch(signal) else None
+                if owner is None:
                     problems.append(f"{path}: may set {signal or 'everything'}, which the ledger gives to nobody")
-                elif tokens.setdefault(signal, path) != path:
-                    problems.append(f"{path}: {signal} may be set with {tokens[signal].name} already")
+                    continue
+                owners.add(owner)
+                other = next((p for s, p in tokens.items() if p != path and (within(s, signal) or within(signal, s))), None)
+                if other:
+                    problems.append(f"{path}: {signal} may be set with {other.name} already")
+                tokens.setdefault(signal, path)
+            if len(owners) > 1:
+                problems.append(f"{path}: one token for the domains of {' and '.join(sorted(owners))}")
     return problems, count
 
 

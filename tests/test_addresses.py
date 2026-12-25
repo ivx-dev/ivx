@@ -226,36 +226,54 @@ class Vehicle(unittest.TestCase):
                 (Path(tmp) / name).write_text(text)
             return "\n".join(check_vehicle(Ledger(ledger), [Path(tmp)])[0])
 
-    def test_the_writer_of_the_ledger(self):
-        self.assertEqual(self.problems({"plugins/hvac/Signals.h": self.ROW % (self.FAN, "true"), "x.scope": f"# its own\ngroup:theia\nactuate:{self.FAN}\n"}), "")
+    HVAC = {"plugins/hvac/plugin.yaml": "name: hvac\n"}
+
+    def test_the_owner_of_the_ledger(self):
+        self.assertEqual(self.problems({**self.HVAC, "plugins/hvac/Signals.h": self.ROW % (self.FAN, "true"), "x.scope": f"# its own\ngroup:theia\nactuate:{self.FAN}\n"}), "")
 
     def test_a_second_writer(self):
-        self.assertIn("is set by hvac alone, in plugins/hvac/", self.problems({"vehicle/Air.cc": self.ROW % (self.FAN, "true")}))
-        self.assertIn("is set by hvac alone", self.problems({"plugins/hvac2/Air.cc": (self.ROW % (self.FAN, "true")).replace("Kind", "ivx::vehicle::Kind").replace(", ", ",\n ")}))
+        self.assertIn("is set by hvac alone, in its own plugin", self.problems({**self.HVAC, "vehicle/link/x.h": "", "vehicle/Air.cc": self.ROW % (self.FAN, "true")}))
+        self.assertIn("is set by hvac alone", self.problems({**self.HVAC, "plugins/air/plugin.yaml": "name: test-air\n",
+                                                             "plugins/air/Air.cc": (self.ROW % (self.FAN, "true")).replace("Kind", "ivx::vehicle::Kind").replace(", ", ",\n ")}))
+
+    def test_a_repository_of_a_plugin(self):
+        core = {"core/Signals.h": self.ROW % (self.FAN, "true")}
+        self.assertEqual(self.problems({"plugin.yaml": "name: hvac\n", **core}), "")
+        self.assertEqual(self.problems({"climate/plugin.yaml": "name: hvac\n", **core}), "")     # shared code beside its plugins
+        self.assertIn("is set by hvac alone", self.problems({"plugin.yaml": "name: diagnostics\n", **core}))
 
     def test_who_reads_or_tests_is_no_writer(self):
         self.assertEqual(self.problems({"plugins/a.h": self.ROW % (self.FAN, "false"), "plugins/b.h": f'{{"{self.FAN}", Kind::Whole, 0, 100}},',
                                         "plugins/air_test.cpp": self.ROW % (self.FAN, "true")}), "")
 
-    def test_a_path_that_nobody_was_given(self):
+    def test_a_domain_that_nobody_was_given(self):
         self.assertIn("names nobody who sets it", self.problems({"vehicle/a.h": self.ROW % ("Vehicle.Body.Horn.IsActive", "true")}))
+        self.assertIn("names nobody who sets it", self.problems({"vehicle/a.h": self.ROW % ("Vehicle.Cabin.HVACs.Fan", "true")}))
 
     def test_tokens(self):
         self.assertIn("may be set with a.scope already", self.problems({"a.scope": f"actuate:{self.FAN}", "b.scope": f"read actuate:{self.FAN}"}))
-        for wide in ("actuate", "actuate:Vehicle.Cabin.HVAC.*", "actuate:Vehicle.Speed"):
+        self.assertIn("may be set with a.scope already", self.problems({"a.scope": f"actuate:{self.FAN}", "b.scope": "actuate:Vehicle.Cabin.HVAC.Station"}))
+        self.assertIn("one token for the domains of cabin-management and hvac", self.problems({"a.scope": f"actuate:{self.FAN}\nactuate:Vehicle.Body.Hood.IsOpen"}))
+        for wide in ("actuate", "actuate:Vehicle.Cabin.HVAC.*", "actuate:Vehicle.Cabin.HVAC", "actuate:Vehicle.Cabin", "actuate:Vehicle.Speed"):
             self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"read:Vehicle.Speed\n{wide}\n"}))
         self.assertEqual(self.problems({"vehicle.scope": "read provide actuate", "reader.scope": "read"}), "")
 
+    def test_the_exact_place_has_one_reader(self):
+        for wide in ("Vehicle.CurrentLocation.Latitude", "Vehicle.CurrentLocation", "Vehicle.CurrentLocation.*", "Vehicle"):
+            self.assertIn("which navigation alone reads", self.problems({"a.scope": f"read:{wide}"}))
+            self.assertEqual(self.problems({"plugin.yaml": "name: navigation\n", "a.scope": f"read:{wide}"}), "")
+
     def test_a_row_that_cannot_be_read(self):
-        found = self.problems({"vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "kMaySet")})
-        self.assertIn(f"no row in plugins/hvac/ sets {self.FAN}", found)
-        self.assertNotIn(self.FAN, self.problems({"vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "true")}))
+        words = "no row of hvac sets anything"
+        self.assertIn(words, self.problems({**self.HVAC, "vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "kMaySet")}))
+        self.assertEqual(self.problems({**self.HVAC, "vehicle/link/Readings.h": "", "plugins/hvac/Signals.h": self.ROW % (self.FAN, "true")}), "")
 
     def test_the_ledgers_own_rows(self):
-        row = "  - {path: " + self.FAN + ", set_by: hvac, code: plugins/hvac}\n"
+        row = "  - {domain: Vehicle.Cabin.HVAC, owner: hvac, alone: sets}\n"
         self.assertEqual(TEXT.count(row), 1)
-        for new, words in ((row * 2, "is given twice"), (row.replace(".FanSpeed", ".*"), "is not the path of one signal"),
-                           (row.replace("hvac,", "nobody,"), "which is no role and no plugin")):
+        for new, words in ((row * 2, "one is in the other"), (row + row.replace("HVAC", "HVAC.Station").replace("hvac", "weather"), "one is in the other"),
+                           (row.replace("HVAC", "*"), "is not the path of one domain"), (row.replace("hvac", "nobody"), "which is no role and no plugin"),
+                           (row.replace("sets", "writes"), "is sets or reads")):
             self.assertRegex("\n".join(Ledger(TEXT.replace(row, new)).problems), words)
 
 

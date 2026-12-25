@@ -10,7 +10,7 @@ prefix: 0xd0495
 # package: the one Artheia package whose node may have instance 0; null = not fixed here.
 roles:
   - {type: 0xd0495201, role: vehicle-observer, instances: zero, state: given, package: system.vehicle_observer, for: "Vehicle Observer: the car's place, state and seats, of the Databroker (s-e069938d)"}
-  - {type: 0xd0495203, role: diagnostic-source, instances: zero, state: reserved, package: null, for: "Who reads faults (s-a5ed9b30)"}
+  - {type: 0xd0495203, role: diagnostic-source, instances: zero, state: given, package: system.diagnostic_source, for: "Who reads faults (s-a5ed9b30)"}
   - {type: 0xd0495301, role: plugin, instances: plugin, state: given, package: null, for: "The lower nodes of all plugins"}
   - {type: 0xd0495302, role: ivi-core, instances: core, state: given, package: system.ivi_core, for: "IVI Core and, in its process, the plugins' view nodes"}
   - {type: 0xd0495303, role: audio, instances: zero, state: given, package: null, for: "The audio service, ivx-audiod"}
@@ -50,7 +50,7 @@ plugins:
   - {id: 20, name: navigation, prefix: navigation, package: system.navigation}     # no view: the service alone (IVX-INF 4.1), in no image; ivx-hmi plugins/navigation
   - {id: 21, name: fm-radio, prefix: fm, package: system.fm_radio}     # no view: the native FM service alone, a stand-in tuner (IVX-INF 4.2), in no image; ivx-hmi plugins/fm_radio
   - {id: 22, name: profile, prefix: profile, package: system.profile}     # no view: the service alone, the active profile and its epoch (IVX-INF 4.6, IVX-SEC 4.1), behind IVX_PROFILES, in no image; ivx-hmi plugins/profile
-  - {id: 23, name: diagnostics, prefix: diagnostics, package: null}
+  - {id: 23, name: diagnostics, prefix: diagnostics, package: system.diagnostics}
   - {id: 24, name: car-manual, prefix: manual, package: null}
   - {id: 25, name: cabin-management, prefix: null, package: system.cabin_management}     # "Cabin" on the screen; no tools for Nina yet, so no prefix; id 2 is her rules and another thing
   # From 65001 on: plugins that exist in tests only and are never installed.
@@ -74,9 +74,14 @@ retired:
   - {first: 0xd0495601, last: 0xd049560c, was: "The research model system.ivxreview (ivx-docs research/agl/models/perotheia), never deployed"}
   - {first: 0xd0495a01, last: 0xd0495a03, was: "Artheia's own tests (tests/test_wiring.py, test_lib_vendored.py), never deployed"}
 
-# What may be set in the vehicle, and who sets it: one program for each path, and it alone has a token for it. `code`: the
-# folder of ivx-hmi with its table (vehicle/link/Readings.h). Everybody else asks that program (IVX-VEH-002 section 2).
+# Whose the vehicle's signals are: each domain has one owner (IVX-VEH-002 section 2). `alone`: `sets`, it alone has a token to set
+# there, and everybody else asks it; `reads`, it alone has one to read there. Which signals of its domain a plugin uses stands in
+# its own table (vehicle/link/Readings.h in ivx-hmi) and its own token (*.scope), in its own repository.
 vehicle:
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature, set_by: hvac, code: plugins/hvac}
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Passenger.Temperature, set_by: hvac, code: plugins/hvac}
-  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed, set_by: hvac, code: plugins/hvac}
+  - {domain: Vehicle.Cabin.HVAC, owner: hvac, alone: sets}
+  - {domain: Vehicle.Cabin.Door, owner: cabin-management, alone: sets}      # with their windows and locks
+  - {domain: Vehicle.Cabin.Sunroof, owner: cabin-management, alone: sets}
+  - {domain: Vehicle.Cabin.Seat, owner: cabin-management, alone: sets}
+  - {domain: Vehicle.Body.Trunk, owner: cabin-management, alone: sets}
+  - {domain: Vehicle.Body.Hood, owner: cabin-management, alone: sets}
+  - {domain: Vehicle.CurrentLocation, owner: navigation, alone: reads}      # the exact place; no other node gets it, and no log
