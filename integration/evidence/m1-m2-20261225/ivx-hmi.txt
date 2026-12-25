@@ -1,0 +1,61 @@
+# ivx-hmi 3e6bde0, 25 December 2026, the test machine, no guest; HMI-T04 and EXP-T32 with the switch IVX_DIALS_REST on (restBetween), off in images up to 20261225112949
+# scripts/bazel test --lockfile_mode=error --jobs=3 --nocache_test_results --keep_going //audio:policy_test //experience/... //tests/dial/... //tests/notices/... //plugins/common:profile_settings_test //plugins/common:settings_test //vehicle:simulated_test //tests/system-ui:audio_ui_test //tests/system-ui:dials_ui_test
+//audio:policy_test PASSED in 0.1s
+//experience:attention_test PASSED in 1.9s
+//experience:cards_test PASSED in 3.5s
+//experience:choices_test PASSED in 0.4s
+//experience:lease_test PASSED in 1.2s
+//experience:offer_test PASSED in 1.0s
+//experience:pane_host_test PASSED in 1.8s
+//experience:reference_test PASSED in 0.0s
+//experience:screen_lost_test PASSED in 0.1s
+//experience/attention:fuzz_test PASSED in 0.1s
+//experience/attention:policy_test PASSED in 0.1s
+//experience/rules:equal_test PASSED in 9.4s
+//experience/rules:pane_test PASSED in 15.5s
+//experience/rules:replay_test PASSED in 26.0s
+//experience/rules:rules_test PASSED in 0.7s
+//plugins/common:profile_settings_test PASSED in 0.2s
+//plugins/common:settings_test PASSED in 0.1s
+//tests/dial:dial_test PASSED in 2.5s
+//tests/dial:lines_test PASSED in 1.3s
+//tests/dial:presenter_test PASSED in 2.4s
+//tests/dial:shortcut_test PASSED in 2.0s
+//tests/notices:notices_test PASSED in 1.7s
+//tests/system-ui:audio_ui_test PASSED in 5.0s
+//tests/system-ui:dials_ui_test PASSED in 9.7s
+//vehicle:simulated_test PASSED in 1.7s
+Executed 25 out of 25 tests: 25 tests pass.
+
+# what the tests with an id printed
+audio/policy_test: PASS AUD-T01 media starts: granted after the unmute is confirmed, effective 0.6500
+audio/policy_test: PASS AUD-T02 Nina TTS: media ducked to 0.0975 and restored to the current base 0.6500
+audio/policy_test: PASS AUD-T04 two duck leases end in either order: the remaining attenuation stays
+audio/policy_test: PASS AUD-T05 volume changed while ducked: the new base 0.4000 is restored
+audio/policy_test: PASS AUD-T03 navigation overlaps TTS: she stops, then the prompt; never both
+audio/policy_test: PASS AUD-T06 user pauses during call: no automatic resume
+audio/policy_test: PASS HMI-T12 manual pause before interruption: playback remains paused
+audio/policy_test: PASS AUD-T14 unauthorized client claims call role: denied
+audio/policy_test: PASS AUD-T07 source changed during an interruption: the old source is not resumed
+audio/policy_test: PASS AUD-T12 TTS process dies: lease revoked, duck removed, stray node muted
+audio/policy_test: PASS AUD-T13 expiry and duplicate release: idempotent, cross-client refused, renewal bounded
+audio/policy_test: PASS AUD-T15 stale token after restart: rejected; no live grant persists
+audio/policy_test: PASS AUD-T33 rapid focus requests: deterministic, queue bounded at 2, one lease per stream
+experience/attention_test: PASS EXP-T14 what was before is gone: the next that is there, else Home
+experience/attention_test: PASS EXP-T34 a flood of notices is bounded, one for each, and holds up neither a call nor its end
+experience/attention_test: PASS EXP-T35 a policy with an unknown rank or kind is refused whole, and the one before stays
+experience/choices_test: PASS EXP-T15 one choice, by voice, touch or the dial: the same id, and one admission
+experience/choices_test: PASS EXP-T16 expired, another person's, another session's, withdrawn: refused, and no service is told anything
+experience/choices_test: PASS EXP-T15 a choice whose owner answers: a hand's pick is carried, never admitted; what its owner says was chosen, once
+experience/lease_test: PASS EXP-T10 the person keeps the dial: no offer of hers takes it, and one she had goes
+experience/lease_test: PASS EXP-T12 she dies with the dial lent to her: it is the native one's at once, and nothing of the dead session counts
+experience/lease_test: PASS EXP-T13 the person cancels: the dial is for what is in front now, and the cancelled one does not come back
+experience/screen_lost_test: PASS EXP-T33 the screen's process dies: nothing counts as shown, and no hand is taken for anything before the new one has shown Home
+tests/dial/presenter_test: PASS PLT-COM-T03 opposite arrival orders: options to press only when the view and its decision are both there
+tests/dial/presenter_test: PASS PLT-COM-T03 stale click: a press on options that are no longer there tells no service anything
+tests/dial/presenter_test: PASS PLT-COM-T03 changed option: the options go until they are decided anew, and a late view does not bring the old ones back
+tests/dial/presenter_test: PASS PLT-COM-T03 native survival: with the Presenter hung and with it dead a turn of the dial tunes the radio, once, and is shown
+tests/dial/presenter_test: PASS PLT-COM-T03 reconnect: its new view and a new decision, both; nothing chosen before is done again
+tests/notices/notices_test: PASS INF-T15 deferred past its expiry: zero presentations of it, by the presenter's asking or in the state
+tests/notices/notices_test: PASS INF-T15 a ringing notice dismissed twice: one effective dismissal, zero call control operations
+tests/system-ui/dials_ui_test: PASS HMI-T04 EXP-T32 the screen changes under a turning hand, or L8 starts anew: the rest of the turn is for nothing
