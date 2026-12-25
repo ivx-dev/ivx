@@ -21,7 +21,7 @@ bazel_dep(name = "ivx_toolchain", version = "0.1.0")
 # //sitl:source_lock_test enforces it.
 git_override(
     module_name = "ivx_toolchain",
-    commit = "783ddc0fb43eb0f7376f63cc6bf0e3e2d1479f13",
+    commit = "f205c6fc6880e542ee4dcce206fb775d91f7d2cb",
     remote = "https://github.com/ivx-dev/ivx-toolchain.git",
 )
 

@@ -8,10 +8,10 @@ permissions:
   contents: read
 jobs:
   host:
-    uses: ivx-dev/.github/.github/workflows/host.yml@1b73ca4e78e13770ad5ed15d42ae4cd9d51d270f
+    uses: ivx-dev/.github/.github/workflows/host.yml@8f79ce21988e5be991c13891e5317293a2344c85
     with:
       mode: host
   sitl:
-    uses: ivx-dev/.github/.github/workflows/host.yml@1b73ca4e78e13770ad5ed15d42ae4cd9d51d270f
+    uses: ivx-dev/.github/.github/workflows/host.yml@8f79ce21988e5be991c13891e5317293a2344c85
     with:
       mode: sitl
