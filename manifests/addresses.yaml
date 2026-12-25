@@ -69,3 +69,10 @@ retired:
   - {first: 0xd0495100, last: 0xd04951df, was: "Drafts of s-9cfbb379: a plugin's view node, 5100 + its number. Now role ivi-core"}
   - {first: 0xd0495601, last: 0xd049560c, was: "The research model system.ivxreview (ivx-docs research/agl/models/perotheia), never deployed"}
   - {first: 0xd0495a01, last: 0xd0495a03, was: "Artheia's own tests (tests/test_wiring.py, test_lib_vendored.py), never deployed"}
+
+# What may be set in the vehicle, and who sets it: one program for each path, and it alone has a token for it. `code`: the
+# folder of ivx-hmi with its table (vehicle/link/Readings.h). Everybody else asks that program (IVX-VEH-002 section 2).
+vehicle:
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature, set_by: capability-gateway, code: vehicle}
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Passenger.Temperature, set_by: capability-gateway, code: vehicle}
+  - {path: Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed, set_by: capability-gateway, code: vehicle}

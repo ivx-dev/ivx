@@ -7,6 +7,7 @@ import os
 import re
 import subprocess as sp
 
+import check_addresses
 import product_check
 import xml.etree.ElementTree as ET
 
@@ -35,6 +36,11 @@ def plan(src, target):
     python = product_check.python_users([src / layer for layer in layers])
     if python:
         raise ValueError("no Python on the device (IVX image composition §1):\n  " + "\n  ".join(python))
+    # An image does not begin with a second writer of the vehicle, nor with a token that sets more than its program's.
+    writers, _ = check_addresses.check_vehicle(check_addresses.Ledger(check_addresses.LEDGER.read_text()),
+                                               [src / name for name in ["ivx-hmi", *layers] if (src / name).is_dir()])
+    if writers:
+        raise ValueError("what may be set in the vehicle has one writer (manifests/addresses.yaml):\n  " + "\n  ".join(writers))
     if target == "q6a":
         checks = {
             "radxa/conf/layer.conf": 'BBFILE_COLLECTIONS += "qcom"',

@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from check_addresses import LEDGER, SHARED, Ledger, addresses, check, check_manifests, manifest  # noqa: E402
+from check_addresses import LEDGER, SHARED, Ledger, addresses, check, check_manifests, check_vehicle, manifest  # noqa: E402
 
 TEXT = LEDGER.read_text()
 
@@ -211,6 +211,47 @@ class Manifests(unittest.TestCase):
         self.assertIn("nina/tools.yaml cannot be read", self.nina(tools="tools: 7"))
         self.assertIn("nina/rules/intent.yaml cannot be read", self.nina(intent="a: ["))
         self.assertIn("gave persona-elio no prefix", self.nina(number=7, tools="tools: [{name: elio_say}]"))
+
+
+
+class Vehicle(unittest.TestCase):
+    """What may be set in the vehicle has one writer."""
+    FAN = "Vehicle.Cabin.HVAC.Station.Row1.Driver.FanSpeed"
+    ROW = '{{"%s", Kind::Whole, 0, 100, %s}, Use::Fan, "driver"},\n'
+
+    def problems(self, files, ledger=TEXT):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / name).write_text(text)
+            return "\n".join(check_vehicle(Ledger(ledger), [Path(tmp)])[0])
+
+    def test_the_writer_of_the_ledger(self):
+        self.assertEqual(self.problems({"vehicle/Cabin.h": self.ROW % (self.FAN, "true"), "x.scope": f"# its own\ngroup:theia\nactuate:{self.FAN}\n"}), "")
+
+    def test_a_second_writer(self):
+        self.assertIn("is set by capability-gateway alone, in vehicle/", self.problems({"plugins/hvac/apps/Air.cc": self.ROW % (self.FAN, "true")}))
+        self.assertIn("is set by capability-gateway alone", self.problems({"vehicles/Air.cc": (self.ROW % (self.FAN, "true")).replace("Kind", "ivx::vehicle::Kind").replace(", ", ",\n ")}))
+
+    def test_who_reads_or_tests_is_no_writer(self):
+        self.assertEqual(self.problems({"plugins/a.h": self.ROW % (self.FAN, "false"), "plugins/b.h": f'{{"{self.FAN}", Kind::Whole, 0, 100}},',
+                                        "plugins/air_test.cpp": self.ROW % (self.FAN, "true")}), "")
+
+    def test_a_path_that_nobody_was_given(self):
+        self.assertIn("names nobody who sets it", self.problems({"vehicle/a.h": self.ROW % ("Vehicle.Body.Horn.IsActive", "true")}))
+
+    def test_tokens(self):
+        self.assertIn("may be set with a.scope already", self.problems({"a.scope": f"actuate:{self.FAN}", "b.scope": f"read actuate:{self.FAN}"}))
+        for wide in ("actuate", "actuate:Vehicle.Cabin.HVAC.*", "actuate:Vehicle.Speed"):
+            self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"read:Vehicle.Speed\n{wide}\n"}))
+        self.assertEqual(self.problems({"vehicle.scope": "read provide actuate", "reader.scope": "read"}), "")
+
+    def test_the_ledgers_own_rows(self):
+        row = "  - {path: " + self.FAN + ", set_by: capability-gateway, code: vehicle}\n"
+        self.assertEqual(TEXT.count(row), 1)
+        for new, words in ((row * 2, "is given twice"), (row.replace(".FanSpeed", ".*"), "is not the path of one signal"),
+                           (row.replace("capability-gateway", "nobody"), "which is no role and no plugin")):
+            self.assertRegex("\n".join(Ledger(TEXT.replace(row, new)).problems), words)
 
 
 if __name__ == "__main__":

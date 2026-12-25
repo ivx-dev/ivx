@@ -8,6 +8,10 @@ Each plugin.yaml has the name and the id that the ledger gave out, and the hosts
 "*.NAME" for all under one. Beside it, in nina/, every tool and every verb begins with the prefix that the ledger gave the plugin.
 ivx-hmi's plugins/template is left out: it has no name and no id until a plugin is made from it, and that one is read.
 
+What may be set in the vehicle has one writer: a settable row of a table (vehicle/link in ivx-hmi) stands in the folder that
+the ledger names for its path, and a token (*.scope) may `actuate` only such paths, each in one token. Who provides, the
+vehicle itself, is left out, and so are tests.
+
 usage: check_addresses.py [ROOT ...]    each ROOT is a Git checkout or a directory with .art models and plugin.yaml
 Exit 0: clean. 1: problems, one per line. 2: wrong usage.
 """
@@ -22,7 +26,7 @@ LEDGER = Path(__file__).resolve().parent.parent / "manifests/addresses.yaml"
 SHARED = sorted(LEDGER.parent.glob("*.art"))
 TEMPLATE = ("plugins", "template")
 FIELDS = {"roles": {"type", "role", "instances", "state", "package", "for"}, "plugins": {"id", "name", "prefix", "package"},
-          "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}}
+          "nodes": {"type", "instance", "node"}, "retired": {"first", "last", "was"}, "vehicle": {"path", "set_by", "code"}}
 # Strings first, so that "//" inside one starts no comment.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
 DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
@@ -30,6 +34,9 @@ DECLARES = re.compile(r"^\s*(?:message|enum|interface|node)\b", re.M)
 HOST = re.compile(r"(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 PREFIX = re.compile(r"[a-z][a-z0-9]*")  # no underscore: where it ends is never in doubt
 NOT_FOR_PLUGINS = re.compile(r"\brequires\s+(CabinSeating|TurnSeat|ProfileSwitching)\b")  # the first two are Nina's core's to ask, a switch is offered to nobody
+PATH = re.compile(r"Vehicle(?:\.[A-Z][A-Za-z0-9]*)+")  # one signal, no wildcard
+SETTABLE = re.compile(r'"(Vehicle[\w.]*)"\s*,\s*(?:\w+::)*Kind::\w+\s*,[^,{}]+,[^,{}]+,\s*true\b')
+CODE = ("*.h", "*.hh", "*.cc", "*.cpp")
 ADDRESS = re.compile(r"tipc\s+type\s*=\s*(\w+)\s+instance\s*=\s*(\w+)")
 
 
@@ -47,6 +54,7 @@ class Ledger:
         self.roles = {r["type"]: r for r in data["roles"]}
         self.plugins = {p["id"]: p for p in data["plugins"]}
         self.nodes = {(n["type"], n["instance"]): n["node"] for n in data["nodes"]}
+        self.vehicle = {v["path"]: v for v in data["vehicle"]}
         self.retired = [(r["first"], r["last"]) for r in data["retired"]]
         self._check(data)
 
@@ -61,6 +69,13 @@ class Ledger:
         once("prefix", [p["prefix"] for p in data["plugins"] if p["prefix"]])
         once("package", [p["package"] for p in data["plugins"] if p["package"]])
         once("node", [n["node"] for n in data["nodes"]])
+        once("path", [v["path"] for v in data["vehicle"]])
+        writers = {r["role"] for r in data["roles"]} | {p["name"] for p in data["plugins"]}
+        for row in data["vehicle"]:
+            if not PATH.fullmatch(row["path"]):
+                self.problems.append(f"ledger: {row['path']} is not the path of one signal")
+            if row["set_by"] not in writers:
+                self.problems.append(f"ledger: {row['path']} is set by {row['set_by']}, which is no role and no plugin")
         ranges = [(r["type"], r["type"], r["role"]) for r in data["roles"]]
         # Rows of `nodes` may share a type when their instances differ.
         once("address", [f"{n['type']:#x}:{n['instance']}" for n in data["nodes"]])
@@ -252,6 +267,36 @@ def check_manifests(ledger, roots):
             for problem in manifest(ledger, path.read_text()) + names(ledger, path)], len(paths)
 
 
+def check_vehicle(ledger, roots):
+    """(problems, number of settable rows and grants)."""
+    problems, tokens, count = [], {}, 0
+    for root in roots:
+        for path in sorted({p for pattern in CODE for p in sources(root, pattern)}):
+            if path.stem.endswith("_test"):
+                continue
+            for signal in SETTABLE.findall(path.read_text(errors="replace")):
+                count += 1
+                row = ledger.vehicle.get(signal)
+                if row is None:
+                    problems.append(f"{path}: {signal} may be set, and the ledger names nobody who sets it")
+                elif not path.relative_to(root).is_relative_to(row["code"]):
+                    problems.append(f"{path}: {signal} is set by {row['set_by']} alone, in {row['code']}/")
+        for path in sources(root, "*.scope"):
+            grants = [word for line in path.read_text().splitlines() if not line.startswith("#") for word in line.split()]
+            if any(re.split(":", g)[0] == "provide" for g in grants):
+                continue
+            for grant in grants:
+                what, _, signal = grant.partition(":")
+                if what != "actuate":
+                    continue
+                count += 1
+                if signal not in ledger.vehicle:
+                    problems.append(f"{path}: may set {signal or 'everything'}, which the ledger gives to nobody")
+                elif tokens.setdefault(signal, path) != path:
+                    problems.append(f"{path}: {signal} may be set with {tokens[signal].name} already")
+    return problems, count
+
+
 def main(arguments):
     roots = [Path(a) for a in arguments] or [LEDGER.parent.parent]
     if any(a.startswith("-") for a in arguments) or not all(r.is_dir() for r in roots):
@@ -261,9 +306,11 @@ def main(arguments):
     problems, files, count = check(ledger, roots)
     wrong, manifests = check_manifests(ledger, roots)
     problems += wrong
+    wrong, settable = check_vehicle(ledger, roots)
+    problems += wrong
     for problem in problems:
         print(problem)
-    print(f"addresses: {len(problems)} problems, {count} addresses in {files} models, {manifests} plugin.yaml")
+    print(f"addresses: {len(problems)} problems, {count} addresses in {files} models, {manifests} plugin.yaml, {settable} settable rows and grants")
     return 1 if problems else 0
 
 
