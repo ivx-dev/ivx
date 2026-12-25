@@ -1,0 +1,12 @@
+# E10, E11, E12 on agl-ivi-demo-qt-ivx-emu-20261225012907 (Theia 68018993, our plugins as files of its tree; ivx-hmi e9f4a23, nina-car 2d13ca9), 25 December 2026, 3 boots
+# ivx 3e7f107; scripts/ci emu --cases E10,E11,E12 --boots 3; on the machine: reports/emu/20261225T014146Z-agl-ivi-demo-qt-ivx-emu-20261225012907
+boot 1 E10: 11 checks
+boot 2 E10: 11 checks
+boot 3 E10: 11 checks
+boot 1 E11: 18 checks
+boot 2 E11: 18 checks
+boot 3 E11: 18 checks
+boot 1 E12: 22 checks
+boot 2 E12: 22 checks
+boot 3 E12: 22 checks
+The runner's word: E10 PASS, E11 PASS, E12 PASS
