@@ -5,6 +5,7 @@
     integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
     integration/emu/demo crash          the radio's process is killed: it comes back by itself
     integration/emu/demo car driving    or parked, or ready: what the car is said to do. The panel's gear does not say it
+    integration/emu/demo dial right forward 3   or left; back, press: the car's dials, as its stand-in in the image has them
     integration/emu/demo heard rear     or driver, passenger, unknown: whose words the next ones are taken for
     integration/emu/demo status
     integration/emu/demo stop           the guest ends, and her key with its disk
@@ -48,6 +49,9 @@ KVM_CREATE_VM = 0xAE01
 KEY = "/var/lib/nina/.config/fsttm/gemini.key"
 ASK = "nina-car-try -sock /run/nina/core.sock"
 CAR = "/etc/ivx/vehicle-standin"    # read again each time by the observer's stand-in, which tells State Management
+# ivx-dials-standin in the emulator's image reads these keys (ivx-hmi dials/README.md). No other dial reaches the System UI.
+DIAL = {("left", "back"): "f1", ("left", "press"): "f2", ("left", "forward"): "f3",
+        ("right", "back"): "f5", ("right", "press"): "f6", ("right", "forward"): "f7"}
 HEARD = "/etc/ivx/heard-from"       # read again by the audio service at each question of Nina's core; no file: the driver
 
 
@@ -209,6 +213,21 @@ def ok_now(vm, command):
     return vm.exec(command, timeout=30)[0] == 0
 
 
+def dial(side, move, times=1, gap=0.12, run=RUN):
+    """The keys go into the guest's own keyboard by its monitor: no device of this machine is made or used."""
+    q = Qmp(str(run / "qmp.sock"))
+    try:
+        q.connect()
+        for n in range(times):
+            if n:
+                time.sleep(gap)
+            for down in (True, False):
+                q.command("input-send-event", timeout=5, events=[
+                    {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": DIAL[side, move]}}}])
+    finally:
+        q.close()       # or the next one waits: the monitor talks with one at a time
+
+
 def stop(run=RUN):
     pid = running(run)
     if pid:
@@ -249,6 +268,11 @@ def main(argv=None):
     sub.add_parser("crash")
     car = sub.add_parser("car")
     car.add_argument("state", choices=("parked", "ready", "driving"))
+    knob = sub.add_parser("dial")
+    knob.add_argument("side", choices=("left", "right"))
+    knob.add_argument("move", choices=("back", "forward", "press"))
+    knob.add_argument("times", nargs="?", type=int, default=1)
+    knob.add_argument("--gap", type=float, default=0.12, help="seconds between two notches")
     heard = sub.add_parser("heard")
     heard.add_argument("seat", choices=("driver", "passenger", "rear", "unknown"))
     say = sub.add_parser("say")
@@ -267,10 +291,21 @@ def main(argv=None):
         if running(RUN):
             print("ending " + which(RUN), flush=True)
         print("ended" if stop(RUN) else "it was not running")
-    elif a.cmd in ("key", "say", "crash", "car", "heard"):
+    elif a.cmd in ("key", "say", "crash", "car", "heard", "dial"):
         if not running():
             print("demo: it does not run: demo start", file=sys.stderr)
             return 1
+        if a.cmd == "dial":
+            if owners():
+                print("demo: the owner's guest is not turned from here", file=sys.stderr)
+                return 2
+            try:
+                dial(a.side, a.move, a.times, a.gap)
+            except (OSError, QmpError) as e:
+                print(f"demo: {e}", file=sys.stderr)
+                return 1
+            print(f"{a.side} dial: {a.move}, {a.times}")
+            return 0
         cfg = config("")
         if a.cmd == "say":
             return subprocess.run([*ssh(cfg), f"{ASK} -ask {shlex.quote(a.text)}"]).returncode

@@ -1,7 +1,8 @@
 name: IVX remote (PLT-COM-T01, T02, T04, T05, T07)
+# Each night, and by hand before a gate: twenty minutes for each push stood in the way (the owner on CI, 24 December 2026).
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "23 1 * * *"
   workflow_dispatch:
 permissions:
   contents: read

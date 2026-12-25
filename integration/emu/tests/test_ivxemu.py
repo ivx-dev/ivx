@@ -126,6 +126,26 @@ class Demo(unittest.TestCase):
                 self.assertEqual(demo.main(["heard", "rear"]), 0)
                 self.assertEqual(seat.read_text(), "rear\n")
 
+    def test_a_dial_is_its_stand_in_s_keys_in_an_agent_s_guest_only(self):
+        asked = []
+        class Monitor:
+            def __init__(self, path):
+                asked.append(path)
+            def connect(self):
+                pass
+            def close(self):
+                pass
+            def command(self, name, timeout, events):
+                asked.extend((name, e["data"]["key"]["data"], e["data"]["down"]) for e in events)
+        with mock.patch.object(demo, "Qmp", Monitor), mock.patch.object(demo, "running", return_value=1):
+            with mock.patch.object(demo, "owners", return_value=True):
+                self.assertEqual(demo.main(["dial", "right", "forward"]), 2)
+            self.assertEqual(asked, [])
+            with mock.patch.object(demo, "owners", return_value=False):
+                self.assertEqual(demo.main(["dial", "right", "forward", "2", "--gap", "0"]), 0)
+        self.assertEqual(asked[1:], [("input-send-event", "f7", True), ("input-send-event", "f7", False)] * 2)
+        self.assertEqual(demo.DIAL["left", "press"], "f2")
+
     def test_another_process_with_the_number_is_not_the_demo(self):
         (self.run_dir / "pid").write_text(str(os.getpid()))
         self.assertEqual(demo.running(self.run_dir), 0)
