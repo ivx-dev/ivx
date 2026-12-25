@@ -1,4 +1,4 @@
-# image 20261225112949 in a guest of ivx's, 25 December 2026, 15:33 to 15:36 EET; ./demo dial (ivx 7a59aff), the keys of ivx-dials-standin
+# image 20261225112949 in a guest of ivx's, 25 December 2026, 15:33 to 15:36 EET; ./demo dial (ivx 1a52b40), the keys of ivx-dials-standin
 right forward, one by one: radio weather climate news videos agenda timers radio; back, one by one: the same way back
 right forward 4, back 4, at 0.12 s and at 0.4 s between two notches: videos and radio again, both times
 left back 5: ivx-audiod MasterGain 1.0000 to 0.7500, a step of 0.05 for each

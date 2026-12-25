@@ -1,4 +1,4 @@
-# ivx 7a59aff, 25 December 2026, the test machine, no guest
+# ivx 1a52b40, 25 December 2026, the test machine, no guest (run before it was rebased over ledger text alone)
 # scripts/ci host: exit 0; scripts/ci sitl: exit 0; python3 sitl/native/mutate.py EXP: 9 of 9 killed
 # scripts/bazel test --lockfile_mode=error --jobs=3 --nocache_test_results --test_output=all //sitl/native:gate_m1_test
 {"test":"EXP-T01","result":"PASS"}
