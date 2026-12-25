@@ -12,13 +12,11 @@ make too. Plain controls and plain readback; no rendering of the dials' faces.
 """
 import argparse
 import json
-import math
 import os
 import subprocess
 import sys
 import threading
 import time
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
@@ -31,6 +29,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QTableWidgetItem, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from . import drive
 from .service import DEFAULT_LISTEN
 from .v1 import emulator_pb2 as pb
 from .v1 import emulator_pb2_grpc as pbg
@@ -632,43 +631,7 @@ def quiet(w, v):
     w.blockSignals(False)
 
 
-def gpx_points(path):
-    """[(lat, lon, t_seconds or None)] of a GPX track/route or a KML LineString."""
-    root = ET.parse(path).getroot()
-    pts = []
-    for el in root.iter():
-        tagname = el.tag.rsplit("}", 1)[-1]
-        if tagname in ("trkpt", "rtept", "wpt"):
-            t = None
-            for c in el:
-                if c.tag.rsplit("}", 1)[-1] == "time" and c.text:
-                    from datetime import datetime
-                    t = datetime.fromisoformat(c.text.strip().replace("Z", "+00:00")).timestamp()
-            pts.append((float(el.get("lat")), float(el.get("lon")), t))
-        elif tagname == "coordinates" and el.text:
-            for tok in el.text.split():
-                lon, lat = map(float, tok.split(",")[:2])
-                pts.append((lat, lon, None))
-    return pts
-
-
-def distance_m(a, b):
-    r = 6371000.0
-    p1, p2 = math.radians(a[0]), math.radians(b[0])
-    dp, dl = p2 - p1, math.radians(b[1] - a[1])
-    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(h))
-
-
-def bearing(a, b):
-    p1, p2 = math.radians(a[0]), math.radians(b[0])
-    dl = math.radians(b[1] - a[1])
-    y = math.sin(dl) * math.cos(p2)
-    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
-    return (math.degrees(math.atan2(y, x)) + 360) % 360
-
-
-LAT, LON, HEADING = "Vehicle.CurrentLocation.Latitude", "Vehicle.CurrentLocation.Longitude", "Vehicle.CurrentLocation.Heading"
+LAT, LON, HEADING = drive.LAT, drive.LON, drive.HEADING
 
 
 class LocationPage(QWidget):
@@ -743,9 +706,9 @@ class LocationPage(QWidget):
         if not path:
             return
         try:
-            self.points = gpx_points(path)
-        except (ET.ParseError, OSError, ValueError) as e:
-            self.file.setText(f"cannot read {path}: {e}")
+            self.points = drive.read_points(path)
+        except drive.Refused as e:
+            self.file.setText(f"cannot read {e}")
             return
         self.file.setText(f"{os.path.basename(path)}: {len(self.points)} points")
 
@@ -753,14 +716,11 @@ class LocationPage(QWidget):
         if len(self.points) < 2:
             self.file.setText("load a route with at least two points first")
             return
-        times, t = [0.0], 0.0
-        for a, b in zip(self.points, self.points[1:]):
-            if a[2] is not None and b[2] is not None and b[2] > a[2]:
-                t += b[2] - a[2]
-            else:
-                t += distance_m(a, b) / (self.speed.value() / 3.6)
-            times.append(t)
-        self.times, self.t0 = times, time.monotonic()
+        try:
+            self.line, self.t0 = drive.panels_line(self.points, self.speed.value()), time.monotonic()
+        except drive.Refused as e:
+            self.file.setText(str(e))
+            return
         self.timer.start(200)
 
     def stop(self):
@@ -770,25 +730,20 @@ class LocationPage(QWidget):
 
     def tick(self):
         t = (time.monotonic() - self.t0) * self.mult.value()
-        times, pts = self.times, self.points
-        if t >= times[-1]:
-            self.veh.set({LAT: pts[-1][0], LON: pts[-1][1]})
+        line, pts = self.line, self.points
+        if t >= line.t[-1]:
+            self.veh.set({LAT: pts[-1].lat, LON: pts[-1].lon})
             self.stop()
             self.pos.setText("route finished")
             return
-        i = max(j for j in range(len(times)) if times[j] <= t)
-        a, b = pts[i], pts[i + 1]
-        span = times[i + 1] - times[i] or 1e-6
-        k = (t - times[i]) / span
-        lat, lon = a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k
-        v = {LAT: lat, LON: lon, HEADING: bearing(a, b)}
-        if self.with_speed.isChecked():
-            v["Vehicle.Speed"] = distance_m(a, b) / span * 3.6
-            v["Vehicle.IsMoving"] = True
+        v = drive.panels_values(line, t)
+        if not self.with_speed.isChecked():
+            v = {p: v[p] for p in (LAT, LON, HEADING)}
+        lat, lon = v[LAT], v[LON]
         self.veh.set(v)
         self.lat.setValue(lat)
         self.lon.setValue(lon)
-        self.pos.setText(f"point {i + 1}/{len(pts)} · {t:.0f}/{times[-1]:.0f} s")
+        self.pos.setText(f"{line.metres(t):.0f}/{line.m[-1]:.0f} m · {t:.0f}/{line.t[-1]:.0f} s")
 
 
 class ValueEditor(QWidget):

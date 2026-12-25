@@ -44,7 +44,8 @@ the toolbar follows the guest's window with `xdotool` (X11).
   guest its identity (key made in the guest, CSR signed here, theia's certificate contract)
   and starts the Theia base. `fleet.py`: the local Mender server (accept the device,
   upload artifacts, deploy, wait).
-- `vehicle.py`: the gateway link (the stand-in's host end) and the VSS readback.
+- `gateway.py`: the gateway link (the stand-in's host end); `vehicle.py`: the VSS readback.
+- `drive.py`, `player.py`: a GPX file reckoned into the car's signals, and the player of it.
 - `tests/`: the vehicle (the catalog, VSS of every kind including arrays and enums,
   unknown/rejected/clamped values, a steering-wheel switch, the HMI's v2 and v1 actuator
   requests with and without echo, gateway loss, a gateway restart, the console, the
@@ -114,6 +115,41 @@ the commands; an empty token file switches authentication off):
 with `IVX_FLEXGW_ARGS="--listen 0.0.0.0:4014"` in `/etc/default/ivx-flexgw-sim` it accepts
 the same JSON-lines protocol over TCP (in the emulator: host 127.0.0.1:14014). Off by
 default: it lets anyone on the network set vehicle signals.
+
+## A drive from a GPX file
+
+`./demo car gpx` plays a drive into a guest of one's own (`IVXEMU_DEMO_RUN`, `IVXEMU_DEMO_PORT`; the owner's guest, by its port or its
+run directory, is refused). The place, the speed and the heading are one reckoning along the file's line, one sample a second,
+and a sample reaches the Databroker's readers whole.
+
+```
+./demo car gpx FILE [SCENARIO] [--rate 4] [--hz 1] [--from T | --at METRES] [--seed N] [--kmh 50] [--epoch file|now]
+./demo car gpx FILE [SCENARIO] --dry        every sample as a line, nothing is sent
+./demo car gpx status                       state= t= sample= of= m= fault= car=      never a place
+./demo car gpx wait t=60 | m=1200 | mark=tunnel | ended  [--timeout S]     0 reached, 1 never will be, 2 not yet
+./demo car gpx pause | resume | stop        the car stands still where it is; goes on; parked and released
+```
+
+It returns when the Databroker has the first sample; from then on the car is `driving`, and after the end `parked` (`end ready`
+in the scenario). `./demo car parked` ends a drive too. The same file, scenario, `--hz` and seed are the same samples; with
+`--epoch now` only the timestamps differ. A scenario is a text file; `drive.py` begins with all of its words:
+
+```
+seed 7
+scatter 4                               # metres, over the whole drive
+at t=60  lost for=20 name=tunnel        # no fix: no place, the wheels go on
+at t=95  stand for=30 name=light        # speed 0, and still 'driving'
+at t=200 gone for=15                    # nobody says the receiver's signals
+at m=1200 leave track=wrong.gpx         # another way
+```
+
+Beside a Databroker on a developer's machine there is no guest: `ivx-flexgw-sim --port "" --listen 127.0.0.1:4090 --no-actuators`
+there, and `./demo car gpx FILE --to 127.0.0.1:4090`, in the foreground. One signal has one provider: the player listens for a
+second first, and says nothing where somebody else says them. Only invented or computed routes: a drive that somebody drove is a
+person's data and belongs in no repository.
+
+A player that is killed leaves no car that drives: a second process releases and parks, and each value has a term of 3 s in the
+stand-in (protocol 3; an older image is refused).
 
 ## The factory base and the software installation agent
 

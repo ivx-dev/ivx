@@ -50,6 +50,7 @@ class VmConfig:
     # the FlexRay gateway stand-in's link: virtio-serial port org.ivx.flexgw.0 in the guest,
     # the service's socket on the host (as the Android Emulator's "car" pipe to the VHAL)
     flexgw_port: int = 4013
+    flexgw_path: str = ""                           # a socket file instead of the port
     display: str = "gtk,gl=on,zoom-to-fit=off"      # "none" for a headless run (CI)
     gpu: str = "virtio-vga-gl"                      # with display none: virtio-vga
     qemu: str = "qemu-system-x86_64"
@@ -138,7 +139,8 @@ class Vm:
         elif c.audio == "silent":
             a += ["-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
         a += ["-device", "virtio-serial-pci,id=vser0",
-              "-chardev", f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1",
+              "-chardev", (f"socket,id=flexgw,path={c.flexgw_path},reconnect=1" if c.flexgw_path else
+                           f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1"),
               "-device", "virtserialport,bus=vser0.0,chardev=flexgw,id=flexgwport,name=org.ivx.flexgw.0"]
         fwd = "".join(f",hostfwd=tcp:127.0.0.1:{h}-:{g}" for h, g in c.forwards.items())
         a += ["-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{c.ssh_port}-:22{fwd}",

@@ -6,6 +6,8 @@
     integration/emu/demo crash          the radio's process is killed: it comes back by itself
     integration/emu/demo car driving    or parked, or ready: what the car is said to do. The panel's gear does not say it
     integration/emu/demo dial right forward 3   or left; back, press: the car's dials, as its stand-in in the image has them
+    integration/emu/demo car gpx FILE [SCENARIO] [--rate N]    a drive is played into the car's signals (ivxemu/README.md);
+                                        and car gpx status | wait UNTIL | pause | resume | stop
     integration/emu/demo heard rear     or driver, passenger, unknown: whose words the next ones are taken for
     integration/emu/demo status
     integration/emu/demo stop           the guest ends, and her key with its disk
@@ -37,7 +39,7 @@ import sys
 import time
 import types
 
-from ivxemu import pki
+from ivxemu import drive, pki, player
 from ivxemu.places import place
 from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
@@ -71,6 +73,9 @@ def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, fu
     return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"), **quiet,
                     run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, mic=mic,
+                    # Every guest that dials a port finds whoever listens there. The owner's goes on as it was, and nobody
+                    # listens there; another one has its gateway's host end in its own run directory.
+                    flexgw_path="" if owners(run) else str(pathlib.Path(run) / "gw.sock"),
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
                     accel="tcg" if tcg else "kvm")
 
@@ -134,6 +139,17 @@ def give_key(cfg, key):
     d = os.path.dirname(KEY)
     subprocess.run([*ssh(cfg), f"umask 077; mkdir -p {d} && cat > {KEY} && chown -R nina:nina {d} && "
                                "systemctl restart nina-car-core"], input=key.strip().encode() + b"\n", check=True)
+
+
+def car_command(state):
+    """What the car is said to do: the one line that the observer's stand-in reads."""
+    return f"sed -i 's/^car .*/car {state}/' {CAR} && grep '^car {state}$' {CAR}"
+
+
+def say_car(cfg, state):
+    r = subprocess.run([*ssh(cfg), car_command(state)], stdout=subprocess.DEVNULL)
+    if r.returncode:
+        raise RuntimeError(f"the guest was not told that the car is {state}")
 
 
 class Guest:
@@ -230,6 +246,10 @@ def dial(side, move, times=1, gap=0.12, run=RUN):
 
 def stop(run=RUN):
     pid = running(run)
+    try:
+        player.end(run)
+    except (OSError, RuntimeError) as e:
+        print(f"demo: {e}", file=sys.stderr)
     if pid:
         try:
             q = Qmp(str(run / "qmp.sock"))
@@ -243,11 +263,53 @@ def stop(run=RUN):
         if running(run):
             os.kill(pid, signal.SIGKILL)
     # Only what start made: a directory that holds anything else stays.
-    for name in ("disk.qcow2", "qmp.sock", "serial.log", "qemu.log", "pid"):
+    for name in ("disk.qcow2", "qmp.sock", "serial.log", "qemu.log", "pid", *player.FILES):
         (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):
         run.rmdir()
     return bool(pid)
+
+
+def play(a):
+    """demo car gpx …: 0 done, 1 refused or it cannot come, 2 the wait's time is over."""
+    try:
+        if a.dry:
+            for sample in (made := player.make(a))[0].samples[made[1]:]:
+                print(sample.text())
+            return 0
+        if a.to or a.car_file:
+            return player.play_to(a)
+        if owners():
+            raise drive.Refused("this is the owner's guest: nothing is played into it. An agent's guest has its own run directory "
+                                "and port (IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both)")
+        if a.file == "status":
+            print(player.ask(RUN, "status") or player.last(RUN)[0])
+        elif a.file == "stop":
+            print("stopped" if player.end(RUN) else "nothing plays")
+        elif a.file == "wait":
+            answer = player.wait(RUN, a.scenario or "", a.timeout)
+            if answer != "ok":
+                print(f"demo: {answer}", file=sys.stderr)
+            return {"ok": 0, "timeout": 2}.get(answer, 1)
+        elif a.file in ("pause", "resume"):
+            if player.ask(RUN, a.file) is None:
+                raise drive.Refused("nothing plays")
+        elif not running():
+            raise drive.Refused("it does not run: demo start")
+        else:
+            made = player.make(a)             # what is wrong with the files is said before anything is touched
+            player.Player(None, made[0], None, made[1], a.rate)
+            words = [str(pathlib.Path(f).resolve()) for f in (a.file, a.scenario) if f]
+            for name, value in (("--rate", a.rate), ("--hz", a.hz), ("--kmh", a.kmh), ("--seed", a.seed), ("--epoch", a.epoch),
+                                ("--from", a.begin), ("--at", a.at)):
+                if value is not None:
+                    words += [name, str(value)]
+            player.begin(RUN, PORT, words)
+            print(player.ask(RUN, "status") or player.last(RUN)[0])
+    except (drive.Refused, RuntimeError, OSError) as e:
+        print(f"demo: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv=None):
@@ -266,13 +328,23 @@ def main(argv=None):
                    help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
     sub.add_parser("key")
     sub.add_parser("crash")
-    car = sub.add_parser("car")
-    car.add_argument("state", choices=("parked", "ready", "driving"))
     knob = sub.add_parser("dial")
     knob.add_argument("side", choices=("left", "right"))
     knob.add_argument("move", choices=("back", "forward", "press"))
     knob.add_argument("times", nargs="?", type=int, default=1)
     knob.add_argument("--gap", type=float, default=0.12, help="seconds between two notches")
+    car = sub.add_parser("car").add_subparsers(dest="state", required=True)
+    for state in drive.ENDS:
+        car.add_parser(state)
+    gpx = car.add_parser("gpx", description="FILE [SCENARIO], or status, wait UNTIL, pause, resume, stop")
+    gpx.add_argument("file", help="a GPX track, or status, wait, pause, resume, stop")
+    gpx.add_argument("scenario", nargs="?", help="a scenario (ivxemu/drive.py); after wait: t=S, m=M, mark=NAME or ended")
+    gpx.add_argument("--dry", action="store_true", help="print the samples and send nothing")
+    gpx.add_argument("--timeout", type=float, default=300.0, help="of wait, in seconds")
+    gpx.add_argument("--to", metavar="HOST:PORT", help="into no guest but a stand-in that listens there (ivx-flexgw-sim --listen), "
+                                                       "until its end or Ctrl-C")
+    gpx.add_argument("--car-file", metavar="FILE", help="with --to: the file of a vehicle-standin that is told of the car, too")
+    player.options(gpx)
     heard = sub.add_parser("heard")
     heard.add_argument("seat", choices=("driver", "passenger", "rear", "unknown"))
     say = sub.add_parser("say")
@@ -287,6 +359,8 @@ def main(argv=None):
               f"IVXEMU_DEMO_PORT, both); to {'end' if a.cmd == 'stop' else 'start'} the owner's: demo {a.cmd} --owner",
               file=sys.stderr)
         return 2
+    if a.cmd == "car" and a.state == "gpx":
+        return play(a)
     if a.cmd == "stop":
         if running(RUN):
             print("ending " + which(RUN), flush=True)
@@ -312,7 +386,14 @@ def main(argv=None):
         if a.cmd == "crash":
             return subprocess.run([*ssh(cfg), "kill -9 $(pidof web_radio) && echo the radio was killed"]).returncode
         if a.cmd == "car":
-            return subprocess.run([*ssh(cfg), f"sed -i 's/^car .*/car {a.state}/' {CAR} && grep '^car {a.state}$' {CAR}"]).returncode
+            try:
+                player.end(RUN)               # one says what the car does, never two
+                say_car(cfg, a.state)
+            except (OSError, RuntimeError) as e:
+                print(f"demo: {e}", file=sys.stderr)
+                return 1
+            print(f"car {a.state}")
+            return 0
         if a.cmd == "heard":
             return subprocess.run([*ssh(cfg), f"echo {a.seat} > {HEARD} && cat {HEARD}"]).returncode
         try:
