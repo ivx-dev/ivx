@@ -36,12 +36,12 @@
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "dc59915cbb2aa57917ee5a66ecb1b80073d38248",
+    "sha": "6801899322ec9bacd153e24d4d0209df66a9345d",
     "role": "middleware-reference"
   },
   "artheia": {
     "remote": "https://github.com/perotheia/artheia.git",
-    "sha": "1e75594dc7dcf659964b48e8ccea15193e2a7660",
+    "sha": "7f78e984e3ba992859881c8c5a2f54a51324d818",
     "role": "contract-generator"
   },
   "rf-theia": {
@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "0372fa07998ab8f27399b21ad94df6a596db9b50",
+    "sha": "679f1bf235b91846b6fc2eb46361187cd2f364dd",
     "role": "emulator-layer"
   },
   "meta-mender": {
