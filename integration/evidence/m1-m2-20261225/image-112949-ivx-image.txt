@@ -1,0 +1,65 @@
+# Run by ivx-image on agl-ivi-demo-qt-ivx-emu-20261225112949, 25 December 2026, three boots each. E10 to E12: ivx, ../m1-m2-20261224/image-112949.txt
+# ivx 717b696; scripts/ci emu --cases E01,E02,E03,E05,E08,E09; 20261225T114948Z to 20261225T115315Z; on the machine: reports/emu/20261225T114948Z-agl-ivi-demo-qt-ivx-emu-20261225112949
+boot 1 E01: PASS, 4 of 4 checks
+boot 2 E01: PASS, 4 of 4 checks
+boot 3 E01: PASS, 4 of 4 checks
+E01 PASS
+boot 1 E02: PASS, 1 of 1 checks
+boot 2 E02: PASS, 1 of 1 checks
+boot 3 E02: PASS, 1 of 1 checks
+E02 PASS
+boot 1 E03: PASS, 17 of 17 checks own x0.5, ducked x0.125, restored x0.5
+boot 2 E03: PASS, 17 of 17 checks own x0.5, ducked x0.125, restored x0.5
+boot 3 E03: PASS, 17 of 17 checks own x0.5, ducked x0.125, restored x0.5
+E03 PASS
+boot 1 E05: PASS, 6 of 6 checks
+boot 2 E05: PASS, 6 of 6 checks
+boot 3 E05: PASS, 6 of 6 checks
+E05 PASS
+boot 1 E08: PASS, 6 of 6 checks
+boot 2 E08: PASS, 6 of 6 checks
+boot 3 E08: PASS, 6 of 6 checks
+E08 PASS
+boot 1 E09: PASS, 5 of 5 checks
+boot 2 E09: PASS, 5 of 5 checks
+boot 3 E09: PASS, 5 of 5 checks
+E09 PASS
+# ivx 717b696; scripts/ci emu --cases E13; 20261225T115331Z to 20261225T115618Z; on the machine: reports/emu/20261225T115331Z-agl-ivi-demo-qt-ivx-emu-20261225112949
+boot 1 E13: PASS, 18 of 18 checks
+  PASS AUD-T24 PipeWire restarted: its units active again within 20 s, none failed
+  PASS AUD-T24 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T24 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T25 WirePlumber restarted: its units active again within 20 s, none failed
+  PASS AUD-T25 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T26 the audio service killed: its units active again within 20 s, none failed
+  PASS AUD-T26 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T26 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+boot 2 E13: PASS, 18 of 18 checks
+  PASS AUD-T24 PipeWire restarted: its units active again within 20 s, none failed
+  PASS AUD-T24 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T24 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T25 WirePlumber restarted: its units active again within 20 s, none failed
+  PASS AUD-T25 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T26 the audio service killed: its units active again within 20 s, none failed
+  PASS AUD-T26 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T26 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+boot 3 E13: PASS, 18 of 18 checks
+  PASS AUD-T24 PipeWire restarted: its units active again within 20 s, none failed
+  PASS AUD-T24 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T24 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T25 WirePlumber restarted: its units active again within 20 s, none failed
+  PASS AUD-T25 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+  PASS AUD-T26 the audio service killed: its units active again within 20 s, none failed
+  PASS AUD-T26 the audio service has its clients again within 20 s (the System UI, her core)
+  PASS AUD-T26 the radio left playing is heard again by itself within 30 s (IVX-AUD :183 suspended until reconciled, :148 resumed while the person's intent is playing)
+E13 PASS
+# ivx e46a673; scripts/ci emu --cases E06,E07; 20261225T133355Z to 20261225T133550Z; on the machine: reports/emu/20261225T133355Z-agl-ivi-demo-qt-ivx-emu-20261225112949
+boot 1 E06: PASS, 8 of 8 checks
+boot 2 E06: PASS, 8 of 8 checks
+boot 3 E06: PASS, 8 of 8 checks
+E06 PASS
+boot 1 E07: NOT_RUN, 0 of 0 checks needs scenarios: no --artifact scenarios=PATH@COMMIT and none in /bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/
+boot 2 E07: NOT_RUN, 0 of 0 checks needs scenarios: no --artifact scenarios=PATH@COMMIT and none in /bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/
+boot 3 E07: NOT_RUN, 0 of 0 checks needs scenarios: no --artifact scenarios=PATH@COMMIT and none in /bigdata/work/ivx-emu/artifacts/ivx-hmi/<commit>/
+E07 NOT_RUN
+# E04 is the board's (the Pi 4): it has no case in a VM. E07 needs the scenarios program of ivx-hmi, which is not among this machine's artifacts.
