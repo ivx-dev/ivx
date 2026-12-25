@@ -63,6 +63,8 @@ class Models(unittest.TestCase):
         asks = "// requires CabinSeating\n" + self.RADIO.replace("instance=1\n}", "instance=1\n    ports { client seats requires CabinSeating }\n}", 1)
         self.assertIn("system.web_radio is a plugin's and may not ask CabinSeating", self.problems(asks))
         self.assertIn("system.web_radio is a plugin's and may not ask TurnSeat", self.problems(asks.replace("CabinSeating", "TurnSeat")))
+        self.assertIn("system.web_radio is a plugin's and may not ask ProfileSwitching", self.problems(asks.replace("CabinSeating", "ProfileSwitching")))
+        self.assertEqual(self.problems(asks.replace("CabinSeating", "ProfileReading")), "")
         self.assertEqual(self.problems(self.RADIO + "// requires CabinSeating\n"), "")
         self.assertEqual(self.problems(asks.replace("system.web_radio", "system.other").replace("0xD0495301 instance=1", "0xd0495303 instance=0").split("node atomic RadioView")[0]), "")
 
