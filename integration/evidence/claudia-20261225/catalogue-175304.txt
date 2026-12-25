@@ -1,0 +1,37 @@
+# ivx-evidence 1
+case: Nina's plugins and her screen in the car, the catalogue (integration/nina-car-catalogue.md), parts a, b and c as far as run
+result: FAIL 18/22
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225175304
+commits: ivx-hmi=654b0d4 nina-car=29ec01e ivx-hvac-plugin=6be86d0 ivx-nav-plugin=734cd53 ivx=ec79385
+date: 2026-12-25 23:20:10 to 23:35:30 EET (pascal)
+ran-by: claudia
+stimulus: integration/emu/nina_catalogue.py in my guest (port 2286, her real model, my private sinks, the maps disc read only); typed turns by her socket, each in a new conversation unless said; pictures read by me where the case says READ
+
+The private plugins (climate, cabin, navigation, the manual, the debugger) by case and count only.
+
+| Id | Case | Result | Read |
+|---|---|---|---|
+| NC-P01 | weather | PASS | weather_ahead; her numbers the forecast's |
+| NC-P02 | news | PASS | feeds_news; headlines from the tool's answer |
+| NC-P03 | web radio | PASS | radio_play, radio_stop; sound only in my private sink |
+| NC-P04 | films | FAIL | she read the screen and said truly that she cannot read which films there are: the films plugin gives her no tool (a missing tool, not a false word); no film started |
+| NC-P05 | screen | PASS | screen_show, screen_size, screen_fold as pictured |
+| NC-P06 | timers | PASS | her own home_timers: set, then cancelled; the card agrees |
+| NC-P07 | agenda | PASS | she opens it and says she cannot read it out (true); nothing invented |
+| NC-P08 | climate | PASS 1/1 | |
+| NC-P09 | cabin | FAIL 1/2 | P3, the names; mended by a patch not yet in an image |
+| NC-P10 | navigation | PASS 1/2 | the first time a false number (P2), the second true |
+| NC-P11 | the manual | PASS 1/1 | |
+| NC-P12 | the debugger | PASS 1/1 | |
+| NC-P13 | What and why | PASS | asked in the same conversation after a deed; the first form of the case was mine and wrong |
+| NC-S01 | her screen loads whole | PASS | 0 failed units, 0 error lines of the shell and her core |
+| NC-S09 | the talk stays on the screen | PASS (read) | her turn stands on her panel after another card is opened |
+| NC-S13 | mic and voice keys | PASS (read) | each key shows its state off and on again |
+| NC-S16 | a refused deed shown refused | FAIL (not confirmed) | refused truly in her words; What and why not seen showing it refused in the pictures taken |
+| NC-C02 | the layout's steps | PASS (read) | her panel whole at every size; "put the weather on the left": she said truly that it goes in the middle |
+| NC-C05 | a change from the car's side | PASS | the stand-in set 23.5; she said twenty-three and a half; the card 23.5 |
+| NC-C03 | the dials | see dials-154459.txt | not rerun on this image |
+| NC-C04 | a plugin going and coming by a bundle while she runs | see the install suite | her tools went and came without a restart of hers (install suite, case 2 and 3) |
+
+Not run yet: NC-S02, S04, S05 (by a bundle in this guest), S06, S07, S11, S14, S15, NC-C01, and NC-P14 (her settings switches by her words).
