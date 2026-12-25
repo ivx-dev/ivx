@@ -178,6 +178,8 @@ def main():
     env = local_env()
     ap.add_argument("--deploy", default=env.get("IVX_DEPLOY"), help="the image builds (IVX_DEPLOY)")
     ap.add_argument("--artifacts-dir", default=env.get("IVX_ARTIFACTS"), help="the built tools (IVX_ARTIFACTS)")
+    ap.add_argument("--maps", default=env.get("IVX_MAPS", ""), metavar="DIR",
+                    help="the navigation's maps, a drive on them and a kept place (IVX_MAPS): E17 needs it, the guest gets the disk")
     ap.add_argument("--out", default=os.path.join(ROOT, "reports", "emu"))
     args = ap.parse_args()
 
@@ -186,6 +188,9 @@ def main():
     else:
         kind = "board" if args.target.startswith("board:") else "vm"
         case_ids = [c for c in C.ORDER if C.load(c) is None or kind in C.load(c).TARGETS]
+    # E08's control mutes the sound card itself, as root and without softMute: PipeWire applies the card's volume twice from then
+    # on (ivx-hmi audio/README.md), and what plays after it in the same boot is some 25 times too quiet. It comes last.
+    case_ids.sort(key=lambda c: c == "E08")
     mods = {c: C.load(c) for c in case_ids}
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     given = dict(a.split("=", 1) for a in args.artifact)
@@ -202,7 +207,7 @@ def main():
         if args.target == "vm":
             image = T.resolve_image(args.image, args.deploy)
             out = os.path.join(args.out, f"{stamp}-{image['name']}" + ("-ALTERED" if args.prepare else ""))
-            target = T.VmTarget(image, os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ivx-sitl", stamp))
+            target = T.VmTarget(image, os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "ivx-sitl", stamp), args.maps)
             run["image"] = image
         elif args.target.startswith("board:"):
             target = T.BoardTarget(args.target[len("board:"):])

@@ -16,7 +16,14 @@
    "cabin.trunk": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
    "cabin.roof.open": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
    "cabin.roof.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
-   "pane.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, a plugin's view in the left third"
+   "pane.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, a plugin's view in the left third",
+   "home.tab.navigation": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.where-to": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.first-place": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.start": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.end": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.sign": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third",
+   "navigation.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459, the view in the left third"
   },
   "home.tab.climate": [
    617,
@@ -57,6 +64,34 @@
   "pane.close": [
    434,
    379
+  ],
+  "home.tab.navigation": [
+   209,
+   31
+  ],
+  "navigation.where-to": [
+   228,
+   32
+  ],
+  "navigation.first-place": [
+   200,
+   106
+  ],
+  "navigation.start": [
+   227,
+   332
+  ],
+  "navigation.end": [
+   385,
+   348
+  ],
+  "navigation.sign": [
+   60,
+   115
+  ],
+  "navigation.close": [
+   423,
+   32
   ]
  }
 }

@@ -89,6 +89,10 @@ class Demo(unittest.TestCase):
         self.assertIn("tcg", self.line(tcg=True))
         self.assertNotIn("-enable-kvm", self.line(tcg=True))
 
+    def test_the_maps_are_a_second_disk_that_nobody_writes(self):
+        self.assertIn("file=/maps/ivx-maps.img,if=virtio,format=raw,readonly=on", self.line(maps="/maps/ivx-maps.img"))
+        self.assertNotIn("readonly", self.line())
+
     def test_the_clock_has_this_machine_s_time_zone(self):
         link = self.run_dir / "localtime"
         link.symlink_to("/usr/share/zoneinfo/Europe/Bucharest")

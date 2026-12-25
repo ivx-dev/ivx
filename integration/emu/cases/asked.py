@@ -89,9 +89,9 @@ class Car:
         time.sleep(seconds)
         return {k: v for values in self.asked[n:] for k, v in values.items()}, len(self.asked) - n
 
-    def close(self):
+    def close(self, shut=SHUT):
         """Shuts the view and leaves the car's side: the next case of this boot finds Home as it starts."""
-        self.after(SHUT, 2)
+        self.after(shut, 2)
         self.gw.close()
 
 

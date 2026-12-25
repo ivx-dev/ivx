@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cases import asked, load, places  # noqa: E402
+from cases import e17_navigation as E17  # noqa: E402
 
 
 class Asked(unittest.TestCase):
@@ -45,11 +46,27 @@ class Asked(unittest.TestCase):
         self.assertFalse(self.inside(""))          # the process is gone: no pass
 
 
+class Colours(unittest.TestCase):
+    def of(self, end, sign):
+        kept = E17.read_picture
+        E17.read_picture = lambda path: (1280, 400, lambda x, y: {1: end, 2: sign}[x])
+        try:
+            seen = E17.colours("x", (1, 0), (2, 0))
+        finally:
+            E17.read_picture = kept
+        return seen["guides"], seen["sure"]
+
+    def test_as_seen_on_20261225154459(self):
+        self.assertEqual(self.of((255, 84, 83), (255, 172, 22)), (True, True))        # it guides
+        self.assertEqual(self.of((255, 84, 83), (38, 38, 38)), (True, False))         # and has no position
+        self.assertEqual(self.of((20, 25, 32), (12, 16, 20)), (False, False))         # nobody is guided
+
+
 class Places(unittest.TestCase):
     def test_every_place_is_kept(self):
-        for case in ("E15", "E16"):
+        for case in ("E15", "E16", "E17"):
             m = load(case)
-            for key in [v for v in vars(m).values() if isinstance(v, str) and v.split(".")[0] in ("home", "climate", "cabin")]:
+            for key in [v for v in vars(m).values() if isinstance(v, str) and v.split(".")[0] in ("home", "climate", "cabin", "navigation")]:
                 self.assertIsNotNone(places.where("any-image", key), key)
 
 

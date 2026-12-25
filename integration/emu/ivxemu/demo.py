@@ -64,7 +64,7 @@ UPDATE_CLIENT = ("mender-authd.service", "mender-updated.service")
 QUIET = " " + " ".join(f"systemd.mask={u}" for u in UPDATE_CLIENT)
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False, update_client=False):
+def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False, update_client=False, maps=""):
     # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
     # follows the guest's picture, 1:1. Only a full screen scales.
     size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
@@ -77,7 +77,7 @@ def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, fu
                     # listens there; another one has its gateway's host end in its own run directory.
                     flexgw_path="" if owners(run) else str(pathlib.Path(run) / "gw.sock"),
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
-                    accel="tcg" if tcg else "kvm")
+                    accel="tcg" if tcg else "kvm", maps=str(maps))
 
 
 def kvm_problem():
@@ -349,6 +349,7 @@ def main(argv=None):
     s.add_argument("--tcg", action="store_true")
     s.add_argument("--update-client", action="store_true",
                    help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
+    s.add_argument("--maps", default="", metavar="FILE", help="the disk with the navigation's maps (its label is ivx-maps), read only")
     sub.add_parser("key")
     sub.add_parser("crash")
     knob = sub.add_parser("dial")
@@ -432,8 +433,9 @@ def main(argv=None):
         try:
             print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
                                sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")),
-                               full_screen=a.full_screen, update_client=a.update_client)))
-        except (RuntimeError, subprocess.SubprocessError) as e:
+                               full_screen=a.full_screen, update_client=a.update_client,
+                               maps=pathlib.Path(a.maps).resolve(strict=True) if a.maps else "")))
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1
     return 0

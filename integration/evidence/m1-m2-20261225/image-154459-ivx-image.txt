@@ -1,0 +1,34 @@
+# ivx-evidence 1
+case: the emulator rig's cases E01 to E03, E05, E06, E08 to E12, E14 to E17 on the image with Navigation, Cabin and Climate
+result: PASS 42/42
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225154459
+commits: ivx=dba29bc ivx-hmi=4529eaf nina-car=c3deec8 meta-ivx=740966e meta-ivx-emu=01fcec6 ivx-hvac-plugin=7920abb ivx-nav-plugin=306118f
+date: 2026-12-25 16:49:31 to 17:10:18 UTC (pascal)
+ran-by: ivx-image
+stimulus: scripts/ci emu --cases E01,...,E17 --maps DIR: three cold boots, every case at each, E08 last
+
+Fourteen cases at three boots each. The run's own folder on the machine: reports/emu/20261225T164931Z-agl-ivi-demo-qt-ivx-emu-20261225154459
+
+A local image: it leaves its machine only by the owner's word. The runner was ivx dba29bc with the changes that are committed
+together with this file (E17, --maps, E08 last). E13 is not in this run.
+
+E08 comes last because its control mutes the sound card as root without softMute, and PipeWire applies the card's volume twice from
+then on. In the order before (run 20261225T162259Z) E10 to E12 came after it, read 24 dB lower and were red; the same on 141057.
+E16: the plugin's own check comes first, so vehicle/link's refusal behind it was not reached. E17 does not judge which turn is said;
+a car that turned round on its own route is not told so.
+
+E01 boot 1 PASS (4 checks)  boot 2 PASS (4 checks)  boot 3 PASS (4 checks)
+E02 boot 1 PASS (1 checks)  boot 2 PASS (1 checks)  boot 3 PASS (1 checks)
+E03 boot 1 PASS (17 checks)  boot 2 PASS (17 checks)  boot 3 PASS (17 checks)
+E05 boot 1 PASS (6 checks)  boot 2 PASS (6 checks)  boot 3 PASS (6 checks)
+E06 boot 1 PASS (8 checks)  boot 2 PASS (8 checks)  boot 3 PASS (8 checks)
+E09 boot 1 PASS (5 checks)  boot 2 PASS (5 checks)  boot 3 PASS (5 checks)
+E10 boot 1 PASS (11 checks)  boot 2 PASS (11 checks)  boot 3 PASS (11 checks)
+E11 boot 1 PASS (18 checks)  boot 2 PASS (18 checks)  boot 3 PASS (18 checks)
+E12 boot 1 PASS (22 checks)  boot 2 PASS (22 checks)  boot 3 PASS (22 checks)
+E14 boot 1 PASS (13 checks)  boot 2 PASS (13 checks)  boot 3 PASS (13 checks)
+E15 boot 1 PASS (9 checks)  boot 2 PASS (9 checks)  boot 3 PASS (9 checks)
+E16 boot 1 PASS (19 checks)  boot 2 PASS (19 checks)  boot 3 PASS (19 checks)
+E17 boot 1 PASS (16 checks)  boot 2 PASS (16 checks)  boot 3 PASS (16 checks)
+E08 boot 1 PASS (6 checks)  boot 2 PASS (6 checks)  boot 3 PASS (6 checks)

@@ -216,8 +216,9 @@ class VmTarget(Target):
     # server of this machine, beside the car's own.
     NO_FLEET = " systemd.mask=mender-authd.service"
 
-    def __init__(self, image, run_root):
+    def __init__(self, image, run_root, maps=""):
         self.image = image
+        self.maps = maps                # a local folder (README, "The maps"), or ""
         self.name = f"vm:{image['name']}"
         self.run_root = run_root
         self.slot, self._slot_lock = take_slot(os.path.join(os.path.dirname(run_root), "slots"))
@@ -242,7 +243,7 @@ class VmTarget(Target):
         cfg = self._ivm.VmConfig(image=self.image["vmdk"], kernel=self.image["kernel"], run_dir=self.run_dir,
                                  ssh_port=self.port, forwards={}, dial_ports={},
                                  flexgw_port=GATEWAY_BASE + self.slot, display="none", gpu="virtio-vga",
-                                 audio="wav")
+                                 audio="wav", maps=os.path.join(self.maps, "ivx-maps.img") if self.maps else "")
         cfg.append += self.NO_FLEET
         rc, _, err = rec.run("host", ["qemu-img", "create", "-q", "-f", "qcow2", "-F", "vmdk", "-b",
                                       self.image["vmdk"], cfg.overlay])

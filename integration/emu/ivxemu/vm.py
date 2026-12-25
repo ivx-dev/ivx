@@ -68,6 +68,8 @@ class VmConfig:
     # The guest's network address, by which the Mender server tells one device from another. "": one of this run
     # directory's own, the same at every start of it. (QEMU gives every guest the same.)
     mac: str = ""
+    # A disk with the navigation's maps (a raw image whose file system is labelled ivx-maps), read only. "": none.
+    maps: str = ""
     accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
 
     @property
@@ -123,6 +125,8 @@ class Vm:
              "-drive", f"file={c.overlay},if=virtio,format=qcow2",
              "-device", f"{c.gpu},xres={w},yres={h}", "-display", c.display,
              "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd"]
+        if c.maps:
+            a += ["-drive", f"file={c.maps},if=virtio,format=raw,readonly=on"]
         for side, port in c.dial_ports.items():
             cid = "dial" + side[0].upper()
             a += ["-chardev", f"socket,id={cid},host=127.0.0.1,port={port},reconnect=1",
