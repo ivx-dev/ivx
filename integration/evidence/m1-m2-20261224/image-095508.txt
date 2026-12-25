@@ -1,0 +1,16 @@
+# E10, E11, E12 on agl-ivi-demo-qt-ivx-emu-20261225095508 (Theia 68018993, ivx-hmi 1b8255c, nina-car 33634a4), 25 December 2026, 3 boots
+# ivx 62b1325; scripts/ci emu --cases E10,E11,E12 --boots 3; on the machine: reports/emu/20261225T101444Z-agl-ivi-demo-qt-ivx-emu-20261225095508
+boot 1 E10: 11 checks
+boot 2 E10: 11 checks
+boot 3 E10: 11 checks
+E10 PASS
+boot 1 E11: 18 checks
+boot 2 E11: 18 checks
+boot 3 E11: 18 checks
+E11 PASS
+boot 1 E12: 22 checks
+boot 2 E12: 22 checks
+boot 3 E12: 22 checks
+E12 PASS
+# E13 on the same image by ivx-image (s-63459f43): PASS, 3 of 3 boots; after PipeWire, WirePlumber and the audio service
+# restarted the radio left playing is heard again by itself, 9 of 9; it was 0 of 9 on 20261225022009, before ivx-hmi feb1ddd
