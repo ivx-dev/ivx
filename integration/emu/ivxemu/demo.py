@@ -216,6 +216,11 @@ def start(cfg):
                  60 * slow, vm)
             if cfg.mic:
                 wait("Nina's microphone", lambda: ok(f"{ASK} -do 'mic on'"), 30 * slow, vm)
+            if not core_stays(vm, 60 * slow):
+                said("NINA'S CORE DOES NOT RUN in this image: her window is there, and nobody answers in it. "
+                     "Why: journalctl -b -u nina-car-core")
+                said("Ready, without Nina.")
+                return ""
             said("Nina is there, and has her key" if ok(f"test -s {KEY}") else
                  "Nina is there. She talks once she has her key: demo key")
         said("Ready.")
@@ -223,6 +228,24 @@ def start(cfg):
         stop(run)
         raise
     return ""
+
+
+def core_stays(vm, seconds, stays=6):
+    """Whether her core runs and is still the same process a while later: one that ends at every start is `active` in between."""
+    def process():
+        code, out = vm.exec("systemctl show -p ActiveState -p MainPID nina-car-core", timeout=30)[:2]
+        said = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+        return said.get("MainPID", "0") if code == 0 and said.get("ActiveState") == "active" else "0"
+    until = time.monotonic() + seconds
+    while True:
+        one = process()
+        if one != "0":
+            time.sleep(stays)
+            if process() == one:
+                return True
+        if time.monotonic() >= until:
+            return False
+        time.sleep(1)
 
 
 def ok_now(vm, command):
