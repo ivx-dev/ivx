@@ -6,7 +6,57 @@
    159
   ],
   "from": {
-   "home.radio.play": "nina-controller, 24 December 2026, agl-ivi-demo-qt-ivx-emu-20261224210027: the middle of the round button on Home's Radio card, read off the rig's own picture of Home once the cards had their words; a press there played the station and a second stopped it (3 boots)"
-  }
+   "home.radio.play": "nina-controller, 24 December 2026, agl-ivi-demo-qt-ivx-emu-20261224210027: the middle of the round button on Home's Radio card, read off the rig's own picture of Home once the cards had their words; a press there played the station and a second stopped it (3 boots)",
+   "home.tab.climate": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "climate.warmer": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "climate.cooler": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "home.tab.cabin": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "cabin.doors": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225154459 (Cabin 0.2.0 has a fourth tab, Charging; 0.1.0 had Doors at 316, 20)",
+   "cabin.door.front-left": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "cabin.trunk": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "cabin.roof.open": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "cabin.roof.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, read off the rig's own picture and pressed there; the tab's place holds while Home stands as it starts",
+   "pane.close": "ivx-image, 25 December 2026, agl-ivi-demo-qt-ivx-emu-20261225150420, a plugin's view in the left third"
+  },
+  "home.tab.climate": [
+   617,
+   31
+  ],
+  "climate.warmer": [
+   332,
+   83
+  ],
+  "climate.cooler": [
+   122,
+   83
+  ],
+  "home.tab.cabin": [
+   744,
+   31
+  ],
+  "cabin.doors": [
+   272,
+   20
+  ],
+  "cabin.door.front-left": [
+   170,
+   316
+  ],
+  "cabin.trunk": [
+   392,
+   190
+  ],
+  "cabin.roof.open": [
+   285,
+   380
+  ],
+  "cabin.roof.close": [
+   227,
+   380
+  ],
+  "pane.close": [
+   434,
+   379
+  ]
  }
 }
