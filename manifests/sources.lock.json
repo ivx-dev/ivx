@@ -6,7 +6,7 @@
   },
   "ivx-docs": {
     "remote": "https://github.com/ivx-dev/ivx-docs.git",
-    "sha": "1c65ce16c1cf14e68ba026724155783122fa0e41",
+    "sha": "622e9a9cbb1235b8e5aec9e4d0a352c32fb917ee",
     "role": "architecture"
   },
   "ivx-device": {
@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "4f906d4b454fe28c45167c217fab1d8d447b4e36",
+    "sha": "30649702dbf29443a46f2b949b1bd0a64d66971a",
     "role": "presentation"
   },
   "ivx-toolchain": {
@@ -26,17 +26,17 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "42b7de3cda58c30c43ebbe31f0fdca1954163b23",
+    "sha": "16e15a12d135d5a8dd99b54ea1fd22cad7c73c3b",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
-    "sha": "79a5a8792248e3d2c31d293ed1aaf7bc88dc29f2",
+    "sha": "c8744c3dbdfd064b0a2ecc7be0701f153424436b",
     "role": "board-layer"
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "6801899322ec9bacd153e24d4d0209df66a9345d",
+    "sha": "a64aa9bf8b21e7ac5286117c5d4a716715b79c59",
     "role": "middleware-reference"
   },
   "artheia": {
@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "5afd3d89a3468a24432238a2325d8cf4c87ffc6f",
+    "sha": "83ce0ee8a273fe4558c45b947698ca6fbe64fd95",
     "role": "emulator-layer"
   },
   "meta-mender": {
