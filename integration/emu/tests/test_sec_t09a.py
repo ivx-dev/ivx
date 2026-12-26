@@ -201,3 +201,22 @@ class RuleSeenWords(unittest.TestCase):
         _, why = S.rule_seen({"1": "QtWebEngineProcess\n--type=zygote"}, "/usr/bin/ivx-system-ui", 0, {"i.ytimg.com"})
         self.assertIn("0 of the 1", why)
         self.assertNotIn("utility", why)
+
+
+class NearestAsker(unittest.TestCase):
+    """claudia's guest, base 20261226195736, 22:34: www.googleapis.com forwarded 0.00 s after Nina's core asked, the engine's
+    last question 0.39 s before: Nina's core's name, not the engine's."""
+    def test_the_nearest_asker_owns_the_name(self):
+        senders = [(99.61, 1001, ""), (100.0, 911, ""), (100.09, 1001, "")]
+        got = S.join_names([(200.0, "www.googleapis.com")], senders, offset=100.0, engine_uid=1001)
+        self.assertEqual(got, [("www.googleapis.com", [911], False)])
+
+    def test_a_tie_is_held_against_the_engine(self):
+        senders = [(99.98, 1001, ""), (99.99, 911, "")]
+        got = S.join_names([(200.0, "x.example")], senders, offset=100.0, engine_uid=1001)
+        self.assertEqual(got[0][1], [911, 1001])
+        self.assertTrue(got[0][2])
+
+    def test_the_engine_alone_is_the_engine(self):
+        got = S.join_names([(200.0, "x.example")], [(99.99, 1001, "")], offset=100.0, engine_uid=1001)
+        self.assertTrue(got[0][2])

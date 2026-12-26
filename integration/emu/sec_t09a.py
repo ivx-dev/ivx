@@ -228,13 +228,32 @@ def dns_senders(journal_k):
     return [(float(m[1]), int(m[3]), m[2]) for m in NFT_LINE.finditer(journal_k)]
 
 
-def join_names(names, senders, offset, engine_uid, before=0.15, after=1.5):
-    """For each name the capture shows, the uids that sent a question to port 53 around its moment in the unit's clock
-    (unit = capture - offset). The engine's question comes first and connman's forward follows, or the engine asks itself."""
+def join_names(names, senders, offset, engine_uid, before=0.15, after=1.5, tie=0.05):
+    """For each name the capture shows, who asked it, in the unit's clock (unit = capture - offset).
+    The captured packet is the wire question NEAREST to it in the unit's log (a line whose address is not loopback): its uid
+    asked, when that is not root (the image's resolv.conf names 10.0.2.3 first, so a program asks the wire itself: seen
+    26 Dec, 0.00 s between a lone asker's line and its packet). When it is root, connman may be forwarding a question asked
+    on loopback: then root and the loopback askers nearest before it, within `after`, all count. A tie within `tie` counts
+    every uid in it: a tie is held against the engine. (Until 26 Dec any question of the engine's in the 1.5 s before a name
+    counted, which gave the engine a name Nina's core asked 0.39 s after the engine's last question.)"""
+    def loop(dst):
+        return dst.startswith("127.") or dst == "::1"
+
+    def nearest(cands):
+        if not cands:
+            return []
+        best = min(d for d, _ in cands)
+        return sorted({uid for d, uid in cands if d <= best + tie})
+
     out = []
     for t, name in names:
         u = t - offset
-        near = sorted({uid for (ts, uid, _) in senders if u - after <= ts <= u + before})
+        wire = nearest([(abs(ts - u), uid) for (ts, uid, dst) in senders if not loop(dst) and u - after <= ts <= u + before])
+        if wire == [0] or 0 in wire:
+            fwd = nearest([(u - ts, uid) for (ts, uid, dst) in senders if loop(dst) and u - after <= ts <= u + before])
+            near = sorted(set(wire) | set(fwd))
+        else:
+            near = wire
         out.append((name, near, engine_uid in near))
     return out
 
@@ -469,7 +488,7 @@ class Run:
                  "the system's", (f"a name no plugin lists, at a question of the engine's uid: {leak[:10]}; " if leak else "") +
                  f"listed hosts: {plug[:10]}; the system's (another uid at its moment, or asked in the quiet minute too): {system[:10]}")
         self.notes.append("(i) the join is by time: connman (root) forwards the engine's question, so the capture shows every name as "
-                          "connman's; a name is the engine's when its uid sent a question in the 1.5 s before it. connman's cache can "
+                          "connman's; a name is the asker's whose question is nearest before it (a tie within 50 ms counts every uid in it). connman's cache can "
                           "hide a repeat, but only of a name that somebody asked before.")
 
     def i_probe(self, path):
