@@ -87,6 +87,20 @@ def cross_reaches(journal):
     return hits
 
 
+REFUSED = re.compile(r"the page (\S+) asked for ([a-z][a-z0-9+.-]*)://(\S*): refused", re.I)
+REFUSAL_TEXT = "asked for %s://%s: refused"      # ivx-hmi 7002e50/5998c73, ivi-core/web/WebPages.cpp
+
+
+def refusals(journal):
+    """IVI Core's line for each request a page was refused: [(page, scheme, host)]."""
+    return [(m[1], m[2].lower(), m[3].lower()) for m in REFUSED.finditer(journal)]
+
+
+def to_other_plugin(refused):
+    """Of the refusals, those that asked for another plugin's page address."""
+    return [(pg, sc, h) for pg, sc, h in refused if sc == "ivx-card" and h and h != pg.lower()]
+
+
 # ---- the guest ----
 
 class Run:
@@ -195,13 +209,22 @@ class Run:
                  f"no layout line naming: {', '.join(miss)}" if miss else "each named by the shell's layout line")
         log = self.sh(f"journalctl -u {UNIT} -o cat --no-pager --since @{since}")
         hits = cross_reaches(log)
+        can = self.sh(f"grep -l '{REFUSAL_TEXT}' {SHELL} /usr/lib/libivx*.so* /usr/lib/libIvx*.so* 2>/dev/null | head -1").strip()
+        what = "IVI Core's log shows no page reaching another plugin's address"
         if hits:
-            self.row("d", "FAIL", "IVI Core's log shows no page reaching another plugin's address", " | ".join(hits[:4]))
+            self.row("d", "FAIL", what, " | ".join(hits[:4]))
+        elif can:
+            refused = refusals(log)
+            other = to_other_plugin(refused)
+            self.row("d", "PASS", what, f"IVI Core logs every refused request ({can}); {len(refused)} refused while the cards were "
+                     f"open, {len(other)} of them to another plugin's address" + (f": {other[:4]}" if other else ""))
+            if other:
+                self.notes.append(f"pages tried another plugin's address and were refused: {other[:8]}")
         else:
             pages = len(re.findall(r"ivx-card://", log))
-            self.row("d", "NOT SEEN", "IVI Core's log shows no page reaching another plugin's address",
-                     f"no such line ({pages} lines name a page). But IVI Core's interceptor (ivx-hmi ivi-core/web/WebPages.cpp, "
-                     "class Shut) blocks without writing a line, so the log cannot show an attempt either way")
+            self.row("d", "NOT SEEN", what,
+                     f"no such line ({pages} lines name a page). But this IVI Core does not log a refused request (no "
+                     f"'{REFUSAL_TEXT}' in it; ivx-hmi 7002e50 adds it), so the log cannot show an attempt either way")
 
     def write(self):
         bad = [r for r in self.rows if r[1] == "FAIL"]

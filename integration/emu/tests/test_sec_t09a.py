@@ -51,5 +51,16 @@ class Reaches(unittest.TestCase):
         self.assertEqual(S.cross_reaches("ivx-card://feeds/app.js:3: ivx-card://feeds/x\nthe page did not load: https://x"), [])
 
 
+class Refusals(unittest.TestCase):
+    def test_refused_lines_and_those_to_another_plugin(self):
+        log = ("ivx-system-ui[9]: the page weather asked for ivx-card://web-radio: refused\n"
+               "ivx-system-ui[9]: the page weather asked for https://evil.example: refused\n"
+               "ivx-system-ui[9]: the page feeds asked for ivx-card://feeds: refused\n"
+               "ivx-system-ui[9]: the page feeds: 3 more requests refused within a minute\n")
+        r = S.refusals(log)
+        self.assertEqual(len(r), 3)
+        self.assertEqual(S.to_other_plugin(r), [("weather", "ivx-card", "web-radio")])
+
+
 if __name__ == "__main__":
     unittest.main()
