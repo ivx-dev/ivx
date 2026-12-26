@@ -17,7 +17,7 @@ class NoSharing(unittest.TestCase):
             for m in re.finditer(r'\[(?:"ssh"|ssh),([^\]]*)', text):
                 seen += 1
                 with self.subTest(file=str(p.relative_to(HERE)), at=text[:m.start()].count("\n") + 1):
-                    self.assertTrue('"-S", "none"' in m.group(1) or "ControlPath=none" in m.group(1), m.group(0)[:80])
+                    self.assertTrue("*shell.alone()" in m.group(1) or '"-S", "none"' in m.group(1) or "ControlPath=none" in m.group(1), m.group(0)[:80])
         self.assertGreater(seen, 9)                      # they are found at all
 
 

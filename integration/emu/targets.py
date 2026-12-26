@@ -11,6 +11,7 @@ import socket
 import subprocess
 import time
 
+from ivxemu import shell
 from ivxemu import vm as ivm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -224,7 +225,7 @@ class VmTarget(Target):
         self.slot, self._slot_lock = take_slot(os.path.join(os.path.dirname(run_root), "slots"))
         self.port = SSH_BASE + self.slot
         self.dest = "root@127.0.0.1"
-        self.ssh_opts = ["-p", str(self.port), "-o", "StrictHostKeyChecking=no",
+        self.ssh_opts = [*shell.login(), "-p", str(self.port), "-o", "StrictHostKeyChecking=no",
                          "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
                          "-o", "ConnectTimeout=5", "-o", "BatchMode=yes"]
         self._ivm = ivm

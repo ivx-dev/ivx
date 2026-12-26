@@ -49,7 +49,7 @@ import time
 import types
 from dataclasses import asdict
 
-from ivxemu import drive, pki, player, software
+from ivxemu import drive, pki, player, shell, software
 from ivxemu.places import place, settings
 from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
@@ -146,8 +146,8 @@ def which(run=RUN):
 
 
 def ssh(cfg):
-    return ["ssh", "-q", "-p", str(cfg.ssh_port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-            "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ControlPath=none", "root@127.0.0.1"]
+    return ["ssh", "-q", *shell.alone(), "-p", str(cfg.ssh_port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "BatchMode=yes", "root@127.0.0.1"]
 
 
 def give_key(cfg, key):

@@ -36,7 +36,7 @@ import bare  # noqa: E402  theia's: the four bundles, Theia's groups, the rights
 import two  # noqa: E402
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nina_catalogue  # noqa: E402
-from ivxemu import fleet  # noqa: E402
+from ivxemu import fleet, shell  # noqa: E402
 
 LOG = "/var/lib/nina/.local/share/nina-car/log.db"
 TOKEN = "/etc/ivx/vehicle/ivxemu.token"
@@ -71,7 +71,7 @@ class Unit:
         self.g = self
 
     def ssh(self, cmd, timeout=180, data=None):
-        r = subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        r = subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "root@127.0.0.1", cmd], input=data, capture_output=True, timeout=timeout)
         return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
@@ -91,7 +91,7 @@ class Unit:
         return self.ssh(f"rpm -q {pkg}")[0] == 0
 
     def shot(self, out, name):
-        r = subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes",
+        r = subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes",
                             "root@127.0.0.1", "cd /tmp && rm -f agl-screenshot-*.png && XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-0 "
                             "agl-screenshooter -a >/dev/null 2>&1; f=$(ls agl-screenshot-*.png | head -1); cat \"$f\"; rm -f \"$f\""], capture_output=True, timeout=60)
         p = out.parent / f"{out.name}.{name}.png"

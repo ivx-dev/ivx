@@ -16,6 +16,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from . import shell
 from .places import place
 from .qmp import Qmp, QmpError
 
@@ -204,6 +205,9 @@ class Vm:
                                 "-F", "vmdk" if c.image.endswith(".vmdk") else "raw",
                                 "-b", os.path.abspath(c.image), c.overlay], check=True)
                 os.chmod(c.overlay, 0o600)          # what is in a guest may be a key
+                shutil.rmtree(os.path.join(c.run_dir, "unit"), ignore_errors=True)
+            if shell.closed(c.image) and not os.path.exists(os.path.join(c.run_dir, "unit")):
+                shell.give(c.overlay, c.run_dir)    # a disk that never started: the guest lets in this machine's key for guests
             for p in (c.qmp_path, c.serial_log, c.screen_path, c.window_qmp_path):
                 if os.path.exists(p):
                     os.unlink(p)
@@ -371,7 +375,7 @@ class Vm:
     def exec(self, command, timeout=30.0):
         ssh = shutil.which("ssh")
         # -S none: a connection shared by the user's ssh settings may still be the guest's before this one.
-        r = subprocess.run([ssh, "-q", "-S", "none", "-p", str(self.cfg.ssh_port),
+        r = subprocess.run([ssh, "-q", *shell.alone(), "-p", str(self.cfg.ssh_port),
                             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "ConnectTimeout=5", "-o", "BatchMode=yes",
                             "root@127.0.0.1", command],

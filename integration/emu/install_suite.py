@@ -38,6 +38,7 @@ import time
 TESTS = pathlib.Path(os.environ.get("IVX_UPDATE_TESTS", "../meta-ivx-emu/tests/ivx-update-modules"))   # theia's guest.py and repack.py
 sys.path.insert(0, str(TESTS))
 import guest  # noqa: E402
+from ivxemu import shell  # noqa: E402
 import repack  # noqa: E402
 
 AT = guest.AT
@@ -105,7 +106,7 @@ class Suite(guest.Proof):
         d = self.work / "log"
         d.mkdir(exist_ok=True)
         for f in ("log.db", "log.db-wal"):
-            (d / f).write_bytes(subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+            (d / f).write_bytes(subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(self.g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                                                 "-o", "BatchMode=yes", "root@127.0.0.1", f"cat {LOG}-wal 2>/dev/null" if f.endswith("wal") else f"cat {LOG}"],
                                                capture_output=True).stdout)
         return sqlite3.connect(d / "log.db")
@@ -194,7 +195,7 @@ class Suite(guest.Proof):
         packages = self.work / "packages"
         packages.mkdir()
         subprocess.run(["tar", "-x", "-C", str(packages)], input=subprocess.run(
-            ["ssh", "-q", "-S", "none", "-p", str(g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes",
+            ["ssh", "-q", *shell.alone(), "-p", str(g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes",
              "root@127.0.0.1", f"tar -C {AT}/{own} -c ."], capture_output=True, check=True).stdout, check=True)
         build_probe(packages)
         self.b = b = guest.Bundles(packages, self.work / "bundles")

@@ -18,6 +18,8 @@ import subprocess
 import sys
 import time
 
+from ivxemu import shell
+
 HERE = pathlib.Path(__file__).resolve().parent
 TOKEN = "/etc/ivx/vehicle/ivxemu.token"
 
@@ -27,7 +29,7 @@ class Guest:
         self.port, self.run, self.out = port, run, out
 
     def ssh(self, cmd, timeout=120):
-        r = subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        r = subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "BatchMode=yes", "root@127.0.0.1", cmd], capture_output=True, timeout=timeout)
         return r.returncode, r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
 
@@ -49,7 +51,7 @@ class Guest:
 
     def shot(self, name):
         _, _ = None, None
-        r = subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        r = subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(self.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "BatchMode=yes", "root@127.0.0.1",
                             "cd /tmp && rm -f agl-screenshot-*.png && XDG_RUNTIME_DIR=/run/user/1001 WAYLAND_DISPLAY=wayland-0 agl-screenshooter -a "
                             ">/dev/null 2>&1; f=$(ls agl-screenshot-*.png | head -1); cat \"$f\"; rm -f \"$f\""], capture_output=True, timeout=60)
@@ -187,7 +189,7 @@ def her_log_rows(port, query, args):
     import sqlite3
     import tarfile
     import tempfile
-    r = subprocess.run(["ssh", "-q", "-S", "none", "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+    r = subprocess.run(["ssh", "-q", *shell.alone(), "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                         "-o", "BatchMode=yes", "root@127.0.0.1",
                         "cd /var/lib/nina/.local/share/nina-car && tar -cf - log.db $(ls log.db-wal 2>/dev/null)"], capture_output=True, timeout=120)
     with tempfile.TemporaryDirectory() as d:

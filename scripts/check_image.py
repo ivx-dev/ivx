@@ -191,6 +191,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         "layers": {name: lock[name] for name in names},
         "agl": projects,
         "theia": pins,
+        # "pack": SSH lets in only who has a key that the unit's own pack brought (meta-ivx-emu, ivx-unit). ivxemu reads it.
+        "login": "pack" if theia and (src / "meta-ivx-emu/recipes-ivx/ivx-unit/files/10-ivx-login.conf").exists() else "open",
         # A test account's keys are in this image (meta-ivx-emu): it stays on the machine that built it.
         "provisioned": bool(theia) and bool(os.environ.get("IVX_NINA_PROVISION")),
         "configuration": {name: hashlib.sha256((out / "conf" / name).read_bytes()).hexdigest()

@@ -1,0 +1,97 @@
+"""ivxemu.shell: a guest of a closed image gets a pack with this machine's key for guests; another guest gets nothing."""
+import io
+import json
+import pathlib
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import unittest
+from unittest import mock
+
+from ivxemu import fleet, pki, shell, unit, vm
+
+MiB = 1 << 20
+
+
+@unittest.skipUnless(all(map(shutil.which, ("qemu-img", "qemu-io", "mcopy", "mformat", "sfdisk", "ssh-keygen"))), "QEMU's tools, mtools and sfdisk are needed")
+class Shell(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.d = pathlib.Path(t.name)
+        for where, what, value in ((shell, "KEY", self.d / "ssh/id"), (pki, "PKI_DIR", self.d / "pki"), (fleet, "MENDER_CERT", self.d / "none.crt")):
+            p = mock.patch.object(where, what, value)
+            p.start()
+            self.addCleanup(p.stop)
+        ensure = pki.ensure_ca                          # its default folder was taken when it was defined
+        for name, new in (("ensure_ca", lambda d=None: ensure(self.d / "pki")),):
+            p = mock.patch.object(pki, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        sign = pki.sign_csr
+        p = mock.patch.object(pki, "sign_csr", lambda *a, **k: sign(*a, **{**k, "pki_dir": self.d / "pki"}))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def image(self, label, login):
+        raw = self.d / f"{label}.raw"
+        with raw.open("wb") as f:
+            f.truncate(24 * MiB)
+        subprocess.run(["sfdisk", "-q", str(raw)], input=f"label: {label}\nstart=2048, size=16384\nstart=20480, size=16384\n", text=True, check=True, capture_output=True)
+        subprocess.run(["mformat", "-i", f"{raw}@@{2048 * 512}", "-T", "16384", "-h", "4", "-s", "32", "::"], check=True, capture_output=True)
+        with raw.open("r+b") as f:
+            f.seek(20480 * 512)
+            f.write(b"the system" * 1000)
+        image = self.d / f"{label}.wic.vmdk"
+        subprocess.run(["qemu-img", "convert", "-O", "vmdk", str(raw), str(image)], check=True)
+        if login:
+            (self.d / f"{label}.sources.json").write_text(json.dumps({"login": login}))
+        return image, raw
+
+    def start(self, image, run, fresh=False):
+        """Vm.start up to the moment when QEMU would begin."""
+        guest = vm.Vm(vm.VmConfig(image=str(image), run_dir=str(run)), lambda *a: None)
+        with mock.patch.object(guest, "command_line", side_effect=EOFError), self.assertRaises(EOFError):
+            guest.start(fresh=fresh)
+        return pathlib.Path(guest.cfg.overlay)
+
+    def pack(self, overlay):
+        raw = self.d / "back.raw"
+        subprocess.run(["qemu-img", "convert", "-O", "raw", str(overlay), str(raw)], check=True)
+        got = subprocess.run(["mtype", "-i", f"{raw}@@{2048 * 512}", f"::{unit.PACK}"], capture_output=True)
+        if got.returncode:
+            return None, raw.read_bytes()
+        with tarfile.open(fileobj=io.BytesIO(got.stdout)) as t:
+            return {m.name: t.extractfile(m).read() for m in t.getmembers()}, raw.read_bytes()
+
+    def test_a_closed_image(self):
+        for label in ("gpt", "dos"):
+            with self.subTest(label):
+                image, raw = self.image(label, "pack")
+                was, run = image.read_bytes(), self.d / f"run-{label}"
+                disk = self.start(image, run)
+                has, whole = self.pack(disk)
+                self.assertEqual(" ".join(shell.public().read_text().split()[:2]) + "\n", has["ssh-keys"].decode())
+                self.assertEqual(b"10.0.2.2 " + unit.NAMES.encode() + b"\n", has["server"])
+                before = raw.read_bytes()
+                self.assertEqual((before[:2048 * 512], before[18432 * 512:]), (whole[:2048 * 512], whole[18432 * 512:]))     # nothing beside that partition
+                self.assertEqual(was, image.read_bytes())
+                self.assertEqual({"device-id", "made", "theia.crt"}, {p.name for p in (run / "unit/guest").iterdir()} - {"ssh-keys"})   # no secret stays
+                self.start(image, run)                                      # the same disk again: the same unit
+                self.assertEqual(has["device-id"], self.pack(disk)[0]["device-id"])
+                self.start(image, run, fresh=True)                          # a new disk: a new one, the key for guests stays
+                new = self.pack(disk)[0]
+                self.assertNotEqual(has["device-id"], new["device-id"])
+                self.assertEqual(has["ssh-keys"], new["ssh-keys"])
+        self.assertEqual(0o600, shell.KEY.stat().st_mode & 0o777)
+        self.assertEqual(["-S", "none", "-i", str(shell.KEY)], shell.alone()[:4])
+
+    def test_control_another_image(self):
+        for login in ("open", ""):
+            image, _ = self.image("gpt", login)
+            run = self.d / f"run{login}"
+            self.assertIsNone(self.pack(self.start(image, run))[0])
+            self.assertFalse((run / "unit").exists())
+        self.assertFalse(shell.KEY.exists())
+        self.assertEqual(["-S", "none"], shell.alone())

@@ -7,6 +7,7 @@ IVXEMU_HOME, from the environment or from integration/emu/local.env (ignored by 
     pki/                                     the development CA (IVXEMU_PKI)
     images/, bundles/                        the car's images and its application's bundles (IVXEMU_IMAGES, IVXEMU_BUNDLES)
     units/                                   the packs of units, with their keys (IVXEMU_UNITS)
+    ssh/                                     the key for guests whose image lets in nobody without one (IVXEMU_SSH_KEY)
     mender-admin.env, mender.crt             the local Mender server's token and certificate
                                              (IVXEMU_MENDER_ENV, IVXEMU_MENDER_CERT)
 
