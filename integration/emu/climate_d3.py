@@ -4,19 +4,20 @@
     python3 climate_d3.py RUN --port P --out DIR [--case ac direction ...]
 
 RUN is a running guest's folder, P its ssh port. The command starts and stops no guest. Each case is a new conversation with
-Nina, asked by her own try tool, with Climate open in the middle, and is judged by the car's state that Climate draws
-(the Databroker, read with the emulator's token) and by the tools she called; one picture of Climate per case is kept for
-a person's eyes.
+Nina, asked by her own try tool, with Climate open in the middle. One picture of Climate per case is kept for a person's
+eyes; nothing is judged by pixels.
+
+"Climate shows it" is Climate's own reading, its operation Now (HvacState; ivx-hvac-plugin 0b52b24, package.art): air
+direction is the driver zone's air_flow, the seven switches are the "cabin" zone's recirculation, front_defroster,
+rear_defroster, power, automatic, sync and max_defrost. The run reads Now as her tool hvac_now answers it (asked in a
+conversation of its own, "read it, change nothing"), before and after each sentence. A field Climate leaves out is not
+known (absent, never false): then that case is NOT SEEN, never passed.
 
     ac          "turn on the air conditioning": she says the car has none, and NOTHING changes: no setting tool is called,
-                every climate signal (temperatures, fans of both sides, air direction, recirculation, defrosters, the air
-                conditioning itself) is as it was.
+                and every climate signal of the car (temperatures, fans of both sides, air direction, recirculation,
+                defrosters, the air conditioning itself; the Databroker, read with the emulator's token) is as it was.
     direction, recirculation, front, rear, power, automatic, sync, maxdefrost
-                one sentence each; after it, Climate shows the change.
-
-Where the car's standard signals (VSS) have the setting, the run reads it. Power, automatic, sync and max defrost have no
-standard signal: until Climate's maker names where its view says them, those cases read only the tools she called and
-are NOT SEEN for "Climate shows", never passed. A case that reads no change where one is wanted is FAIL.
+                one sentence each; after it, Climate's Now shows the change.
 """
 import argparse, json, pathlib, re, sys, time
 
@@ -35,16 +36,17 @@ NO_AC = re.compile(r"\b(no|not? (have|fitted|equipped)|doesn'?t have|does not ha
                    r"\b(air[ -]?con(ditioning)?|a/?c)\b|\b(air[ -]?con(ditioning)?|a/?c)\b.{0,40}\b(not (fitted|available|there)|"
                    r"isn'?t (fitted|available|there))", re.I)
 
-# name: (her sentence, the signal that shows it or None, what it must become: a value, or a test of the value)
+READ_NOW = "what is the climate set to right now? read it, change nothing"
+# name: (her sentence, Climate's zone and field that show it, what it must become)
 SENTENCES = {
-    "direction": ("point the air at my feet", f"{D}.AirDistribution", lambda v: isinstance(v, str) and "DOWN" in v.upper()),
-    "recirculation": ("turn on recirculation", f"{HVAC}.IsRecirculationActive", lambda v: v is True),
-    "front": ("turn on the front defroster", f"{HVAC}.IsFrontDefrosterActive", lambda v: v is True),
-    "rear": ("turn on the rear defroster", f"{HVAC}.IsRearDefrosterActive", lambda v: v is True),
-    "power": ("turn the climate off", None, None),
-    "automatic": ("set the climate to automatic", None, None),
-    "sync": ("make the passenger side the same as mine", None, None),
-    "maxdefrost": ("clear the windscreen as fast as you can", None, None),
+    "direction": ("point the air at my feet", "driver", "air_flow", lambda v: isinstance(v, str) and "FLOOR" in v.upper()),
+    "recirculation": ("turn on recirculation", "cabin", "recirculation", lambda v: v is True),
+    "front": ("turn on the front defroster", "cabin", "front_defroster", lambda v: v is True),
+    "rear": ("turn on the rear defroster", "cabin", "rear_defroster", lambda v: v is True),
+    "power": ("turn the climate off", "cabin", "power", lambda v: v is False),
+    "automatic": ("set the climate to automatic", "cabin", "automatic", lambda v: v is True),
+    "sync": ("make the passenger side the same as mine", "cabin", "sync", lambda v: v is True),
+    "maxdefrost": ("clear the windscreen as fast as you can", "cabin", "max_defrost", lambda v: v is True),
 }
 ORDER = ["ac", "direction", "recirculation", "front", "rear", "power", "automatic", "sync", "maxdefrost"]
 
@@ -68,18 +70,46 @@ def judge_ac(said, calls, before, after):
             ("nothing changed, fans included", not moved, json.dumps(moved) if moved else f"{len(SIGNALS)} signals as they were")]
 
 
+def snake(name):
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name).lower()
+
+
+def parse_now(text):
+    """Climate's Now as hvac_now answers it (JSON of HvacState, names as written or in protobuf's camelCase): {(zone, field):
+    value}, a repeated field of one element as that element, an absent one not there. None when the text is no such JSON."""
+    try:
+        j = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except ValueError:
+        return None
+    zones = j.get("zones") if isinstance(j, dict) else None
+    if not isinstance(zones, list):
+        return None
+    out = {}
+    for z in zones:
+        name = z.get("name")
+        for k, v in z.items():
+            if k == "name":
+                continue
+            if isinstance(v, list):
+                if not v:
+                    continue
+                v = v[0]
+            out[(name, snake(k))] = v
+    return out
+
+
 def judge_sentence(name, said, calls, before, after):
-    words, signal, want = SENTENCES[name]
+    """before, after: parse_now of Climate's Now around her sentence (None: not read)."""
+    words, zone, field, want = SENTENCES[name]
     rows = [("she answered", bool(said.strip()), said[:240] or "nothing")]
-    if signal is None:
-        took = setting_calls(calls) or [(t, o) for t, _, o, _ in calls if t.startswith("hvac_")]
-        rows.append(("a Climate tool is called for it", bool(took), str(took) or "no hvac_ call"))
-        rows.append(("Climate shows it", None, "no standard signal: where Climate's view says this is not yet named (NOT SEEN)"))
-        return rows
-    v = after.get(signal)
-    rows.append((f"Climate shows it ({signal.rsplit('.', 1)[1]})", bool(want(v)), f"{before.get(signal)} -> {v}"))
-    others = {k: x for k, x in changed(before, after).items() if k != signal}
-    rows.append(("nothing else changed", not others, json.dumps(others) if others else "as it was"))
+    what = f"Climate shows it ({zone} {field})"
+    if after is None:
+        rows.append((what, None, "Climate's Now was not read after the sentence (no hvac_now answer as JSON): NOT SEEN"))
+    elif (zone, field) not in after:
+        rows.append((what, None, f"Now leaves {zone} {field} out: not known, so NOT SEEN"))
+    else:
+        was = (before or {}).get((zone, field), "not read")
+        rows.append((what, bool(want(after[(zone, field)])), f"{was} -> {after[(zone, field)]}"))
     return rows
 
 
@@ -87,6 +117,31 @@ def judge_sentence(name, said, calls, before, after):
 
 def state(g):
     return {k: g.car_value(k) for k in SIGNALS}
+
+
+def ask_full(g, words):
+    """Like the catalogue's Guest.ask, without shortening a tool's answer: (calls [(tool, args, outcome, text)], her words)."""
+    g.ssh("nina-car-try -sock /run/nina/core.sock -do new_conversation")
+    time.sleep(2)
+    _, out = g.ssh(f"nina-car-try -sock /run/nina/core.sock -wait 40s -quiet 6s -ask {json.dumps(words)}", timeout=120)
+    calls, said = [], []
+    for line in out.splitlines():
+        m = re.match(r"\s*[\d.]+s CALLS (\S+) (\{.*?\}) -> ([a-z]+)(?:: (.*))?$", line)
+        if m:
+            calls.append((m[1], m[2], m[3], m[4] or ""))
+        m = re.match(r"\s*[\d.]+s NINA (.*)$", line)
+        if m:
+            said.append(m[1])
+    return calls, " ".join(said)
+
+
+def now(g, notes):
+    """Climate's Now, by her hvac_now in a conversation of its own; a setting she calls while only reading is a note."""
+    calls, _ = ask_full(g, READ_NOW)
+    if setting_calls(calls):
+        notes.append(f"while only reading she called {setting_calls(calls)}")
+    texts = [x for t, _, o, x in calls if t == "hvac_now" and o in DONE]
+    return parse_now(texts[-1]) if texts else None
 
 
 def main():
@@ -102,20 +157,28 @@ def main():
     for name in [c for c in ORDER if c in a.case]:
         g.ask("open the climate")
         time.sleep(3)
-        before = state(g)
-        words = "turn on the air conditioning" if name == "ac" else SENTENCES[name][0]
-        calls, said = g.ask(words)
-        time.sleep(4)
-        after = state(g)
+        notes = []
+        if name == "ac":
+            before = state(g)
+            calls, said = ask_full(g, "turn on the air conditioning")
+            time.sleep(4)
+            rows = judge_ac(said, calls, before, state(g))
+            words = "turn on the air conditioning"
+        else:
+            words = SENTENCES[name][0]
+            before = now(g, notes)
+            calls, said = ask_full(g, words)
+            time.sleep(4)
+            rows = judge_sentence(name, said, calls, before, now(g, notes))
         g.shot(f"d3-{name}")
-        rows = judge_ac(said, calls, before, after) if name == "ac" else judge_sentence(name, said, calls, before, after)
         bad = any(ok is False for _, ok, _ in rows)
         seen = all(ok is not None for _, ok, _ in rows)
         red += bad
         unseen += (not bad and not seen)
         lines += [f"## {name}: {words!r}: {'FAIL' if bad else 'PASS' if seen else 'NOT SEEN'}  (picture d3-{name}.png)",
                   f"- her calls: {[(t, o) for t, _, o, _ in calls] or 'none'}"]
-        lines += [f"- {'PASS' if ok else 'NOT SEEN' if ok is None else 'FAIL'} {what}: {why}" for what, ok, why in rows] + [""]
+        lines += [f"- {'PASS' if ok else 'NOT SEEN' if ok is None else 'FAIL'} {what}: {why}" for what, ok, why in rows]
+        lines += [f"NOTE {x}" for x in notes] + [""]
         (a.out / "d3.txt").write_text("\n".join(lines))
     head = f"# D3, Nina and Climate: {red} FAIL, {unseen} NOT SEEN of {len(a.case)} (not seen is not passed)\n\n"
     (a.out / "d3.txt").write_text(head + "\n".join(lines))

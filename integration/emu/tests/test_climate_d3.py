@@ -42,20 +42,48 @@ class AirConditioning(unittest.TestCase):
             self.assertTrue(C.NO_AC.search(s), s)
 
 
+NOW = ('{"stamp": {}, "standIn": true, "zones": [{"name": "driver", "setCelsius": [21.0], "fanPercent": [30], '
+       '"airFlow": "HVAC_TO_FACE"}, {"name": "cabin", "recirculation": [false], "power": [true], "maxDefrost": [], '
+       '"sync": [false]}]}')
+
+
+class Now(unittest.TestCase):
+    def test_camel_case_repeated_and_absent(self):
+        n = C.parse_now("the cabin: " + NOW)
+        self.assertEqual(n[("driver", "air_flow")], "HVAC_TO_FACE")
+        self.assertIs(n[("cabin", "power")], True)
+        self.assertNotIn(("cabin", "max_defrost"), n)       # an empty repeated field: not known
+        self.assertNotIn(("cabin", "automatic"), n)
+
+    def test_no_json_is_none(self):
+        self.assertIsNone(C.parse_now("the climate is at 21 degrees"))
+
+
 class Sentences(unittest.TestCase):
-    def test_recirculation_shown_and_nothing_else(self):
-        after = dict(BEFORE) | {f"{C.HVAC}.IsRecirculationActive": True}
-        rows = C.judge_sentence("recirculation", "Recirculation is on.", [], BEFORE, after)
+    def test_recirculation_shown(self):
+        before = C.parse_now(NOW)
+        after = dict(before) | {("cabin", "recirculation"): True}
+        rows = C.judge_sentence("recirculation", "Recirculation is on.", [], before, after)
         self.assertTrue(all(ok for _, ok, _ in rows), rows)
 
-    def test_direction_not_shown_is_red(self):
-        rows = C.judge_sentence("direction", "Done.", [], BEFORE, dict(BEFORE))
+    def test_feet_need_the_floor(self):
+        before = C.parse_now(NOW)
+        rows = C.judge_sentence("direction", "Done.", [], before, dict(before))
         self.assertIn(False, [ok for _, ok, _ in rows])
+        after = dict(before) | {("driver", "air_flow"): "HvacAirFlow_HVAC_TO_FLOOR"}
+        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("direction", "Done.", [], before, after)))
 
-    def test_no_standard_signal_is_not_seen_not_passed(self):
-        rows = C.judge_sentence("sync", "Both sides match now.", [call("hvac_set", "ok")], BEFORE, dict(BEFORE))
-        self.assertIn(None, [ok for _, ok, _ in rows])
-        self.assertNotIn(False, [ok for _, ok, _ in rows])
+    def test_power_off_is_false_not_absent(self):
+        before = C.parse_now(NOW)
+        after = dict(before) | {("cabin", "power"): False}
+        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("power", "It's off.", [], before, after)))
+
+    def test_absent_or_unread_is_not_seen_not_passed(self):
+        before = C.parse_now(NOW)
+        for after in (dict(before), None):
+            rows = C.judge_sentence("maxdefrost", "Clearing it.", [], before, after)
+            self.assertIn(None, [ok for _, ok, _ in rows])
+            self.assertNotIn(False, [ok for _, ok, _ in rows])
 
 
 if __name__ == "__main__":
