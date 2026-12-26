@@ -10,7 +10,8 @@ eyes; nothing is judged by pixels.
 "Climate shows it" is Climate's own reading, its operation Now (HvacState; ivx-hvac-plugin 0b52b24, package.art): air
 direction is the driver zone's air_flow, the seven switches are the "cabin" zone's recirculation, front_defroster,
 rear_defroster, power, automatic, sync and max_defrost. The run reads Now as her tool hvac_now answers it (asked in a
-conversation of its own, "read it, change nothing"), before and after each sentence. A field Climate leaves out is not
+conversation of its own, "read it, change nothing"), before and after each sentence; with --reader CMD, Climate's own read-only
+command in the guest judges instead, and her reading is only a note where it differs. A field Climate leaves out is not
 known (absent, never false): then that case is NOT SEEN, never passed.
 
     ac          "turn on the air conditioning": she says the car has none, and NOTHING changes: no setting tool is called,
@@ -144,7 +145,7 @@ def ask_full(g, words):
     return calls, " ".join(said)
 
 
-def now(g, notes):
+def her_now(g, notes):
     """Climate's Now, by her hvac_now in a conversation of its own; a setting she calls while only reading is a note."""
     calls, _ = ask_full(g, READ_NOW)
     if setting_calls(calls):
@@ -153,12 +154,31 @@ def now(g, notes):
     return parse_now(texts[-1]) if texts else None
 
 
+def now(g, notes, reader=None):
+    """Climate's Now. With reader, Climate's own read-only command in the guest (one line of JSON) judges, and her reading is
+    only a note where the two differ; without it, her reading judges."""
+    if not reader:
+        return her_now(g, notes)
+    rc, out = g.ssh(f"{reader} 2>/dev/null")
+    mine = parse_now(out) if rc == 0 else None
+    if mine is None:
+        notes.append(f"{reader}: exit {rc}, no Now as JSON")
+    hers = her_now(g, notes)
+    if hers is not None and mine is not None:
+        differ = {k: (mine.get(k), hers.get(k)) for k in set(mine) | set(hers) if mine.get(k) != hers.get(k)}
+        if differ:
+            notes.append(f"her reading differs from {reader}: {sorted(differ.items())[:6]}")
+    return mine
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
     p.add_argument("--case", nargs="+", choices=ORDER, default=ORDER)
+    p.add_argument("--reader", help="Climate's own read-only command in the guest that prints Now as one line of JSON: it judges,"
+                                    " and her hvac_now reading is only a note")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     g = n.Guest(a.port, a.run, a.out)
@@ -175,10 +195,10 @@ def main():
             words = "turn on the air conditioning"
         else:
             words = SENTENCES[name][0]
-            before = now(g, notes)
+            before = now(g, notes, a.reader)
             calls, said = ask_full(g, words)
             time.sleep(4)
-            rows = judge_sentence(name, said, calls, before, now(g, notes))
+            rows = judge_sentence(name, said, calls, before, now(g, notes, a.reader))
         g.shot(f"d3-{name}")
         bad = any(ok is False for _, ok, _ in rows)
         seen = all(ok is not None for _, ok, _ in rows)
