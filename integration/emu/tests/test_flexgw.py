@@ -56,7 +56,8 @@ class Link(unittest.TestCase):
         self.assertEqual(self.gateway.desired_vss, {AT: 1.25})
         self.said.clear()
         self.gateway.set_vss({AT: 42.506}, term_ms=2000)
-        self.assertEqual((g.asked[-1]["term_ms"], g.asked[-1]["values"]), (2000, {AT: 42.506}))
+        # not simply the last: the gateway is still putting back what a stand-in that started has not
+        self.assertEqual([(m["term_ms"], m["values"]) for m in g.asked if "term_ms" in m], [(2000, {AT: 42.506})])
         self.assertEqual(self.gateway.desired_vss, {})   # or a stand-in that restarts would be given an old place for ever
         self.assertTrue(self.said)
         self.assertNotIn("42.5", repr(self.said))
