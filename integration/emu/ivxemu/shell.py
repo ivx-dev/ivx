@@ -82,8 +82,6 @@ def give(disk, folder):
     shutil.rmtree(units / name, ignore_errors=True)
     crt = fleet.MENDER_CERT if fleet.MENDER_CERT.exists() else pki.PKI_DIR / "ca.crt"       # no update server here: nothing it would trust
     pki.ensure_ca()
-    unit.make(name, HOST, units, server_crt=crt, local_ca=True)
-    unit.ssh_keys(name, public(), units=units)
-    unit.make(name, HOST, units, server_crt=crt, local_ca=True)
+    unit.make(name, HOST, units, server_crt=crt, local_ca=True, far=True, ssh=[public()])     # far: nobody enrols a guest
     lay(disk, units / name / unit.PACK, unit.PACK)
     unit.forget(name, units)

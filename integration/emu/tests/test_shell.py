@@ -77,7 +77,7 @@ class Shell(unittest.TestCase):
                 before = raw.read_bytes()
                 self.assertEqual((before[:2048 * 512], before[18432 * 512:]), (whole[:2048 * 512], whole[18432 * 512:]))     # nothing beside that partition
                 self.assertEqual(was, image.read_bytes())
-                self.assertEqual({"device-id", "made", "theia.crt"}, {p.name for p in (run / "unit/guest").iterdir()} - {"ssh-keys"})   # no secret stays
+                self.assertEqual({"device-id", "made", "theia.crt", "far"}, {p.name for p in (run / "unit/guest").iterdir()} - {"ssh-keys"})   # no secret stays
                 self.start(image, run)                                      # the same disk again: the same unit
                 self.assertEqual(has["device-id"], self.pack(disk)[0]["device-id"])
                 self.start(image, run, fresh=True)                          # a new disk: a new one, the key for guests stays
