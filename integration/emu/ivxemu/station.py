@@ -76,7 +76,7 @@ class Station:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"the ground station refused the certificate ({e.code}): {e.read().decode(errors='replace')[:300]}") from None
         except (OSError, ValueError) as e:               # a URLError too; and TLS that the page ends after the handshake
-            raise RuntimeError(f"the ground station gave no certificate: {getattr(e, 'reason', e)}") from None
+            raise RuntimeError(f"the ground station gave no certificate: {getattr(e, 'reason', e)}; {self.orphan(ident)}") from None
         crt = str(got.get("cert_pem") or "").encode() if isinstance(got, dict) else b""
         self.check(crt, ident, key)
         return crt
@@ -93,7 +93,12 @@ class Station:
                     raise RuntimeError("it is for another unit")
                 pki._openssl("verify", "-CAfile", str(self.ca), str(f))
             except RuntimeError as e:
-                raise RuntimeError(f"the ground station's certificate is not taken: {e}") from None
+                raise RuntimeError(f"the ground station's certificate is not taken: {e}; {self.orphan(ident)}") from None
+
+    @staticmethod
+    def orphan(ident):
+        """The vault may have entered the unit before the answer was lost or refused: then a unit stands there that nobody has."""
+        return f"if {ident} is in the fleet's register, have it revoked there"
 
 
 def here():

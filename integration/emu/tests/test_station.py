@@ -147,7 +147,7 @@ class Stations(unittest.TestCase):
         self.fleet.answer = lambda b: (403, {"detail": "not this unit"})
         self.refused("403.*not this unit", by)
         self.fleet.answer = lambda b: (200, {"cert_pem": ""})
-        self.refused("not taken", by)
+        self.refused("not taken.*if [0-9a-f-]{36} is in the fleet's register", by)
         csr = openssl("req", "-new", "-key", key(self.d / "k"), "-subj", "/CN=x")
         self.fleet.answer = lambda b: (200, {"cert_pem": self.fleet.sign(csr, f"/CN={b['device_id']}", "DNS:x").decode()})
         self.refused("another key", by)
@@ -159,7 +159,7 @@ class Stations(unittest.TestCase):
     def test_another_fleets_station_or_page(self):
         other = Fleet(self.d / "other", "other")
         at = other.station(self.d / "others")
-        self.refused("no certificate", station.Station(at, self.page))       # the page is not of its fleet
+        self.refused("no certificate.*if [0-9a-f-]{36} is", station.Station(at, self.page))       # the page is not of its fleet
         (at / "ca.crt").write_bytes(self.fleet.ca.read_bytes())
         self.refused("no certificate", station.Station(at, self.page))       # nor it of the page's
         self.assertEqual([], self.fleet.register)
