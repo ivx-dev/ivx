@@ -194,3 +194,10 @@ class InlineHosts(unittest.TestCase):
         got = S.plugin_hosts(["name: weather\nhosts: [api.met.no]\n",
                               "name: web-radio\nhosts: [ice2.somafm.com, \"stream.radioparadise.com\", de1.api.radio-browser.info]\nsystem:\n"])
         self.assertEqual(got, {"api.met.no", "ice2.somafm.com", "stream.radioparadise.com", "de1.api.radio-browser.info"})
+
+
+class RuleSeenWords(unittest.TestCase):
+    def test_no_utility_process_named_when_none_carries_it(self):
+        _, why = S.rule_seen({"1": "QtWebEngineProcess\n--type=zygote"}, "/usr/bin/ivx-system-ui", 0, {"i.ytimg.com"})
+        self.assertIn("0 of the 1", why)
+        self.assertNotIn("utility", why)

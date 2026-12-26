@@ -178,7 +178,7 @@ def rule_seen(cmdlines, built_in, warnings, hosts):
         return "FAIL", "IVI Core does not carry the rule ('MAP * ~NOTFOUND' is in none of its files): every name may be looked up"
     same = sum(1 for c in cmdlines.values() if engine_rules(c) is not None)
     return "PASS", (f"the rule is built into IVI Core ({built_in}); {same} of the {len(cmdlines)} engine processes carry it on their "
-                    f"command line (a utility process), none another; no '{OVERRIDE_WARNING}' in IVI Core's log. That it holds is the "
+                    f"command line{' (a utility process)' if same else ''}, none another; no '{OVERRIDE_WARNING}' in IVI Core's log. That it holds is the "
                     f"names' rows")
 
 
