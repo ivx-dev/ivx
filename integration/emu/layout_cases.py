@@ -45,6 +45,10 @@ NINA_OPEN = (1243, 34)                  # her glyph, with her small (calibrate o
 HOME_TAB = (67, 30)
 # Where a finger holds Climate's driver temperature in its full view, per Nina's size (measured on the built image)
 HOLD = {"open": (150, 230), "small": (200, 230)}
+# The left window's own corner button (its fold, the mirror of Nina's) and its cross, per Nina's size and the window's step
+# (measured on the built image: until then these are the design's places, the top corners of the left window)
+CORNER = {("open", 1): (430, 20), ("small", 1): (615, 20), ("open", 2): (885, 20), ("small", 2): (1255, 20)}
+CROSS = {("open", 1): (400, 20), ("small", 1): (585, 20), ("open", 2): (855, 20), ("small", 2): (1225, 20)}
 TEMP = "Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature"
 
 
@@ -470,6 +474,36 @@ class Cases:
                 self.word(close)
         return c
 
+    def c14(self, nina):
+        """Navigation off the screen only by the person's hand (ivx-docs fcb6a3e, the owner's word of 26 December):
+        - its corner button folds it; it 'returns': with Home not touched it is back by itself after T, at the step it had;
+        - its cross ends it: nothing of it on the left nor folded, and nothing else takes the left;
+        - the end of the route, asked for by the person ('end the route'), takes it off as the cross does.
+        A route ended by arriving needs the played car at the place; that is not in this case."""
+        c = []
+        for step in (1, 2):
+            self.clean(nina)
+            had = self.left_with("show the navigation on the left", NAV, step)
+            _, a1 = self.act(f"navigation's corner button at {step}", lambda: self.tap(CORNER[(nina, step)]))
+            fo = a1.get("folded") or {}
+            c.append((f"the corner button at {step} folds navigation", not a1.get("left") and app(fo) in NAV, f"left {a1.get('left')}, folded {fo}"))
+            t = back_s(a1)
+            if isinstance(t, (int, float)):
+                back = self.L.line(self.L.now(), wait=t + 8)
+                c.append((f"navigation folded at {step} is back by itself after T ({t} s), at the step it had",
+                          app((back or {}).get("left")) in NAV and rect((back or {}).get("left")) == rect(had.get("left")), f"{(back or {}).get('left')}"))
+            else:
+                c.append(("the line says T (back_s)", False, "no back_s"))
+        for how, act in (("its cross", lambda n=nina: self.tap(CROSS[(n, 1)])), ("'end the route'", lambda: self.word("end the route"))):
+            self.clean(nina)
+            self.left_with("show the navigation on the left", NAV, 1)
+            _, a2 = self.act(how, act)
+            fo = a2.get("folded") or {}
+            c.append((f"{how} takes navigation off: not on the left, not folded", app(a2.get("left")) not in NAV and app(fo) not in NAV,
+                      f"left {a2.get('left')}, folded {fo}"))
+            c.append((f"nothing else takes the left after {how}", not a2.get("left"), f"{a2.get('left')}"))
+        return c
+
     def c4(self, nina):
         """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
         self.clean(nina)
@@ -533,7 +567,7 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"])
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
     a = p.parse_args()
