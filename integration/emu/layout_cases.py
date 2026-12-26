@@ -18,8 +18,9 @@ item ("simple" | "full"); without it the key is missing.
 
 Until the placing is built (ivx-hmi main) the cases are red, and that is right: no line is written yet.
 
-Films: case 3 needs one of Nina's own stored films, case 5 only the placing of a YouTube film for a few seconds, then closed.
-A film is loaded only with --films (the standing rule is that nobody loads a film; it is lifted only by the owner's
+Films: case 3 and 8 need one of Nina's own stored films, case 5 only the placing of a YouTube film; each for a few seconds,
+then stopped and closed. The owner said yes on 26 December (by ivx-controller), in one's own guest without a window or
+sound. A film is loaded only with --films (the standing rule is that nobody loads a film; it is lifted only by the owner's
 word). Without it cases 3 and 5 are NOT RUN, and case 3r has the radio on the left, which by design v2 (26 December) a tip
 'full' folds away while it plays on, and which is back when Climate is closed.
 """
@@ -270,6 +271,7 @@ class Cases:
         middle_is(a2, CLIMATE, w, 0, "full", c, "Climate after the fold")
         c.append(("Climate was not closed by the fold", app(a2.get("middle")) in CLIMATE, f"{a2.get('middle')}"))
         always(b2, a2, c, "fold")
+        self.word("stop the film and close it")          # a few seconds only (the owner's word, 26 December)
         return c
 
     def c3r(self, nina):
