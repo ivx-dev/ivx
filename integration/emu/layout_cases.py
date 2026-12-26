@@ -446,6 +446,30 @@ class Cases:
         self.word("stop the radio")
         return c
 
+    # Every opening, with navigation on the left at 1 and at 2: it stays on the screen (ivx-docs fcb6a3e: only the person's own
+    # corner button, the cross or the end of the route take it off). (the word, the word that closes it again, films only)
+    OPENINGS = (("open the climate", "close the climate", False), ("play the radio", "stop the radio", False),
+                ("show the weather", "close the weather", False), ("open the cabin", "close the cabin", False),
+                ("play one of your own films", "stop the film and close it", True),
+                ("play a short YouTube film about the sea", "stop the film and close it", True))
+
+    def c13(self, nina):
+        """No opening takes navigation off the screen: for every opening, with navigation at its container and at all the width,
+        it is on the left afterwards, at the step it had or at 1 (cause a), never folded or ended."""
+        c = []
+        for step in (1, 2):
+            for words, close, film in self.OPENINGS:
+                if film and not self.films:
+                    continue
+                self.clean(nina)
+                self.left_with("show the navigation on the left", NAV, step)
+                _, after = self.act(f"'{words}' with navigation at {step}", lambda: self.word(words))
+                left = after.get("left") or {}
+                c.append((f"navigation at {step} stays on the screen for '{words}'", app(left) in NAV and left.get("step") in (1, step),
+                          f"{after.get('left')}"))
+                self.word(close)
+        return c
+
     def c4(self, nina):
         """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
         self.clean(nina)
@@ -509,7 +533,7 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12"])
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
     a = p.parse_args()
