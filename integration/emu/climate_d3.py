@@ -82,6 +82,11 @@ def snake(name):
     return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name).lower()
 
 
+def same_word(v):
+    """An enum's value as either reader writes it: 'HVAC_FIXED', 'HvacReach_HVAC_FIXED' and 'FIXED' are one."""
+    return re.sub(r"^(Hvac[A-Za-z]*_)?(HVAC_)?", "", v) if isinstance(v, str) else v
+
+
 def parse_now(text):
     """Climate's Now as hvac_now answers it (JSON of HvacState, names as written or in protobuf's camelCase): {(zone, field):
     value}, a repeated field of one element as that element, an absent one not there. None when the text is no such JSON."""
@@ -167,7 +172,7 @@ def now(g, notes, reader=None):
         notes.append(f"{reader}: exit {rc}" + (", Climate does not answer" if rc == 3 else ", no Now as JSON"))
     hers = her_now(g, notes)
     if hers is not None and mine is not None:
-        differ = {k: (mine.get(k), hers.get(k)) for k in set(mine) | set(hers) if mine.get(k) != hers.get(k)}
+        differ = {k: (mine.get(k), hers.get(k)) for k in set(mine) | set(hers) if same_word(mine.get(k)) != same_word(hers.get(k))}
         if differ:
             notes.append(f"her reading differs from {reader}: {sorted(differ.items())[:6]}")
     return mine

@@ -59,6 +59,13 @@ class Now(unittest.TestCase):
         self.assertIsNone(C.parse_now("the climate is at 21 degrees"))
 
 
+class Words(unittest.TestCase):
+    def test_one_enum_three_spellings(self):
+        self.assertEqual({C.same_word(x) for x in ("HVAC_FIXED", "HvacReach_HVAC_FIXED", "FIXED")}, {"FIXED"})
+        self.assertEqual(C.same_word("TO_FLOOR"), "TO_FLOOR")
+        self.assertIs(C.same_word(True), True)
+
+
 class Sentences(unittest.TestCase):
     def test_recirculation_shown(self):
         before = C.parse_now(NOW)
