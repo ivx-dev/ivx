@@ -72,3 +72,88 @@ class CardWords(unittest.TestCase):
         words = dict((name, w) for name, w, _ in S.CARDS)
         self.assertIn("on the screen", words["web radio"])
         self.assertNotIn("open the radio", words.values())
+
+
+MANIFEST = """name: videos
+hosts:                     # what YouTube's player loads
+  - www.youtube-nocookie.com
+  - "*.googlevideo.com"
+  - i.ytimg.com
+system:
+  services:
+    - {name: page}
+"""
+
+
+class Names(unittest.TestCase):
+    def test_hosts_are_read_from_the_manifests(self):
+        self.assertEqual(S.plugin_hosts([MANIFEST, "name: radio\nview:\n  web: true\n"]),
+                         {"www.youtube-nocookie.com", "*.googlevideo.com", "i.ytimg.com"})
+
+    def test_rules_of_cc430e9_pass(self):
+        line = '/usr/libexec/QtWebEngineProcess --type=renderer --host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE i.ytimg.com" --lang=en'
+        hosts = S.plugin_hosts([MANIFEST])
+        self.assertEqual(S.engine_rules(line), ["MAP * ~NOTFOUND", "EXCLUDE i.ytimg.com"])
+        self.assertEqual(S.judge_rules(S.engine_rules(line), hosts), [])
+
+    def test_rules_missing_or_wider_fail(self):
+        hosts = S.plugin_hosts([MANIFEST])
+        self.assertTrue(S.judge_rules(None, hosts))
+        self.assertIn("no 'MAP * ~NOTFOUND'", S.judge_rules(["EXCLUDE i.ytimg.com"], hosts))
+        self.assertTrue(S.judge_rules(["MAP * ~NOTFOUND", "EXCLUDE tracker.example.com"], hosts))
+        self.assertTrue(S.judge_rules(["MAP * ~NOTFOUND", "MAP * 10.0.0.1"], hosts))
+
+    def test_names_are_sorted_and_the_rest_is_a_fault(self):
+        hosts = S.plugin_hosts([MANIFEST])
+        names = {"i.ytimg.com", "rr3---sn-abc.googlevideo.com", "docker.mender.io", "sec-t09a-1.example.invalid", "evil.example.org"}
+        plug, mine, ctl, rest = S.judge_names(names, hosts, {"docker.mender.io"}, "sec-t09a-1.example.invalid")
+        self.assertEqual(plug, ["i.ytimg.com", "rr3---sn-abc.googlevideo.com"])
+        self.assertEqual((mine, ctl, rest), (["docker.mender.io"], ["sec-t09a-1.example.invalid"], ["evil.example.org"]))
+        self.assertFalse(S.listed("googlevideo.com.evil.org", hosts))
+
+
+def _frame(name, sport=40000, dport=53, answer=False, v6=False):
+    import struct
+    q = b"".join(bytes([len(x)]) + x.encode() for x in name.split(".")) + b"\0" + b"\0\1\0\1"
+    dns = struct.pack(">HHHHHH", 0x1234, 0x8180 if answer else 0x0100, 1, 0, 0, 0) + q
+    udp = struct.pack(">HHHH", sport, dport, 8 + len(dns), 0) + dns
+    if v6:
+        ip = struct.pack(">IHBB", 6 << 28, len(udp), 17, 64) + b"\0" * 32
+        return b"\0" * 12 + b"\x86\xdd" + ip + udp
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, b"\x0a\0\2\x0f", b"\x0a\0\2\3")
+    return b"\0" * 12 + b"\x08\x00" + ip + udp
+
+
+def _pcap(frames):
+    import struct
+    out = struct.pack("<IHHiIII", 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1)
+    for t, f in frames:
+        out += struct.pack("<IIII", int(t), int((t % 1) * 1e6), len(f), len(f)) + f
+    return out
+
+
+class Capture(unittest.TestCase):
+    def test_questions_are_read_and_answers_left_out(self):
+        pcap = _pcap([(100.25, _frame("i.ytimg.com")), (100.30, _frame("i.ytimg.com", 53, 40000, answer=True)),
+                      (101.5, _frame("sect09a-calib-7.example.invalid", v6=True)), (102.0, _frame("x.example", dport=443))])
+        got = S.dns_questions(pcap)
+        self.assertEqual([n for _, n in got], ["i.ytimg.com", "sect09a-calib-7.example.invalid"])
+        self.assertAlmostEqual(got[0][0], 100.25, places=3)
+
+    def test_the_units_log_gives_the_sender(self):
+        k = ("1798300000.120000 qemux86-64 kernel: sect09a-dns IN= OUT=lo SRC=127.0.0.1 DST=127.0.0.1 LEN=60 PROTO=UDP SPT=5353 "
+             "DPT=53 LEN=40 UID=1001 GID=1001\n"
+             "1798300001.000000 qemux86-64 kernel: sect09a-dns IN= OUT=eth0 SRC=10.0.2.15 DST=10.0.2.3 PROTO=UDP SPT=4000 DPT=53 "
+             "UID=0 GID=0\n")
+        self.assertEqual(S.dns_senders(k), [(1798300000.12, 1001, "127.0.0.1"), (1798300001.0, 0, "10.0.2.3")])
+
+    def test_join_by_time(self):
+        names = [(1000.2, "i.ytimg.com"), (1010.0, "feeds.example")]
+        senders = [(900.1, 1001, "127.0.0.1"), (900.2, 0, "10.0.2.3"), (909.9, 0, "10.0.2.3")]
+        got = S.join_names(names, senders, offset=100.0, engine_uid=1001)
+        self.assertEqual(got, [("i.ytimg.com", [0, 1001], True), ("feeds.example", [0], False)])
+
+    def test_the_probes_names_line(self):
+        self.assertEqual(S.probe_names_line("PASS SP-07 x\nPASS SP-08 no name is looked up but the listed hosts', one of them by its *.\n")[0], "PASS")
+        self.assertEqual(S.probe_names_line("NOT SHOWN SP-08 which names are looked up: port 53 is not this test's")[0], "NOT SHOWN")
+        self.assertEqual(S.probe_names_line("PASS SP-05")[0], None)

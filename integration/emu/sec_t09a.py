@@ -12,7 +12,13 @@ arguments and environment, the guest's listening sockets and the shell's journal
     (b) no WebEngine process with a remote-debugging port, --no-sandbox or --disable-web-security among its arguments, and
         none of them in IVI Core's environment (QTWEBENGINE_REMOTE_DEBUGGING, QTWEBENGINE_CHROMIUM_FLAGS);
     (c) no listening TCP port held by IVI Core, the persona view or a WebEngine process;
-    (d) every web card opened once, and IVI Core's log shows no page reaching another plugin's address.
+    (d) every web card opened once, and IVI Core's log shows no page reaching another plugin's address;
+    (i) with --points ... i (revisor's ruling, 26 Dec): the pages' engine looks up no name but the plugins' hosts. Rows: the rule
+        on every engine command line (MAP * ~NOTFOUND, EXCLUDE only listed hosts); who sent each DNS question (a runtime nft
+        table on the unit logs every port-53 packet with its uid, deleted after); the names, from a capture of the guest's
+        network on the host (qemu filter-dump added through RUN/qmp.sock and removed after; it stays in DIR, never published),
+        whose control is a name asked as root that must appear; the names joined to their senders by time; and the rule's
+        control from ivx-hmi's scripts/probe-pages output (--probe-log). On a board with no QMP the names rows are NOT SEEN.
 
 Each point is PASS, FAIL or NOT SEEN. What the run cannot see is NOT SEEN, never passed (§7: "A guest run that cannot see
 one of (a) to (d) says so; it is not counted as passed"). IVI Core runs in the shell's process (/usr/bin/ivx-system-ui, unit
@@ -103,6 +109,131 @@ def to_other_plugin(refused):
 
 
 # ---- the guest ----
+
+# ---- (i), IVX-SEC-001 §7 (revisor 26 Dec): the pages' engine looks up no name but the plugins' hosts (ivx-hmi cc430e9: the
+# engine gets --host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE <host>..." built from the plugins' manifests).
+RULES = re.compile(r'--host-resolver-rules=(?:"([^"]*)"|(\S+))')
+CONTROL_ZONE = "example.invalid"
+
+
+def plugin_hosts(manifests):
+    """The hosts every plugin's manifest lists (plugin.yaml 'hosts:' block), as one set."""
+    hosts = set()
+    for text in manifests:
+        inside = False
+        for line in text.splitlines():
+            if re.match(r"^hosts:\s*(#.*)?$", line):
+                inside = True
+                continue
+            if inside:
+                m = re.match(r"^\s+-\s*[\"']?([^\"'#\s]+)", line)
+                if m:
+                    hosts.add(m.group(1).lower())
+                elif line.strip() and not line.lstrip().startswith("#"):
+                    inside = False
+    return hosts
+
+
+def engine_rules(cmdline):
+    """The host resolver rules on one engine process's command line, or None when it has none."""
+    m = RULES.search(cmdline)
+    if not m:
+        return None
+    return [r.strip() for r in (m.group(1) or m.group(2)).split(",") if r.strip()]
+
+
+def judge_rules(rules, hosts):
+    """What is wrong with one process's rules: they must map every name to not-found and except only listed hosts."""
+    if rules is None:
+        return ["no --host-resolver-rules: every name may be looked up"]
+    wrong = [] if "MAP * ~NOTFOUND" in rules else ["no 'MAP * ~NOTFOUND'"]
+    for r in rules:
+        if r.startswith("EXCLUDE ") and r[8:].strip().lower() not in hosts:
+            wrong.append(f"excepts a host no plugin lists: {r[8:].strip()}")
+        elif not r.startswith(("EXCLUDE ", "MAP * ~NOTFOUND")):
+            wrong.append(f"another rule: {r}")
+    return wrong
+
+
+def dns_questions(pcap):
+    """The DNS questions (UDP to port 53, QR 0) in a pcap of Ethernet frames, as [(time, name)], time in the capturer's clock."""
+    import struct
+    out = []
+    if len(pcap) < 24:
+        return out
+    end = "<" if pcap[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
+    nano = pcap[:4] in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d")
+    i = 24
+    while i + 16 <= len(pcap):
+        sec, frac, incl, _ = struct.unpack(end + "IIII", pcap[i:i + 16])
+        f = pcap[i + 16:i + 16 + incl]
+        i += 16 + incl
+        t = sec + frac / (1e9 if nano else 1e6)
+        if len(f) < 14:
+            continue
+        kind, o = struct.unpack(">H", f[12:14])[0], 14
+        if kind == 0x0800 and len(f) >= o + 20 and f[o + 9] == 17:
+            o += (f[o] & 0x0F) * 4
+        elif kind == 0x86DD and len(f) >= o + 40 and f[o + 6] == 17:
+            o += 40
+        else:
+            continue
+        if len(f) < o + 8 + 12 or struct.unpack(">H", f[o + 2:o + 4])[0] != 53:
+            continue
+        d = f[o + 8:]
+        if d[2] & 0x80:                     # an answer, not a question
+            continue
+        labels, j = [], 12
+        while j < len(d) and d[j] and len(labels) < 64:
+            labels.append(d[j + 1:j + 1 + d[j]].decode("ascii", "replace"))
+            j += d[j] + 1
+        if labels:
+            out.append((t, ".".join(labels).lower()))
+    return out
+
+
+NFT_PREFIX = "sect09a-dns "
+NFT_LINE = re.compile(r"^(\d+\.\d+) .*" + NFT_PREFIX + r".*?DST=(\S+).*?DPT=53\b.*?UID=(\d+)", re.M)
+
+
+def dns_senders(journal_k):
+    """The unit's own log of every packet to port 53 (the nft rule's lines, journalctl -k -o short-unix): [(time, uid, dst)]."""
+    return [(float(m[1]), int(m[3]), m[2]) for m in NFT_LINE.finditer(journal_k)]
+
+
+def join_names(names, senders, offset, engine_uid, before=0.15, after=1.5):
+    """For each name the capture shows, the uids that sent a question to port 53 around its moment in the unit's clock
+    (unit = capture - offset). The engine's question comes first and connman's forward follows, or the engine asks itself."""
+    out = []
+    for t, name in names:
+        u = t - offset
+        near = sorted({uid for (ts, uid, _) in senders if u - after <= ts <= u + before})
+        out.append((name, near, engine_uid in near))
+    return out
+
+
+def probe_names_line(text):
+    """ivx-hmi's scripts/probe-pages, its names part: ('PASS'|'NOT SHOWN'|'FAIL', the line), or (None, '') when absent."""
+    for line in text.splitlines():
+        if "SP-08" in line:
+            return ("PASS" if line.startswith("PASS") else "NOT SHOWN" if line.startswith("NOT SHOWN") else "FAIL"), line.strip()
+    return None, ""
+
+
+def listed(name, hosts):
+    """A name is a plugin's host when it is listed, or falls under a listed '*.domain'."""
+    name = name.lower().rstrip(".")
+    return any(name == h or (h.startswith("*.") and name.endswith(h[1:])) for h in hosts)
+
+
+def judge_names(names, hosts, own, control):
+    """Sort the asked names: the plugins' hosts, the unit's own servers (named apart), the control, and the rest (a fault)."""
+    plug = sorted(x for x in names if listed(x, hosts))
+    mine = sorted(x for x in names if x not in plug and x in own)
+    ctl = sorted(x for x in names if x == control)
+    rest = sorted(x for x in names if x not in plug and x not in own and x != control)
+    return plug, mine, ctl, rest
+
 
 class Run:
     def __init__(self, g, out):
@@ -227,6 +358,95 @@ class Run:
                      f"no such line ({pages} lines name a page). But this IVI Core does not log a refused request (no "
                      f"'{REFUSAL_TEXT}' in it; ivx-hmi 7002e50 adds it), so the log cannot show an attempt either way")
 
+    # ---- (i): around (d)'s cards. Names from a capture of the guest's network on the host (qemu's filter-dump, added to the
+    # running emulator through its QMP socket, removed after: nothing changes in the unit); who sent each question from a runtime
+    # nft table on the unit (a log line per port-53 packet with its uid; deleted after). Revisor's ruling, 26 Dec 22:0x.
+    NFT = ("nft add table inet sect09a && nft add chain inet sect09a out '{ type filter hook output priority 0; policy accept; }' && "
+           "nft add rule inet sect09a out udp dport 53 log prefix '\"" + NFT_PREFIX + "\"' flags skuid && "
+           "nft add rule inet sect09a out tcp dport 53 log prefix '\"" + NFT_PREFIX + "\"' flags skuid && echo NFT-ON")
+
+    def i_begin(self, quiet=60):
+        files = [f for f in self.sh("ls /usr/share/ivx/plugins/*/plugin.yaml 2>/dev/null").split() if f.endswith(".yaml")]
+        self.i_hosts = plugin_hosts([self.sh(f"cat {f}") for f in files])
+        self.i_resolv = " ".join(self.sh("grep -h '^nameserver' /etc/resolv.conf ; true").split())
+        self.i_engine_uid = (self.sh(f"awk '/^Uid/{{print $2}}' /proc/$(pidof {SHELL.rsplit('/', 1)[1]} | cut -d' ' -f1)/status").strip()
+                             or "1001")
+        self.i_pcap = self.out / "sec-t09a-dns.pcap"
+        self.i_capture = None
+        try:
+            from ivxemu.qmp import Qmp
+            q = Qmp(str(pathlib.Path(self.g.run) / "qmp.sock"))
+            q.connect()
+            q.command("object-add", **{"qom-type": "filter-dump", "id": "sect09a", "netdev": "net0", "file": str(self.i_pcap)})
+            self.i_capture = q
+        except Exception as e:              # no QMP (not an emulator, or its socket is held): row 3 is not seen
+            self.notes.append(f"(i) no capture of the guest's network: {e}")
+        self.i_nft = "NFT-ON" in self.sh(self.NFT + " 2>&1")
+        self.i_t0 = float(self.sh("date +%s.%N").strip())
+        time.sleep(quiet)                   # the quiet minute: what the unit's own services ask with no card being opened
+        self.i_calib = f"sect09a-calib-{int(time.time()) % 100000}.{CONTROL_ZONE}"
+        self.sh(f"nslookup {self.i_calib} >/dev/null 2>&1; true")      # asked as root, at a moment both clocks see
+        self.i_t1 = float(self.sh("date +%s.%N").strip())
+
+    def i_end(self):
+        t2 = float(self.sh("date +%s.%N").strip())
+        time.sleep(2)
+        if self.i_capture:
+            try:
+                self.i_capture.command("object-del", id="sect09a")
+            finally:
+                self.i_capture.close()
+        k = self.sh(f"journalctl -k -o short-unix --no-pager --since @{int(self.i_t0)} | grep -F '{NFT_PREFIX}' ; true")
+        self.sh("nft delete table inet sect09a 2>/dev/null; true")
+        eng = self.engine_pids()
+        if not eng:
+            self.row("i", "NOT SEEN", "every engine process maps names to not-found but the plugins' hosts", "no WebEngine process")
+        else:
+            bad = {p: judge_rules(engine_rules(self.sh(f"cat /proc/{p}/cmdline | tr '\\0' ' '")), self.i_hosts) for p in eng}
+            bad = {p: w for p, w in bad.items() if w}
+            self.row("i", "FAIL" if bad else "PASS", f"every engine process maps names to not-found but the plugins' hosts ({len(eng)} seen)",
+                     json.dumps(bad)[:400] if bad else f"MAP * ~NOTFOUND, and every EXCLUDE is one of the {len(self.i_hosts)} listed hosts")
+        uid = int(self.i_engine_uid)
+        senders = dns_senders(k)
+        during = [x for x in senders if self.i_t1 <= x[0] <= t2]
+        if not self.i_nft:
+            self.row("i", "NOT SEEN", "who sent each DNS question (the unit's nft log, per uid)", "the runtime nft table could not be made")
+        else:
+            by = {}
+            for _, u, _ in during:
+                by[u] = by.get(u, 0) + 1
+            self.row("i", "PASS", "who sent each DNS question while the cards were open (the unit's nft log, per uid)",
+                     f"the engine's uid {uid}: {by.get(uid, 0)}; others: {json.dumps({k2: v for k2, v in by.items() if k2 != uid})}; "
+                     f"resolv.conf: {self.i_resolv}")
+        names = dns_questions(self.i_pcap.read_bytes()) if self.i_pcap.exists() else []
+        calib = [t for t, nm in names if nm == self.i_calib]
+        mine = [t for t, u, _ in senders if u == 0 and abs(t - self.i_t1) < 30]
+        if not calib or not mine:
+            return self.row("i", "NOT SEEN", "the capture sees the unit's questions (its control, asked as root)",
+                            f"{len(names)} questions captured; the control {self.i_calib} " + ("not in the capture" if not calib else
+                            "not in the unit's nft log") + " (not seen is not passed)")
+        offset = calib[0] - min(mine, key=lambda t: abs(t - self.i_t1))     # root's question nearest the control's moment
+        self.row("i", "PASS", "the capture sees the unit's questions (its control, asked as root)",
+                 f"{self.i_calib} captured; clocks: capture - unit = {offset:.3f} s; {len(names)} questions in all")
+        quiet = {nm for t, nm in names if self.i_t0 <= t - offset < self.i_t1}
+        cards = [(t, nm) for t, nm in names if self.i_t1 <= t - offset <= t2 + 1 and nm != self.i_calib]
+        joined = join_names([(t, nm) for t, nm in cards if not listed(nm, self.i_hosts)], senders, offset, uid)
+        leak = sorted({nm for nm, near, eng_near in joined if eng_near and nm not in quiet})
+        system = sorted({f"{nm} (uids {near or '-'})" for nm, near, eng_near in joined if not eng_near or nm in quiet})
+        plug = sorted({nm for _, nm in cards if listed(nm, self.i_hosts)})
+        self.row("i", "FAIL" if leak else "PASS", "no name looked up while the cards were open but the plugins' hosts, or the rest of "
+                 "the system's", (f"a name no plugin lists, at a question of the engine's uid: {leak[:10]}; " if leak else "") +
+                 f"listed hosts: {plug[:10]}; the system's (another uid at its moment, or asked in the quiet minute too): {system[:10]}")
+        self.notes.append("(i) the join is by time: connman (root) forwards the engine's question, so the capture shows every name as "
+                          "connman's; a name is the engine's when its uid sent a question in the 1.5 s before it. connman's cache can "
+                          "hide a repeat, but only of a name that somebody asked before.")
+
+    def i_probe(self, path):
+        verdict, line = probe_names_line(pathlib.Path(path).read_text()) if path else (None, "")
+        self.row("i", verdict if verdict in ("PASS", "FAIL") else "NOT SEEN",
+                 "the rule's control: an unlisted name gets not-found with the rule (ivx-hmi scripts/probe-pages, on the host)",
+                 line or ("no --probe-log given" if not path else "no SP-08 line in it"))
+
     def write(self):
         bad = [r for r in self.rows if r[1] == "FAIL"]
         unseen = [r for r in self.rows if r[1] == "NOT SEEN"]
@@ -245,15 +465,24 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--points", nargs="+", choices="abcd", default=list("abcd"),
+    p.add_argument("--probe-log", help="(i): the output of ivx-hmi's scripts/probe-pages at the bundle's ivx-hmi commit")
+    p.add_argument("--points", nargs="+", choices="abcdi", default=list("abcd"),
                    help="only these points (b and c alone ask Nina nothing: a short check's part)")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     r = Run(n.Guest(a.port, a.run, a.out), a.out)
+    if "i" in a.points and "d" not in a.points:
+        a.points.append("d")                # (i) watches the resolver while (d) opens the cards
+        r.notes.append("(d) run as well: (i) needs its cards")
     for point in "adbc":                    # the cards first: (b) and (c) need a WebEngine process to look at
         if point in a.points:
+            if point == "d" and "i" in a.points:
+                r.i_begin()
             getattr(r, point)()
-    left = sorted(set("abcd") - set(a.points))
+            if point == "d" and "i" in a.points:
+                r.i_end()
+                r.i_probe(a.probe_log)
+    left = sorted(set("abcdi") - set(a.points))
     if left:
         r.notes.append(f"points not asked for in this run: {', '.join(left)} (not run, not passed)")
     return r.write()
