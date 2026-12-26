@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""The layout tips' cases (ivx-docs IVX-HMI 20.11c, the owner's word of 26 December 2026): where a plugin opens, judged by
+the rectangles that ivx-system-ui reports and by the view's name, never by comparing pictures. One picture per case is kept
+for the owner's eyes.
+
+    python3 layout_cases.py RUN --port P --out DIR [--case 1 2 ...] [--nina open small] [--films]
+
+RUN is a running guest's folder (its qmp.sock); P its ssh port. The command starts and stops no guest. It is a person with
+a finger and keys: taps by the guest's usb tablet, two fingers on the left pane by F8 and F9 of the dials' stand-in
+(ivx-hmi dials/README.md), and a word to Nina by her own try tool. F8 and F9 prove the step, not the hand: case 6 plays two
+real fingers (Ctrl and a drag, which the stand-in turns into a two-finger touch) on the left window and on Nina.
+
+The report (ivx-plugin, 26 December): journalctl -u ivx-system-ui, the newest line after the opening that begins
+"ivx-system-ui: layout ", then JSON on the same line:
+    {"left": {"app", "step", "rect"} | null, "middle": {"app", "rect", "view"?} | null, "nina": {"open", "rect" | null}}
+rect is x, y, width, height on the 1280x400 screen, measured. The view's name is the property `view` of the plugin's root
+item ("simple" | "full"); without it the key is missing.
+
+Until the placing is built (ivx-hmi main) the cases are red, and that is right: no line is written yet.
+
+Films: case 3 needs one of Nina's own stored films, case 5 only the placing of a YouTube film for a few seconds, then closed.
+A film is loaded only with --films (the standing rule is that nobody loads a film; it is lifted only by the owner's
+word). Without it cases 3 and 5 are NOT RUN, and case 3r has the radio on the left, which by design v2 (26 December) a tip
+'full' folds away while it plays on, and which is back when Climate is closed.
+"""
+import argparse, json, pathlib, sys, time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import nina_catalogue as n
+
+W = 1280
+NINA = 370
+CLIMATE = ("hvac", "climate")           # the plugin's name as the shell gives it
+NAV = ("navigation",)
+RADIO = ("web-radio", "radio")
+TOP = 62                                # the tabs above the middle
+
+# Where the Home cards are, per Nina's size: measured from Home's picture of the base image; when the cards move, a miss
+# shows as "Climate did not open" and in the case's picture.
+CARD = {"open": {"climate": (680, 166), "radio": (230, 166)},
+        "small": {"climate": (956, 166), "radio": (323, 166)}}
+NINA_SMALL = (1243, 34)                 # her minus, with her open
+NINA_OPEN = (1243, 34)                  # her glyph, with her small (calibrate on the built image)
+HOME_TAB = (67, 30)
+
+
+class Fail(Exception):
+    pass
+
+
+class Layout:
+    def __init__(self, g):
+        self.g = g
+
+    def now(self):
+        return float(self.g.ssh("date +%s.%N")[1].strip())
+
+    def line(self, since=None, wait=8.0):
+        """The newest layout line written after `since` (host clock of the guest); None if none came in `wait` seconds."""
+        end = time.time() + wait
+        while True:
+            q = f"--since @{since:.3f}" if since else "-n 400"
+            _, out = self.g.ssh(f"journalctl -u ivx-system-ui {q} -o cat --no-pager | grep '^ivx-system-ui: layout ' | tail -1")
+            out = out.strip()
+            if out:
+                try:
+                    return json.loads(out[len("ivx-system-ui: layout "):])
+                except ValueError:
+                    raise Fail(f"a layout line that is not JSON: {out[:200]}")
+            if time.time() > end:
+                return None
+            time.sleep(0.5)
+
+    def settled(self, since, what):
+        got = self.line(since)
+        if got is None:
+            raise Fail(f"no layout line after {what} (the report is not on this image yet, or nothing changed)")
+        return got
+
+
+def width(nina_open):
+    return W - NINA if nina_open else W
+
+
+def app(win):
+    return (win or {}).get("app")
+
+
+def rect(win):
+    return (win or {}).get("rect")
+
+
+def always(before, after, checks, opened):
+    """Always true (ivx-controller): nothing overlaps, the width is filled, no opening removes a window or changes Nina."""
+    rs = [(k, rect(after.get(k))) for k in ("left", "middle", "nina") if rect(after.get(k))]
+    for i, (a, ra) in enumerate(rs):
+        for b, rb in rs[i + 1:]:
+            ov = min(ra[0] + ra[2], rb[0] + rb[2]) - max(ra[0], rb[0])
+            ovy = min(ra[1] + ra[3], rb[1] + rb[3]) - max(ra[1], rb[1])
+            checks.append((f"{a} and {b} do not overlap", ov <= 0 or ovy <= 0, f"{ra} {rb}"))
+    filled = sum(r[2] for k, r in rs)
+    checks.append(("the width is filled", filled == W, f"{filled} of {W}: {dict(rs)}"))
+    checks.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
+    if app(before.get("left")) and opened != "fold":
+        checks.append((f"{app(before['left'])} still on the left", app(after.get("left")) == app(before["left"]), f"{after.get('left')}"))
+
+
+def middle_is(after, apps, w, x, view, checks, what="Climate"):
+    m = after.get("middle")
+    checks.append((f"{what} in the middle", app(m) in apps, f"{m}"))
+    if m and rect(m):
+        r = rect(m)
+        checks.append((f"{what} is {w} wide at x {x}", (r[0], r[2]) == (x, w), f"{r}"))
+    if view:
+        checks.append((f"{what} shows its {view} view", (m or {}).get("view") == view, f"view {(m or {}).get('view', 'not said')}"))
+
+
+class Cases:
+    def __init__(self, g, out, films):
+        self.g, self.out, self.films, self.L = g, out, films, Layout(g)
+
+    # --- a person's means ---
+    def tap(self, xy):
+        n.tap(self.g, *xy)
+
+    def _key(self, qcode):
+        import socket
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(str(self.g.run / "qmp.sock"))
+        f = s.makefile("rw")
+        f.readline()
+        for c in ({"execute": "qmp_capabilities"}, {"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": qcode}]}}):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while "return" not in (r := json.loads(f.readline())) and "error" not in r:
+                pass
+        s.close()
+        time.sleep(1.5)
+
+    def swipe(self, x1, x2, y=230):
+        """Two real fingers: Ctrl held and the tablet dragged, which the dials' stand-in plays as two fingers on its own touch
+        screen (ivx-hmi dials/README.md, Drag.hh), recognised from movement by the shell like any hand."""
+        import socket
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(str(self.g.run / "qmp.sock"))
+        f = s.makefile("rw")
+        f.readline()
+
+        def cmd(c, a=None):
+            f.write(json.dumps({"execute": c, **({"arguments": a} if a else {})}) + "\n")
+            f.flush()
+            while "return" not in (r := json.loads(f.readline())) and "error" not in r:
+                pass
+
+        def ev(*e):
+            cmd("input-send-event", {"events": list(e)})
+
+        def at(x):
+            ev({"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / W)}},
+               {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / 400)}})
+        cmd("qmp_capabilities")
+        ev({"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "ctrl"}}})
+        time.sleep(0.1)
+        at(x1)
+        ev({"type": "btn", "data": {"down": True, "button": "left"}})
+        for i in range(1, 21):
+            time.sleep(0.02)
+            at(x1 + (x2 - x1) * i / 20)
+        time.sleep(0.08)
+        ev({"type": "btn", "data": {"down": False, "button": "left"}})
+        ev({"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "ctrl"}}})
+        s.close()
+        time.sleep(2)
+
+    def word(self, words):
+        calls, said = self.g.ask(words)
+        return calls, said
+
+    def act(self, what, fn, may_stay=False):
+        """Do `fn` and give the layout before and the one that settled after it. With may_stay (a swipe) no new line means
+        nothing changed, which the case then judges; otherwise it stops the case."""
+        before = self.L.line() or {}
+        t = self.L.now()
+        fn()
+        if may_stay:
+            return before, self.L.line(t) or before
+        return before, self.L.settled(t, what)
+
+    # --- the screen to begin from ---
+    def clean(self, nina):
+        """Home, nothing on the left, Nina as asked; by the shell's report, not by a picture."""
+        self.word("fold away what is on the left")
+        self.tap(HOME_TAB)
+        time.sleep(1)
+        now = self.L.line() or {}
+        is_open = (now.get("nina") or {}).get("open")
+        if is_open is None:
+            raise Fail("no layout line to begin from (the report is not on this image yet)")
+        if is_open != (nina == "open"):
+            t = self.L.now()
+            self.tap(NINA_SMALL if is_open else NINA_OPEN)
+            got = self.L.settled(t, "making Nina " + nina)
+            if (got.get("nina") or {}).get("open") != (nina == "open"):
+                raise Fail(f"Nina is not {nina}: {got.get('nina')}")
+        if self.L.line().get("left"):
+            raise Fail(f"the left is not free: {self.L.line().get('left')}")
+
+    def left_with(self, words, apps, step=1):
+        before, after = self.act(f"'{words}'", lambda: self.word(words))
+        if app(after.get("left")) not in apps:
+            raise Fail(f"{apps[0]} is not on the left after '{words}': {after.get('left')}")
+        while (after.get("left") or {}).get("step") != step:
+            k = "f9" if (after["left"].get("step") or 1) < step else "f8"
+            _, after = self.act(f"two fingers ({k}) to step {step}", lambda: self._key(k))
+        return after
+
+    # --- the cases; each gives a list of (what, ok, seen) ---
+    def c1(self, nina):
+        """Left free, a tap on Climate's card on Home: the middle, all the width, the full view."""
+        self.clean(nina)
+        w = width(nina == "open")
+        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        c = []
+        middle_is(after, CLIMATE, w, 0, "full", c)
+        c.append(("the left stays free", not after.get("left"), f"{after.get('left')}"))
+        always(before, after, c, "climate")
+        return c
+
+    def c2(self, nina):
+        """Navigation on the left: the same tap gives Climate half in the middle, its simple view; navigation stays with its size."""
+        self.clean(nina)
+        w = width(nina == "open")
+        nav = self.left_with("show the navigation on the left", NAV, 1)
+        self.tap(HOME_TAB)
+        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        c = []
+        middle_is(after, CLIMATE, w // 2, w // 2, "simple", c)
+        c.append(("navigation keeps its place and size", rect(after.get("left")) == rect(nav.get("left")),
+                  f"{rect(nav.get('left'))} -> {rect(after.get('left'))}"))
+        always(before, after, c, "climate")
+        return c
+
+    def c3(self, nina, film=True):
+        """A film on the left: as 2; then two fingers fold it, Climate has all the width, the full view, not closed."""
+        if film and not self.films:
+            return None
+        self.clean(nina)
+        w = width(nina == "open")
+        if film:
+            self.left_with("play one of your own films on the left", ("videos",), 1)
+        else:
+            self.left_with("put the radio on the left", RADIO, 1)
+        self.tap(HOME_TAB)
+        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        c = []
+        what = "the film" if film else "the radio"
+        middle_is(after, CLIMATE, w // 2, w // 2, "simple", c)
+        always(before, after, c, "climate")
+        b2, a2 = self.act(f"two fingers folding {what} (f8)", lambda: self._key("f8"))
+        c.append((f"{what} folded away", not a2.get("left"), f"{a2.get('left')}"))
+        middle_is(a2, CLIMATE, w, 0, "full", c, "Climate after the fold")
+        c.append(("Climate was not closed by the fold", app(a2.get("middle")) in CLIMATE, f"{a2.get('middle')}"))
+        always(b2, a2, c, "fold")
+        return c
+
+    def c3r(self, nina):
+        """The radio on the left (design v2, ivx-controller's answer to hvac's Q1, 26 December): a tip 'full' folds it, it plays
+        on, Climate has all the width and its full view; Climate closed, the radio is back on the left."""
+        self.clean(nina)
+        w = width(nina == "open")
+        radio = self.left_with("put the radio on the left", RADIO, 1)
+        self.tap(HOME_TAB)
+        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        c = []
+        c.append(("the radio folded away for Climate's tip", not after.get("left"), f"{after.get('left')}"))
+        middle_is(after, CLIMATE, w, 0, "full", c)
+        c.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
+        b2, a2 = self.act("'close the climate'", lambda: self.word("close the climate"))
+        c.append(("Climate closed", app(a2.get("middle")) not in CLIMATE, f"{a2.get('middle')}"))
+        c.append(("the radio back on the left as it was", (a2.get("left") or {}).get("app") in RADIO and rect(a2.get("left")) == rect(radio.get("left")),
+                  f"{radio.get('left')} -> {a2.get('left')}"))
+        always(b2, {**a2}, c, "fold")
+        return c
+
+    def c4(self, nina):
+        """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
+        self.clean(nina)
+        w = width(nina == "open")
+        self.left_with("show the navigation on the left", NAV, 2)
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
+        c = []
+        c.append(("navigation stepped to 1", (after.get("left") or {}).get("step") == 1 and app(after.get("left")) in NAV, f"{after.get('left')}"))
+        middle_is(after, CLIMATE, w // 2, w // 2, "simple", c)
+        always({**before, "left": after.get("left")}, after, c, "climate")
+        return c
+
+    def c6(self, nina):
+        """The hand itself (the owner's complaint was the swipe): two real fingers, sideways, on the left window and on Nina.
+        Left window: right is one step larger, left one smaller, and back where it began. Nina: right makes her small; on her
+        sign, left opens her again. Nina is only swiped in the run that begins with her open."""
+        self.clean(nina)
+        c = []
+        start = self.left_with("show the navigation on the left", NAV, 1)
+        lw = rect(start["left"])[2]
+        b, a1 = self.act("two fingers to the right on the left window", lambda: self.swipe(lw * 0.3, lw * 0.9), may_stay=True)
+        c.append(("the left window is one step larger by the hand", (a1.get("left") or {}).get("step") == 2, f"{a1.get('left')}"))
+        lw2 = rect(a1.get("left"))[2] if rect(a1.get("left")) else lw
+        b2, a2 = self.act("two fingers to the left on the left window", lambda: self.swipe(lw2 * 0.9, lw2 * 0.3), may_stay=True)
+        c.append(("and one smaller again: back where it began", a2.get("left") == start.get("left") and a2.get("nina") == start.get("nina"),
+                  f"{start.get('left')} -> {a2.get('left')}"))
+        if nina == "open":
+            b3, a3 = self.act("two fingers to the right on Nina", lambda: self.swipe(960, 1240), may_stay=True)
+            c.append(("Nina is small by the hand", (a3.get("nina") or {}).get("open") is False, f"{a3.get('nina')}"))
+            b4, a4 = self.act("two fingers to the left on her sign", lambda: self.swipe(NINA_OPEN[0], NINA_OPEN[0] - 280, NINA_OPEN[1]), may_stay=True)
+            c.append(("Nina is open again by the hand", a4.get("nina") == start.get("nina"), f"{a4.get('nina')}"))
+            c.append(("navigation kept its place through Nina's swipes", app(a4.get("left")) in NAV, f"{a4.get('left')}"))
+        return c
+
+    def c5(self, nina):
+        """A YouTube film: with navigation on the left it opens in the middle; with the left free, on the left."""
+        if not self.films:
+            return None
+        c = []
+        w = width(nina == "open")
+        self.clean(nina)
+        self.left_with("show the navigation on the left", NAV, 1)
+        before, after = self.act("'play a YouTube film'", lambda: self.word("play a short YouTube film about the sea"))
+        middle_is(after, ("youtube", "videos"), w // 2, w // 2, None, c, "the film")
+        c.append(("navigation stays on the left", app(after.get("left")) in NAV, f"{after.get('left')}"))
+        always(before, after, c, "film")
+        time.sleep(3)
+        self.word("stop the film and close it")          # only the placing is asked for: a few seconds, then closed
+        self.clean(nina)
+        before, after = self.act("'play a YouTube film'", lambda: self.word("play a short YouTube film about the sea"))
+        c.append(("with the left free the film opens on the left", app(after.get("left")) in ("youtube", "videos"), f"{after.get('left')}"))
+        always(before, after, c, "film")
+        time.sleep(3)
+        self.word("stop the film and close it")
+        return c
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("run", type=pathlib.Path)
+    p.add_argument("--port", type=int, required=True)
+    p.add_argument("--out", type=pathlib.Path, required=True)
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "4", "5", "6"])
+    p.add_argument("--nina", nargs="*", default=["open", "small"])
+    p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
+    a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    g = n.Guest(a.port, a.run, a.out)
+    cs = Cases(g, a.out, a.films)
+    lines, red = [f"# Layout tips (20.11c): {time.strftime('%Y-%m-%d %H:%M %Z')}, guest port {a.port}",
+                  f"films: {'loaded (by the owner word)' if a.films else 'not loaded; 3 and 5 NOT RUN, 3r stands in'}", ""], 0
+    for cid in a.case:
+        for nina in a.nina:
+            name = f"case {cid}, Nina {nina}"
+            try:
+                checks = getattr(cs, "c" + cid)(nina)
+            except Fail as e:
+                checks = [("could not go on", False, str(e))]
+            except Exception as e:                        # a fault of this command, said as such
+                checks = [("this command failed", False, f"{type(e).__name__}: {e}")]
+            if checks is None:
+                lines.append(f"## {name}: NOT RUN (films not loaded)")
+                continue
+            pic = g.shot(f"case{cid}-nina-{nina}")
+            bad = [c for c in checks if not c[1]]
+            red += bool(bad)
+            lines.append(f"## {name}: {'RED' if bad else 'GREEN'}  (picture {pic.name})")
+            lines += [f"- {'PASS' if ok else 'FAIL'} {what}" + ("" if ok else f": {seen}") for what, ok, seen in checks]
+            lines.append("")
+            print(lines[-len(checks) - 2], flush=True)
+    lines.append(f"{red} red. Until the placing is on ivx-hmi main and Climate's `view` on its main, red is the expected state, not a fault.")
+    (a.out / "layout.txt").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines[-1:]))
+    return 1 if red else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

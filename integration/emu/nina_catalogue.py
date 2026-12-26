@@ -181,17 +181,30 @@ def drag(g, x1, y1, x2, y2):
     touch(g, [(x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20) for i in range(21)])
 
 
-def her_log(g, kinds, since):
-    """Rows (local time, kind, data) of her log of these kinds after the host's epoch `since`: her log.db copied out and read here."""
+def her_log_rows(port, query, args):
+    """Her log read here: log.db AND its write-ahead file (rows since her core's last checkpoint live only there), copied out
+    together by tar, since the device has no sqlite of its own."""
     import sqlite3
+    import tarfile
     import tempfile
-    r = subprocess.run(["ssh", "-q", "-p", str(g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-                        "-o", "BatchMode=yes", "root@127.0.0.1", "cat /var/lib/nina/.local/share/nina-car/log.db"], capture_output=True, timeout=120)
-    with tempfile.NamedTemporaryFile(suffix=".db") as f:
-        f.write(r.stdout)
-        f.flush()
-        q = f"select datetime(at,'unixepoch','localtime'), kind, data from events where at > ? and kind in ({','.join('?' * len(kinds))}) order by seq"
-        return sqlite3.connect(f.name).execute(q, [since, *kinds]).fetchall()
+    r = subprocess.run(["ssh", "-q", "-p", str(port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                        "-o", "BatchMode=yes", "root@127.0.0.1",
+                        "cd /var/lib/nina/.local/share/nina-car && tar -cf - log.db $(ls log.db-wal 2>/dev/null)"], capture_output=True, timeout=120)
+    with tempfile.TemporaryDirectory() as d:
+        import io
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+            t.extractall(d, filter="data")
+        db = sqlite3.connect(f"{d}/log.db")
+        try:
+            return db.execute(query, args).fetchall()
+        finally:
+            db.close()
+
+
+def her_log(g, kinds, since):
+    """Rows (local time, kind, data) of her log of these kinds after the host's epoch `since`."""
+    q = f"select datetime(at,'unixepoch','localtime'), kind, data from events where at > ? and kind in ({','.join('?' * len(kinds))}) order by seq"
+    return her_log_rows(g.port, q, [since, *kinds])
 
 
 def case(cid, what, fn):
