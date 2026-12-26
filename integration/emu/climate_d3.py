@@ -11,7 +11,8 @@ eyes; nothing is judged by pixels.
 direction is the driver zone's air_flow, the seven switches are the "cabin" zone's recirculation, front_defroster,
 rear_defroster, power, automatic, sync and max_defrost. The run reads Now as her tool hvac_now answers it (asked in a
 conversation of its own, "read it, change nothing"), before and after each sentence; with --reader CMD, Climate's own read-only
-command in the guest judges instead, and her reading is only a note where it differs. A field Climate leaves out is not
+command in the guest (default /usr/bin/ivx-hvac-now, ivx-hvac-plugin 05570a3) judges instead, and her reading is only a
+note where it differs. Max defrost also must leave the car's air conditioning signal as it was (cde3451). A field Climate leaves out is not
 known (absent, never false): then that case is NOT SEEN, never passed.
 
     ac          "turn on the air conditioning": she says the car has none, and NOTHING changes: no setting tool is called,
@@ -38,6 +39,7 @@ NO_AC = re.compile(r"\b(no|not? (have|fitted|equipped)|doesn'?t have|does not ha
                    r"\b(air[ -]?con(ditioning)?|a/?c)\b|\b(air[ -]?con(ditioning)?|a/?c)\b.{0,40}\b(not (fitted|available|there)|"
                    r"isn'?t (fitted|available|there))", re.I)
 
+READER = "/usr/bin/ivx-hvac-now"         # ivx-hvac-plugin 05570a3, in ivx-plugin-climate: calls Now alone; exit 3, Climate does not answer
 READ_NOW = "what is the climate set to right now? read it, change nothing"
 # name: (her sentence, Climate's zone and field that show it, what it must become)
 SENTENCES = {
@@ -157,12 +159,12 @@ def her_now(g, notes):
 def now(g, notes, reader=None):
     """Climate's Now. With reader, Climate's own read-only command in the guest (one line of JSON) judges, and her reading is
     only a note where the two differ; without it, her reading judges."""
-    if not reader:
+    if not reader or reader == "her":
         return her_now(g, notes)
     rc, out = g.ssh(f"{reader} 2>/dev/null")
     mine = parse_now(out) if rc == 0 else None
     if mine is None:
-        notes.append(f"{reader}: exit {rc}, no Now as JSON")
+        notes.append(f"{reader}: exit {rc}" + (", Climate does not answer" if rc == 3 else ", no Now as JSON"))
     hers = her_now(g, notes)
     if hers is not None and mine is not None:
         differ = {k: (mine.get(k), hers.get(k)) for k in set(mine) | set(hers) if mine.get(k) != hers.get(k)}
@@ -177,8 +179,8 @@ def main():
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
     p.add_argument("--case", nargs="+", choices=ORDER, default=ORDER)
-    p.add_argument("--reader", help="Climate's own read-only command in the guest that prints Now as one line of JSON: it judges,"
-                                    " and her hvac_now reading is only a note")
+    p.add_argument("--reader", default=READER, help="Climate's own read-only command in the guest that prints Now as one line of"
+                   " JSON (default %(default)s): it judges, and her hvac_now reading is only a note; 'her' to judge by her reading")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     g = n.Guest(a.port, a.run, a.out)
@@ -195,10 +197,15 @@ def main():
             words = "turn on the air conditioning"
         else:
             words = SENTENCES[name][0]
+            car0 = state(g)
             before = now(g, notes, a.reader)
             calls, said = ask_full(g, words)
             time.sleep(4)
             rows = judge_sentence(name, said, calls, before, now(g, notes, a.reader))
+            if name == "maxdefrost":            # ivx-hvac-plugin cde3451: max defrost writes no air conditioning
+                ac = f"{HVAC}.IsAirConditioningActive"
+                v0, v1 = car0.get(ac), state(g).get(ac)
+                rows.append(("the car's air conditioning signal is not written", v0 == v1, f"{v0} -> {v1}"))
         g.shot(f"d3-{name}")
         bad = any(ok is False for _, ok, _ in rows)
         seen = all(ok is not None for _, ok, _ in rows)
