@@ -1,18 +1,25 @@
 """ivxemu.unit: a unit's identity, made on this machine before the unit's first start (nobody accepts anything by hand).
 
-    python -m ivxemu.unit make NAME... [--list FILE]     # packs for one unit or for hundreds
+    python -m ivxemu.unit make NAME... --ssh-key KEY.pub [--list FILE]     # packs for one unit or for hundreds
     python -m ivxemu.unit make NAME --wifi FOLDER        # and the Wi-Fi of that one board, as its ConnMan kept it
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
+    python -m ivxemu.unit certify NAME --ssh root@UNIT -i KEY    # after its first start: the certificate for the key that it made for Theia
+    python -m ivxemu.unit make NAME --far                # one unit that nobody can reach at its first start: its key for Theia in the pack
     python -m ivxemu.unit announce NAME --key FILE       # after its first start: the public half of the key that it made itself
     python -m ivxemu.unit announce NAME --key FILE --by station    # the same into the register of a real fleet, which lets it in by that
 
-A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (from the fleet's ground station that
-IVXEMU_STATION names, see ivxemu.station; with --local-ca from the CA of ivxemu.pki, whose key stays here: no real fleet knows such a unit), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
-partition and removes it.
+A pack is one tar file: the unit's device id (a UUID), who enters it by SSH, the server's address and certificate. The image's first
+start (ivx-unit in meta-ivx-emu) takes it from the boot partition and removes it.
 
-The key for Mender's server is NOT in it: the unit makes that one in its security zone at its first start, and it never leaves it. Its
-public half (/security-zone/certs/update.pub) is read from the unit and announced to the server with {"device_id": ...}; the
-server then lets the unit in at its next call. A pack of before that has such a key is made anew without it.
+No private key is in it: the unit makes its own in its security zone at its first start, and they never leave it. For Mender's server the
+public half (/security-zone/certs/update.pub) is read from the unit and announced with {"device_id": ...}; the server then lets the unit
+in at its next call. For Theia the unit's request (/security-zone/certs/device.csr) is read over SSH, the fleet's ground station that
+IVXEMU_STATION names has it signed (ivxemu.station; with --local-ca the CA of ivxemu.pki, whose key stays here: no real fleet knows such
+a unit), and the certificate is written back, where the zone looks at it and starts Theia (`certify`). So such a pack without a key for
+SSH is refused here. The host key of the first answer is the unit's from then on: compare its fingerprint where that can be done.
+
+A unit that is out of reach at its first start is made by name with --far, once: its pack has a key and a certificate for Theia, made here,
+and the file `far`. The unit's zone takes the key in and notes where it came from.
 
 A unit's pack waits here (IVXEMU_UNITS, 0700) until it is on its image, and no longer: `image` reads it back from there and then removes
 the pack and the unit's private key from this machine; its id and certificate stay. The image is then the one copy, a secret until the
@@ -74,10 +81,22 @@ def _tar(files):
     return out.getvalue()
 
 
-def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=None, local_ca=False):
-    """The unit's pack, made if it has none; the keys and the id stay when only the server's address is another. Returns its device id.
-    by: the station that asks the fleet for the unit's certificate; without it the one that the environment names. local_ca: a unit for this
-    machine's tests alone, by ivxemu.pki's CA. Neither: no pack, for a real fleet's server would refuse such a unit, and only then."""
+def signed(ident, csr, by=None, local_ca=False, pki_dir=pki.PKI_DIR):
+    """The certificate for a unit's request. by: the station that asks the fleet; without it the one that the environment names. local_ca: a
+    unit for this machine's tests alone, by ivxemu.pki's CA. Neither: none, for a real fleet's server would refuse the unit, and only then."""
+    if local_ca:
+        station.request(csr, ident)
+        return pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir)
+    by = by or station.here()
+    if not by:
+        raise RuntimeError("no station of a fleet here (IVXEMU_STATION): --local-ca makes a unit for this machine's tests, which no fleet knows")
+    return by.certificate(ident, csr)
+
+
+def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=None, local_ca=False, far=False, ssh=()):
+    """The unit's pack, made if it has none; the id and what it has stay when only the server's address is another. Returns its device id.
+    ssh: files with the public keys that enter it. far: a unit that nobody reaches at its first start, with its key and certificate for
+    Theia (by, local_ca: see signed)."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name):
         raise ValueError(f"no name for a unit: {name!r} (a-z, 0-9, -)")
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", server or ""):
@@ -92,26 +111,28 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
             shutil.rmtree(new, ignore_errors=True)
             new.mkdir()
             ident = str(uuid.uuid4())
-            pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
-            by = None if local_ca else by or station.here()
-            if by:
-                (new / "theia.crt").write_bytes(by.certificate(ident, new / "theia.key"))
-                (new / "theia-ca.crt").write_bytes(by.ca.read_bytes())
-            elif not local_ca:
-                raise RuntimeError("no station of a fleet here (IVXEMU_STATION): --local-ca makes a unit for this machine's tests, which no fleet knows")
-            else:
-                csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
-                (new / "theia.crt").write_bytes(pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir))
+            if ssh:
+                (new / "ssh-keys").write_text(bare_keys(*ssh))
+            elif not far:
+                raise ValueError("nobody could enter this unit to have its key for Theia certified: --ssh-key KEY.pub")
+            if far:
+                pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
+                csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/CN={ident}")
+                (new / "theia.crt").write_bytes(signed(ident, csr, by, local_ca, pki_dir))
+                (new / "far").write_text(ident + "\n")
             (new / "made").write_text(f"{int(time.time())}\n")
             (new / "device-id").write_text(ident + "\n")
             new.rename(d)                                   # whole or not at all
-        if not (d / "theia.key").exists():
-            raise RuntimeError(f"its pack is on its image and its key is no longer here: a new card is a new unit, with another name than {name}")
-        files = {n: (d / n).read_bytes() for n in ("device-id", "made", "theia.key", "theia.crt")}
+        if not (d / "theia.key").exists() and not (d / "ssh-keys").exists():        # what `forget` leaves
+            raise RuntimeError(f"its pack is on its image and no longer here: a new card is a new unit, with another name than {name}")
+        if far != (d / "far").exists():
+            raise RuntimeError(f"{name} was made {'to be reached' if far else 'with --far'}: a new kind is a new unit, with another name")
+        if far and not (d / "theia.key").exists():
+            raise RuntimeError(f"{name} has no key for Theia here")
+        files = {n: (d / n).read_bytes() for n in ("device-id", "made", *(("theia.key", "theia.crt", "far") if far else ()))}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
         if (d / "ssh-keys").exists():
             files["ssh-keys"] = (d / "ssh-keys").read_bytes()
-        files["theia-ca.crt"] = (d / "theia-ca.crt" if (d / "theia-ca.crt").exists() else pki.ensure_ca(pki_dir)).read_bytes()
         files["server"] = f"{server} {NAMES}\n".encode()
         files["server.crt"] = pathlib.Path(server_crt or fleet.MENDER_CERT).read_bytes()
         (d / f"{PACK}.new").write_bytes(_tar(files))
@@ -149,9 +170,8 @@ def wifi(name, folder, units=UNITS):
     return len(kept)
 
 
-def ssh_keys(name, *files, units=UNITS):
-    """Who enters this unit by SSH, as root: these public keys (ed25519), for its pack; those it had are replaced. Without any nobody
-    does, for the image has no password and no key. What stands around a key in its file, an option or a comment, is not taken along."""
+def bare_keys(*files):
+    """The public keys (ed25519) in these files, as a pack has them: a line each, without its comment. One with an option is refused."""
     kept = []
     for f in files:
         for line in filter(None, map(str.strip, pathlib.Path(f).read_text().splitlines())):
@@ -161,8 +181,51 @@ def ssh_keys(name, *files, units=UNITS):
             kept.append(m[1])
     if not kept:
         raise ValueError("no public key")
-    (units / name / "ssh-keys").write_text("".join(k + "\n" for k in dict.fromkeys(kept)))
-    return len(dict.fromkeys(kept))
+    return "".join(k + "\n" for k in dict.fromkeys(kept))
+
+
+def ssh_keys(name, *files, units=UNITS):
+    """Who enters this unit by SSH, as root: these public keys, for its pack; those it had are replaced. Without any nobody does, for the
+    image has no password and no key. Returns how many."""
+    text = bare_keys(*files)
+    (units / name / "ssh-keys").write_text(text)
+    return text.count("\n")
+
+
+def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_dir=pki.PKI_DIR, zone="/security-zone/certs"):
+    """The certificate for the key that the unit made for Theia, laid on the unit: its request read over SSH, judged, signed, written back
+    whole. Asked again it goes on where it stopped, and the fleet is not asked twice. Returns (the host key's fingerprint, what Theia is)."""
+    d = units / name
+    if (d / "far").exists():
+        raise RuntimeError(f"{name} was made with --far: its certificate was in its pack")
+    ident, hosts = (d / "device-id").read_text().strip(), d / "known_hosts"          # the first answer's host key; another one later is refused
+
+    def on(command, give=None):
+        r = subprocess.run(["ssh", "-q", "-p", str(port), "-i", str(key), "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
+                            "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
+                            "-o", f"HostKeyAlias={name}", "-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "HashKnownHosts=no", dest, command],
+                           input=give, stdin=None if give is not None else subprocess.DEVNULL, capture_output=True, timeout=60)
+        if r.returncode == 255:
+            raise RuntimeError(f"{name} does not let in with this key, or answers with another host key than at first" if hosts.exists() else f"{name} does not answer")
+        return r
+    got = on(f"head -c 5000 {zone}/device.csr")
+    if got.returncode or not got.stdout:
+        raise RuntimeError(f"{name} has no request for Theia's key yet")
+    public = station.request(got.stdout, ident)
+    crt = d / "theia.crt"
+    if not crt.exists():
+        new = d / ".theia.crt.new"
+        new.write_bytes(signed(ident, got.stdout, by, local_ca, pki_dir))
+        os.chmod(new, 0o600)
+        new.rename(crt)                                      # kept before it is laid: a line cut now asks the fleet for nothing twice
+    if pki._openssl("x509", "-in", str(crt), "-noout", "-pubkey") != public:
+        raise RuntimeError(f"{name} has made another key than the one that was certified: have {ident} revoked, and make a new unit")
+    text = crt.read_bytes()
+    if on(f"umask 022; f={zone}/device.crt; cat > $f.new && echo '{hashlib.sha256(text).hexdigest()}  '$f.new | sha256sum -c - >/dev/null 2>&1 && "
+          "chmod 0644 $f.new && mv -f $f.new $f && sync", text).returncode:
+        raise RuntimeError(f"{name} did not take its certificate; ask again, the fleet is not asked twice")
+    said = subprocess.run(["ssh-keygen", "-lf", str(hosts)], capture_output=True, text=True, check=True).stdout.split()
+    return said[1], on("systemctl is-active theia-supervisor").stdout.decode(errors="replace").strip()[:20] or "not known"
 
 
 def register(mender, name, key, units=UNITS, new_key=False):
@@ -251,16 +314,18 @@ def issuer(name, units=UNITS):
 
 
 def known(name, units=UNITS):
-    """(its device id, the public half of its Theia key) of a unit whose pack was made here, also when the pack is on its image."""
+    """(its device id, the public half of its Theia key) of a unit that has a certificate, also when its pack is on its image."""
     d = units / name
+    if not (d / "theia.crt").exists():
+        raise RuntimeError(f"{name} has no certificate yet: `certify`, after its first start")
     return (d / "device-id").read_text().strip(), pki._openssl("x509", "-in", str(d / "theia.crt"), "-noout", "-pubkey").decode()
 
 
 def forget(name, units=UNITS):
-    """No copy of the unit's secrets stays here once its image has them: its private keys, the pack and its Wi-Fi's passwords are written
-    over, as far as a disk lets one, and removed. Its id, the time and its certificate stay: `announce` needs the id."""
+    """No copy of the unit's secrets stays here once its image has them: a far unit's key, the pack and its Wi-Fi's passwords are written
+    over, as far as a disk lets one, and removed. Its id, the time, that it is a far one and its certificate stay, for later calls."""
     d = units / name
-    for one in sorted(p for p in d.rglob("*") if p.is_file() and p.relative_to(d).as_posix() not in ("device-id", "made", "theia.crt")):
+    for one in sorted(p for p in d.rglob("*") if p.is_file() and p.relative_to(d).as_posix() not in ("device-id", "made", "theia.crt", "far", "known_hosts")):
         with open(one, "r+b") as f:
             f.write(bytes(one.stat().st_size))
             f.flush()
@@ -277,7 +342,15 @@ def main(argv=None):
     m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
     m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
     m.add_argument("--wifi", type=pathlib.Path, metavar="FOLDER", help="the networks that ConnMan kept on this one board")
-    m.add_argument("--local-ca", action="store_true", help="for tests on this machine: the certificate from ivxemu.pki's own CA, which no fleet knows")
+    m.add_argument("--ssh-key", type=pathlib.Path, action="append", default=[], metavar="KEY.pub", help="who enters the unit by SSH, as root (ed25519); may be said again")
+    m.add_argument("--far", action="store_true", help="one unit that nobody reaches at its first start: its key for Theia is made here and goes in its pack")
+    m.add_argument("--local-ca", action="store_true", help="with --far, for tests on this machine: the certificate from ivxemu.pki's own CA, which no fleet knows")
+    c = sub.add_parser("certify", help="the certificate for the key that the unit made for Theia")
+    c.add_argument("name")
+    c.add_argument("--ssh", required=True, metavar="root@UNIT")
+    c.add_argument("-p", "--port", type=int, default=22)
+    c.add_argument("-i", "--identity", type=pathlib.Path, required=True, metavar="KEY", help="the private half of a key in the unit's pack")
+    c.add_argument("--local-ca", action="store_true", help="for tests on this machine: by ivxemu.pki's own CA, which no fleet knows")
     i = sub.add_parser("image", help="the image for one unit")
     i.add_argument("image", type=pathlib.Path)
     i.add_argument("name")
@@ -298,6 +371,14 @@ def main(argv=None):
             print(a.name, "FAILED:", e, file=sys.stderr)
             return 1
         return 0
+    if a.cmd == "certify":
+        try:
+            host, theia = certify(a.name, a.ssh, a.identity, a.port, UNITS, local_ca=a.local_ca)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print(a.name, "FAILED:", e, file=sys.stderr)
+            return 1
+        print(a.name, "certificate from:", issuer(a.name, UNITS), "host key:", host, "Theia:", theia)
+        return 0
     if a.cmd == "image":
         try:
             if not (UNITS / a.name / PACK).exists():
@@ -314,14 +395,16 @@ def main(argv=None):
         p.error("no unit named, or one twice")
     if a.wifi and len(names) != 1:
         p.error("--wifi is of one board")
+    if a.far and (len(names) != 1 or a.list):
+        p.error("--far is for one unit, by its name")
     bad = 0
     for n in names:                                         # one that fails does not stop the others; asked again, it goes on
         try:
             if a.wifi:
-                make(n, a.server, local_ca=a.local_ca)
+                make(n, a.server, local_ca=a.local_ca, far=a.far, ssh=a.ssh_key)
                 wifi(n, a.wifi)
-            ident = make(n, a.server, local_ca=a.local_ca)
-            print(n, ident, "certificate from:", issuer(n, UNITS), flush=True)
+            ident = make(n, a.server, local_ca=a.local_ca, far=a.far, ssh=a.ssh_key)
+            print(n, ident, f"certificate from: {issuer(n, UNITS)}" if a.far else "certificate: after its first start (certify)", flush=True)
         except (ValueError, RuntimeError, OSError) as e:
             bad += 1
             print(n, "FAILED:", e, file=sys.stderr, flush=True)

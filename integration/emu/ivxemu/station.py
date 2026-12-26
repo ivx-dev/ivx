@@ -2,7 +2,7 @@
 
 A fleet's ground station serves only the units whose certificate its vault has issued. So the pack maker (ivxemu.unit) is a STATION of the
 fleet: it shows its own certificate at the page (TLS on both sides) and signs a run for that one unit, good for an hour; the vault then
-signs the unit's request. The fleet's CA and its keys stay there.
+signs the unit's request, which the unit made in its own security zone (or the pack maker, for one that nobody reaches). The fleet's CA and its keys stay there.
 
     IVXEMU_STATION=FOLDER     station.key (0600, made here by ground-station's tools/station.py, never copied), station.crt, ca.crt (the fleet's CA)
     IVXEMU_STATION_PAGE=https://...     the ground station's page
@@ -24,6 +24,7 @@ import re
 import secrets
 import ssl
 import stat
+import subprocess
 import tempfile
 import time
 import urllib.error
@@ -39,6 +40,22 @@ WORKER = os.environ.get("IVXEMU_STATION_WORKER", "ivxemu")
 
 def _u(b):
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def request(csr, ident):
+    """The public half in a unit's own request, when that is what it should be: one request, signed by its key, a P-256 one, for this unit
+    and with nothing else in its name. It comes from a board: whatever else it says is not said again."""
+    if len(csr) > 4096 or not re.fullmatch(rb"-----BEGIN CERTIFICATE REQUEST-----\n(?:[A-Za-z0-9+/=]{1,76}\n)+-----END CERTIFICATE REQUEST-----\n?", csr):
+        raise RuntimeError("the unit's request is no certificate request")
+    r = subprocess.run(["openssl", "req", "-verify", "-noout", "-subject", "-nameopt", "RFC2253"], input=csr, capture_output=True)
+    if r.returncode or b"verify OK" not in r.stdout + r.stderr:          # openssl may end with 0 after a failure and only says so
+        raise RuntimeError("the unit's request is not signed by its own key")
+    if [x for x in r.stdout.decode(errors="replace").splitlines() if x.startswith("subject=")] != [f"subject=CN={ident}"]:
+        raise RuntimeError("the unit's request is for another unit")
+    public = pki._openssl("req", "-noout", "-pubkey", input=csr)
+    if b"prime256v1" not in pki._openssl("pkey", "-pubin", "-noout", "-text", input=public):
+        raise RuntimeError("the unit's request is for another kind of key: EC P-256 is asked")
+    return public
 
 
 class Station:
@@ -67,12 +84,12 @@ class Station:
         return ".".join(map(_u, (text, pki._openssl("dgst", "-sha256", "-sign", str(self.key), input=text),
                                  pki._openssl("x509", "-in", str(self.crt), "-outform", "DER"))))
 
-    def certificate(self, ident, key):
-        """The certificate for the unit's key (a file), CN = its device id, checked: this key's, this unit's, of this fleet's CA."""
-        csr = pki._openssl("req", "-new", "-key", str(key), "-subj", f"/CN={ident}").decode()
-        got = self.ask("board-certificate", "certificate", ident, csr_pem=csr, lost="; " + self.orphan(ident))
+    def certificate(self, ident, csr):
+        """The certificate for the unit's request (PEM), checked: for the same key, this unit's, of this fleet's CA."""
+        public = request(csr, ident)
+        got = self.ask("board-certificate", "certificate", ident, csr_pem=csr.decode(), lost="; " + self.orphan(ident))
         crt = str(got.get("cert_pem") or "").encode() if isinstance(got, dict) else b""
-        self.check(crt, ident, key)
+        self.check(crt, ident, public)
         return crt
 
     def ask(self, door, what, ident, lost="", **more):
@@ -99,12 +116,12 @@ class Station:
             raise RuntimeError(f"the ground station's answer is not about this unit and this key: look at {ident} in the register")
         return mine, got["entered"]
 
-    def check(self, crt, ident, key):
+    def check(self, crt, ident, public):
         with tempfile.TemporaryDirectory() as t:
             f = pathlib.Path(t) / "crt"
             f.write_bytes(crt)
             try:
-                if pki._openssl("x509", "-in", str(f), "-noout", "-pubkey") != pki._openssl("pkey", "-in", str(key), "-pubout"):
+                if pki._openssl("x509", "-in", str(f), "-noout", "-pubkey") != public:
                     raise RuntimeError("it is for another key")
                 said = pki._openssl("x509", "-in", str(f), "-noout", "-subject", "-nameopt", "multiline").decode()
                 if re.findall(r"commonName\s*= (.*)", said) != [ident]:

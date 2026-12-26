@@ -235,19 +235,28 @@ The server tells devices apart by their network address, so each guest has one o
 
 That is a unit without a pack. A unit that nobody has to accept gets its identity before its first start, on this machine:
 
-    .venv/bin/python -m ivxemu.unit make car-1 car-2 --server 10.0.2.2 --local-ca   # or --list FILE
+    .venv/bin/python -m ivxemu.unit make car-1 car-2 --server 10.0.2.2 --ssh-key KEY.pub       # or --list FILE
     .venv/bin/python -m ivxemu.unit image IMAGE.wic car-1                # IMAGE-car-1.wic, the pack on its boot partition
-    ssh ... cat /security-zone/certs/update.pub | .venv/bin/python -m ivxemu.unit announce car-1 --key -    # after its first start
+    # after its first start: its certificate for Theia, and its key for the server
+    .venv/bin/python -m ivxemu.unit certify car-1 --ssh root@UNIT -i KEY
+    ssh ... cat /security-zone/certs/update.pub | .venv/bin/python -m ivxemu.unit announce car-1 --key -
 
-The image needs meta-ivx-emu's package `ivx-unit`: its first start takes the pack (device id, Theia's key and
-certificate, the server's address and certificate) and removes it. The key for the server is not in the pack: the unit makes it in its
-security zone (package `ivx-zone`) and it stays there; `announce` tells the server its public half, and the server lets the unit in. The unit is then named by its device id, not its network
-address. `--server` is this machine's address as the unit sees it. A real ground station serves only units whose certificate its own vault issued. For those the pack maker is a station of the fleet:
-`IVXEMU_STATION=FOLDER` (its key, its certificate, the fleet's CA) and `IVXEMU_STATION_PAGE=https://...`; `make` then asks the
-fleet for each unit's certificate, which enters the unit into its register (`ivxemu/station.py`). Without them `make`
-refuses, but for a unit of this machine's own tests: `--local-ca` takes the emulator's CA, which no fleet knows.
+The image needs meta-ivx-emu's packages `ivx-unit` and `ivx-zone`: its first start takes the pack (device id, who enters by SSH, the
+server's address and certificate) and removes it. No private key is in it: the unit makes its own in its security zone, and they stay
+there. `announce` tells the server the public half of the one, and the server lets the unit in. `certify` reads the unit's request for
+the other, has it signed and lays the certificate on the unit, whose zone looks at it and starts Theia; asked again it goes on where it
+stopped. It keeps the host key of the first answer and refuses another one later; it prints the fingerprint to compare. The unit is
+named by its device id, not its network address. `--server` is this machine's address as the unit sees it.
+
+A real ground station serves only units whose certificate its own vault issued. For those this machine is a station of the fleet:
+`IVXEMU_STATION=FOLDER` (its key, its certificate, the fleet's CA) and `IVXEMU_STATION_PAGE=https://...`; `certify` then asks the
+fleet, which enters the unit into its register (`ivxemu/station.py`). Without them it refuses, but for a unit of this machine's own
+tests: `--local-ca` takes the emulator's CA, which no fleet knows.
+
+One unit that nobody can reach at its first start is made by its name with `--far`: its key for Theia is made here and goes in its pack
+with the certificate, and the unit notes where the key came from.
 A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until
-`image` has written it and read it back; then the pack and the unit's private key are removed there. The image has the one copy: keep it
+`image` has written it and read it back; then the pack, and a far unit's key, are removed there. The image has the one copy: keep it
 secret until the unit has started, then delete it. A card written anew after that is a new unit, with another name.
 
 The application comes as a bundle (meta-ivx-emu's `ivx-bundle`; `ivx-bundle-list` writes its list, for a whole one or for one

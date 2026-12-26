@@ -1,10 +1,13 @@
 """ivxemu.station: a unit's certificate from its fleet. A stand-in for the ground station checks the run and the request as the real one does."""
 import base64
+import getpass
 import hashlib
 import http.server
 import json
 import os
 import pathlib
+import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -121,6 +124,7 @@ class Stations(unittest.TestCase):
         self.at = self.fleet.station(self.d / "station")
 
     def make(self, name, by, **more):
+        more.setdefault("far", True)                                 # certified at once, here: what these tests are about; certify's are below
         return unit.make(name, "192.0.2.10", units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt", by=by, **more)
 
     def refused(self, words, by):
@@ -135,13 +139,14 @@ class Stations(unittest.TestCase):
         self.assertEqual("perotheia fleet CA main", unit.issuer("car-1", self.d / "units"))
         with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
             got = {n: t.extractfile(n).read() for n in t.getnames()}
-        self.assertEqual(self.fleet.ca.read_bytes(), got["theia-ca.crt"])
+        self.assertNotIn("theia-ca.crt", got)                        # the image has its fleet's
+        self.assertEqual(ident + "\n", got["far"].decode())
         self.assertEqual((self.d / "units/car-1/theia.crt").read_bytes(), got["theia.crt"])
         openssl("verify", "-CAfile", self.fleet.ca, self.d / "units/car-1/theia.crt")
         self.assertFalse((self.d / "pki").exists())                  # the emulator's own CA had no part in it
         self.assertEqual(ident, self.make("car-1", None))            # asked again: the same pack, with the fleet's CA still
         with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
-            self.assertEqual(got["theia-ca.crt"], t.extractfile("theia-ca.crt").read())
+            self.assertEqual(got["theia.crt"], t.extractfile("theia.crt").read())
         self.assertEqual(1, len(self.fleet.register))
 
     def test_its_update_key_into_the_register(self):
@@ -216,6 +221,130 @@ class Stations(unittest.TestCase):
         self.assertRaisesRegex(RuntimeError, "https", station.Station, self.at, "http://127.0.0.1")
         (self.at / "station.crt").unlink()
         self.assertRaisesRegex(RuntimeError, "missing", station.Station, self.at, self.page)
+
+
+SSHD = shutil.which("sshd") or shutil.which("sshd", path="/usr/sbin:/sbin")
+
+
+@unittest.skipUnless(SSHD, "no SSH server here")
+class Certified(Stations):
+    """The key that the unit made: its request is read over SSH and its certificate laid there. The unit's shell is a real one."""
+    def setUp(self):
+        super().setUp()
+        self.zone, self.by = self.d / "zone", station.Station(self.at, self.page)
+        self.zone.mkdir()
+        for k in ("mine", "another", "host", "host2"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.d / k)], check=True)
+        self.answer("host")
+        self.ident = self.make("car-1", None, far=False, ssh=[self.d / "mine.pub"])
+
+    def answer(self, host):
+        if getattr(self, "sshd", None):
+            self.sshd.terminate()
+            self.sshd.wait()
+        else:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                self.port = s.getsockname()[1]
+        (self.d / "conf").write_text(f"Port {self.port}\nListenAddress 127.0.0.1\nHostKey {self.d / host}\nPidFile none\nStrictModes no\nUsePAM no\n"
+                                     f"PasswordAuthentication no\nAuthorizedKeysFile {self.d}/mine.pub\n")
+        self.sshd = subprocess.Popen([SSHD, "-D", "-f", str(self.d / "conf")], stderr=subprocess.DEVNULL)
+        self.addCleanup(self.sshd.wait)
+        self.addCleanup(self.sshd.terminate)
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", self.port)) == 0:
+                    return
+            time.sleep(0.05)
+        self.fail("the SSH server does not start")
+
+    def request(self, cn=None, *form, k="zone.key"):
+        f = self.d / k
+        if not f.exists():
+            openssl("genpkey", *(form or ("-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256")), "-out", f)
+        csr = openssl("req", "-new", "-key", f, "-subj", cn or f"/CN={self.ident}")
+        (self.zone / "device.csr").write_bytes(csr)
+        return csr
+
+    def certify(self, name="car-1", key="mine", **more):
+        return unit.certify(name, f"{getpass.getuser()}@127.0.0.1", self.d / key, self.port, self.d / "units", more.pop("by", self.by), pki_dir=self.d / "pki", zone=str(self.zone), **more)
+
+    def no(self, words, **more):
+        with self.assertRaisesRegex(RuntimeError, words):
+            self.certify(**more)
+        self.assertEqual([], [p.name for p in self.zone.iterdir() if p.name != "device.csr"])
+
+    def test_the_units_own_key(self):
+        with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
+            self.assertEqual(["device-id", "made", "server", "server.crt", "ssh-keys", "sums"], sorted(t.getnames()))
+        self.assertEqual([], self.fleet.register)                    # a pack alone enters nobody
+        self.request()
+        host, _ = self.certify()
+        self.assertIn(host, subprocess.run(["ssh-keygen", "-lf", str(self.d / "host.pub")], capture_output=True, text=True).stdout)
+        laid = self.zone / "device.crt"
+        self.assertEqual(([self.ident], 0o644), (self.fleet.register, laid.stat().st_mode & 0o777))
+        self.assertEqual(openssl("pkey", "-in", self.d / "zone.key", "-pubout"), openssl("x509", "-in", laid, "-noout", "-pubkey"))
+        openssl("verify", "-CAfile", self.fleet.ca, laid)
+        self.assertEqual(sorted(["device.crt", "device.csr"]), sorted(p.name for p in self.zone.iterdir()))
+        laid.unlink()
+        self.certify()                                               # again: laid again, and the fleet is not asked twice
+        self.assertTrue(laid.exists())
+        self.assertEqual([self.ident], self.fleet.register)
+
+    def test_control_what_a_unit_may_not_ask(self):
+        self.no("no request")
+        for cn in ("/CN=another", f"/O=x/CN={self.ident}", f"/CN={self.ident}/CN=x"):
+            self.request(cn)
+            self.no("another unit")
+        self.request(None, "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", k="rsa")
+        self.no("another kind of key")
+        self.request(None, "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-384", k="p384")
+        self.no("another kind of key")
+        good = self.request()
+        der = bytearray(openssl("req", "-outform", "DER", input=good))
+        der[-1] ^= 1                                                 # its signature is another
+        lines = base64.encodebytes(bytes(der)).decode().replace("\n", "")
+        torn = "-----BEGIN CERTIFICATE REQUEST-----\n" + "".join(lines[i:i + 64] + "\n" for i in range(0, len(lines), 64)) + "-----END CERTIFICATE REQUEST-----\n"
+        for bad, words in ((torn.encode(), "not signed"), (good + good, "no certificate request"), (b"x" * 6000, "no certificate request"),
+                           (good + openssl("pkey", "-in", self.d / "zone.key"), "no certificate request")):
+            (self.zone / "device.csr").write_bytes(bad)
+            self.no(words)
+        self.assertEqual([], self.fleet.register)
+
+    def test_control_who_answers(self):
+        self.request()
+        self.no("does not let in", key="another")
+        self.certify()
+        (self.zone / "device.crt").unlink()
+        self.answer("host2")                                         # somebody else at the unit's address
+        self.no("another host key")
+
+    def test_control_another_key_than_the_certified_one(self):
+        self.request()
+        self.certify()
+        (self.zone / "device.crt").unlink()
+        self.request(k="second.key")
+        self.no("another key.*revoked")
+        self.assertEqual([self.ident], self.fleet.register)
+
+    def test_control_not_without_somebody_to_ask(self):
+        self.request()
+        self.no("no station of a fleet", by=None)
+        self.certify(by=None, local_ca=True)
+        self.assertEqual(("IVX Emulator Fleet CA", []), (unit.issuer("car-1", self.d / "units"), self.fleet.register))
+
+    def test_control_a_far_unit_is_not_asked(self):
+        self.make("car-2", self.by)
+        self.no("--far", name="car-2")
+        with self.assertRaisesRegex(RuntimeError, "another name"):   # nor does one kind become the other
+            self.make("car-2", self.by, far=False, ssh=[self.d / "mine.pub"])
+        with self.assertRaisesRegex(RuntimeError, "another name"):
+            self.make("car-1", self.by)
+
+
+# the inherited tests are Stations' own and run there
+for _n in [n for n in dir(Stations) if n.startswith("test_")]:
+    setattr(Certified, _n, None)
 
 
 if __name__ == "__main__":

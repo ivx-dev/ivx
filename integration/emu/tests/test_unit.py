@@ -52,7 +52,7 @@ class Unit(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.d = pathlib.Path(t.name)
         (self.d / "server.crt").write_text("a certificate\n")
-        self.place = dict(local_ca=True, units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt")
+        self.place = dict(local_ca=True, far=True, units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt")
 
     def make(self, name="car-1", server="192.0.2.10"):
         return unit.make(name, server, **self.place)
@@ -98,6 +98,23 @@ class Unit(unittest.TestCase):
             self.assertNotIn("PRIVATE", str(e.exception))
         self.assertEqual((self.d / "units/car-1/ssh-keys").read_text(), " ".join(pub.split()[:2]) + "\n")
 
+    def test_a_unit_that_makes_its_own_keys(self):
+        near = dict(self.place, far=False, local_ca=False)
+        with self.assertRaisesRegex(ValueError, "nobody could enter"):         # CONTROL: its request could not be read
+            unit.make("car-1", "192.0.2.10", **near)
+        self.assertFalse((self.d / "units/car-1").exists())
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.d / "k")], check=True)
+        a = unit.make("car-1", "192.0.2.10", ssh=[self.d / "k.pub"], **near)
+        self.assertEqual(a, unit.make("car-1", "192.0.2.11", **near))
+        pack = (self.d / "units/car-1/ivx-unit.tar").read_bytes()
+        self.assertNotIn(b"PRIVATE", pack)
+        self.assertNotIn(b"theia", pack)
+        with self.assertRaisesRegex(RuntimeError, "no certificate yet"):
+            unit.known("car-1", self.d / "units")
+        unit.forget("car-1", self.d / "units")
+        with self.assertRaisesRegex(RuntimeError, "another name"):   # CONTROL: no second card of one unit
+            unit.make("car-1", "192.0.2.10", ssh=[self.d / "k.pub"], **near)
+
     def test_a_unit_keeps_its_identity(self):
         a = self.make()
         pack = self.d / "units/car-1/ivx-unit.tar"
@@ -107,9 +124,10 @@ class Unit(unittest.TestCase):
         self.assertEqual(a, self.make(server="192.0.2.11"))          # only the address is another
         with tarfile.open(pack) as t:
             got = {m.name: t.extractfile(m).read().decode() for m in t}
-        self.assertEqual(sorted(got), ["device-id", "made", "server", "server.crt", "sums", "theia-ca.crt", "theia.crt", "theia.key"])
+        self.assertEqual(sorted(got), ["device-id", "far", "made", "server", "server.crt", "sums", "theia.crt", "theia.key"])
         self.assertEqual(got["server"], "192.0.2.11 docker.mender.io s3.docker.mender.io\n")
-        self.assertNotIn("PRIVATE", got["theia-ca.crt"] + got["theia.crt"])
+        self.assertNotIn("PRIVATE", got["theia.crt"])
+        self.assertEqual(got["far"], a + "\n")
         text = subprocess.run(["openssl", "x509", "-noout", "-text"], input=got["theia.crt"], capture_output=True, text=True).stdout
         self.assertIn(f"URI:theia:rig:{a}", text)
         subprocess.run(["openssl", "verify", "-CAfile", str(self.d / "pki/ca.crt"), str(self.d / "units/car-1/theia.crt")], check=True, capture_output=True)
@@ -241,7 +259,7 @@ class Unit(unittest.TestCase):
             self.assertTrue((units / "car-1/theia.key").exists())
             self.assertEqual(0, image())
             self.assertEqual(pack, subprocess.run(["mtype", "-i", f"{self.d / 'base-car-1.wic'}@@1048576", "::ivx-unit.tar"], capture_output=True, check=True).stdout)
-            self.assertEqual(["device-id", "made", "theia.crt"], sorted(p.name for p in (units / "car-1").rglob("*")))
+            self.assertEqual(["device-id", "far", "made", "theia.crt"], sorted(p.name for p in (units / "car-1").rglob("*")))
             self.assertEqual(other, sorted(p.name for p in (units / "car-2").iterdir()))
             (self.d / "base-car-1.wic").unlink()
             self.assertEqual(1, image())                             # and not an image without a pack, or with a new one
@@ -254,10 +272,13 @@ class Unit(unittest.TestCase):
         s, out, err, (private, public) = Server(), io.StringIO(), io.StringIO(), a_key()
         (self.d / "list").write_text("car-1\nBAD\ncar-2\n")
         whole, told = unit.make, unit.register
-        with mock.patch.object(unit.fleet, "Mender", lambda: s), mock.patch.object(unit, "make", lambda n, a, local_ca: whole(n, a, **dict(self.place, local_ca=local_ca))), \
+        with mock.patch.object(unit.fleet, "Mender", lambda: s), mock.patch.object(unit, "make", lambda n, a, local_ca, far, ssh: whole(n, a, **dict(self.place, local_ca=local_ca, far=far, ssh=ssh))), \
                 mock.patch.object(unit, "UNITS", self.d / "units"), \
                 mock.patch.object(unit, "register", lambda m, n, k, new_key: told(m, n, k, self.d / "units", new_key)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            self.assertEqual(1, unit.main(["make", "--local-ca", "--list", str(self.d / "list"), "--server", "192.0.2.10"]))
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.d / "k")], check=True)
+            self.assertEqual(1, unit.main(["make", "--ssh-key", str(self.d / "k.pub"), "--list", str(self.d / "list"), "--server", "192.0.2.10"]))
+            with self.assertRaises(SystemExit):                      # never many of them at once
+                unit.main(["make", "--far", "--local-ca", "car-3", "car-4", "--server", "192.0.2.10"])
             self.assertEqual([], s.devices)                          # a pack alone tells the server nothing
             for text, rc in ((public, 0), (private, 1)):
                 (self.d / "update.pub").write_text(text)
