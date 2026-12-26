@@ -70,6 +70,8 @@ class VmConfig:
     mac: str = ""
     # A disk with the navigation's maps (a raw image whose file system is labelled ivx-maps), read only. "": none.
     maps: str = ""
+    # The bundle that demo.start lays on the disk at its first start (ivxemu.software), its .mender. "": the image has its application.
+    bundle: str = ""
     # A picture for ivxemu.window: RFB (VNC) on a socket file of the run directory, on no port, and a second monitor, so that the
     # window and the commands (demo dial, demo stop) do not wait for each other: a monitor talks with one at a time.
     window: bool = False
@@ -201,6 +203,7 @@ class Vm:
                 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2",
                                 "-F", "vmdk" if c.image.endswith(".vmdk") else "raw",
                                 "-b", os.path.abspath(c.image), c.overlay], check=True)
+                os.chmod(c.overlay, 0o600)          # what is in a guest may be a key
             for p in (c.qmp_path, c.serial_log, c.screen_path, c.window_qmp_path):
                 if os.path.exists(p):
                     os.unlink(p)

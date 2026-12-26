@@ -1,0 +1,171 @@
+"""ivxemu.software and `demo start`: which software a guest gets, that it is laid once, and that its disk stays."""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from ivxemu import demo, software  # noqa: E402
+from ivxemu.places import place  # noqa: E402
+
+OLD, HELD, NEW = "20261226094737", "20261226101427", "20261226150000"
+
+
+class Software(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = pathlib.Path(tmp.name).resolve()
+        self.images, self.bundles, self.run_dir = self.home / "images", self.home / "bundles", self.home / "run"
+        for d in (self.images, self.bundles, self.run_dir):
+            d.mkdir()
+        elsewhere = {"local_env": pathlib.Path("/nowhere"), "environ": {"IVXEMU_HOME": str(self.home)}}
+        for where, name, what in ((software, "place", lambda *a: place(*a, **elsewhere)), (demo, "RUN", self.run_dir), (demo, "PORT", 2275),
+                                  (demo, "settings", lambda: {})):
+            patch = mock.patch.object(where, name, what)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.whole = self.image("-emu-20261225175304", {"theia-runtime": "0.3.4", "nina-car-core": "1"})
+
+    def image(self, name, packages):
+        f = self.images / f"agl{name}.wic.vmdk"
+        f.write_text("")
+        (self.images / f"agl{name}.manifest").write_text("".join(f"{k} core {v}\n" for k, v in packages.items()))
+        return str(f)
+
+    def base(self, stamp, theia="0.3.4"):
+        return self.image(f"-emu-bare-{stamp}", {"theia-runtime": theia})
+
+    def bundle(self, stamp, navigation="0.1+git0+bf17cc92fd-r0.0", theia="0.3.4", more="", name=None):
+        name = name or f"first-{stamp}"
+        d = self.bundles / name
+        d.mkdir()
+        (d / "bundle").write_text(f"name {name}\ntheia {theia}\nqt 6.12.0\n{more}package ivx-plugin-navigation {navigation} {'0' * 64} n.rpm\n"
+                                  f"package nina-wake 1.13.6-r0.0 {'0' * 64} w.rpm\n")
+        (d / f"{name}.mender").write_bytes(b"artifact")
+        (d / f"{name}.mender.sha256").write_text(f"{hashlib.sha256(b'artifact').hexdigest()}  {name}.mender\n")
+        return d
+
+    def chosen(self, *named):
+        image, one = software.choose(*named)
+        return image, one and one.name
+
+    def test_the_newest_whole_bundle_that_is_not_held_on_its_own_base(self):
+        self.assertEqual(self.chosen(), (self.whole, None))                                     # no bundle: yesterday's image
+        self.base(OLD), self.base(HELD)
+        self.bundle(OLD, "0.1+git0+fe2cc94d4d-r0.0"), self.bundle(HELD, "0.1+git0+95c5ded4e8-r0.0")
+        self.assertEqual(self.chosen(), (self.whole, None))                                     # both are held
+        self.bundle("20261226130000", "0.1+git0+95c5ded4e8-r0.0")
+        self.assertEqual(self.chosen(), (self.whole, None))                                     # a later one with that same Navigation too
+        self.bundle(NEW)
+        self.assertEqual(self.chosen(), (str(self.images / f"agl-emu-bare-{HELD}.wic.vmdk"), f"first-{NEW}"))   # the newest base of its Theia
+        self.base("20261226160000", theia="0.3.5")
+        self.assertEqual(self.chosen()[0], str(self.images / f"agl-emu-bare-{HELD}.wic.vmdk"))
+        own = self.base(NEW)
+        self.base("20261226170000")
+        self.assertEqual(self.chosen(), (own, f"first-{NEW}"))
+
+    def test_what_is_no_whole_finished_first_bundle_is_not_seen(self):
+        self.base(NEW)
+        self.bundle(NEW, name="vm1-20261226-9")                                                 # one car's
+        self.bundle("20261226150001", more=f"from first-{HELD} {'0' * 64}\n")                   # a part
+        (self.bundle("20261226150002") / "first-20261226150002.mender.sha256").unlink()         # still being made
+        self.bundle("20261226150003", theia="0.4.0")                                            # no base has its Theia
+        self.assertEqual(self.chosen(), (self.whole, None))
+
+    def test_a_named_bundle_is_taken_and_a_wrong_one_is_refused_in_words(self):
+        base, held = self.base(HELD), self.bundle(HELD, "0.1+git0+95c5ded4e8-r0.0")
+        for file in (held, held / f"first-{HELD}.mender"):
+            self.assertEqual(self.chosen("", str(file)), (base, f"first-{HELD}"))
+        self.assertEqual(self.chosen(base, str(held)), (base, f"first-{HELD}"))
+        part = self.bundle(NEW, more=f"from first-{HELD} {'0' * 64}\n")
+        (held / "other.mender").write_text("")
+        for why, *named in (("is a part", "", str(part)), ("has its application already", self.whole, str(held)), ("no list", "", "/nowhere/x.mender"),
+                            ("not the bundle of the list", "", str(held / "other.mender")), ("no bundle in", base)):
+            with self.assertRaisesRegex(ValueError, why):
+                software.choose(*named)
+
+    # ---- the command
+    def start(self, *words):
+        out = io.StringIO()
+        with mock.patch.object(demo, "open_window", return_value="") as opened, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = demo.main(["start", *words])
+        self.said = out.getvalue()
+        return code, *(((c := opened.call_args.args)[0], "--fresh" in c) if opened.called else (None, None))
+
+    def lie_there(self, cfg):
+        (self.run_dir / "disk.qcow2").write_text("")
+        (self.run_dir / software.LAID).write_text(json.dumps({"image": cfg.image, "bundle": cfg.bundle, "name": pathlib.Path(cfg.bundle).stem, "wake": True}))
+
+    def test_a_laid_disk_is_gone_on_with_until_fresh(self):
+        base, _ = self.base(NEW), self.bundle(NEW)
+        code, cfg, fresh = self.start()
+        self.assertEqual((code, cfg.image, pathlib.Path(cfg.bundle).stem, fresh), (0, base, f"first-{NEW}", False))
+        self.assertFalse(demo.has_laid(cfg))                    # so start() makes the disk and lays it
+        self.lie_there(cfg)
+        self.assertTrue(demo.has_laid(cfg))
+        newer = self.bundle("20261226180000")
+        self.assertEqual(self.start(), (0, cfg, False))
+        self.assertIn("first-20261226180000. --fresh takes it", self.said)
+        self.assertEqual(self.start("--bundle", str(newer))[:2], (1, None))                     # not thrown away unasked
+        self.assertIn("--fresh", self.said)
+        self.assertEqual(self.start("--image", self.whole)[:2], (1, None))
+        code, cfg, fresh = self.start("--fresh")
+        self.assertEqual((code, pathlib.Path(cfg.bundle).stem, fresh), (0, "first-20261226180000", True))
+
+    def test_a_whole_image_starts_as_it_was_built(self):
+        self.assertEqual(self.start("--image", self.whole)[2], True)
+        (self.run_dir / "disk.qcow2").write_text("")
+        with contextlib.redirect_stdout(io.StringIO()):
+            demo.stop(self.run_dir)
+        self.assertFalse(self.run_dir.exists())
+
+    def test_the_end_keeps_the_laid_disk_only(self):
+        cfg = demo.config(self.base(NEW), run=self.run_dir, bundle=self.bundle(NEW) / f"first-{NEW}.mender")
+        self.lie_there(cfg)
+        for name in ("serial.log", "guest.json", software.LOG):
+            (self.run_dir / name).write_text("")
+        demo.stop(self.run_dir)
+        self.assertEqual({f.name for f in self.run_dir.iterdir()}, {"disk.qcow2", software.LAID, software.LOG})
+
+    def test_the_owners_guest_with_a_bundle_asks_no_update_server(self):
+        with mock.patch.object(demo, "owners", return_value=True):
+            self.assertIn("systemd.mask=mender-updated.service", demo.config("/i/x", run=self.run_dir, bundle="/b/y.mender").append)
+            self.assertNotIn("mask", demo.config("/i/x", run=self.run_dir, bundle="/b/y.mender", update_client=True).append)
+            self.assertNotIn("mask", demo.config("/i/x", run=self.run_dir).append)
+
+    # ---- laying
+    def lay(self, code=0, module="ivx-bundle: {} runs: 2 of its 2 packages were laid", has="first-" + NEW):
+        d = self.bundles / f"first-{NEW}"
+        cfg = demo.config(self.base(NEW), run=self.run_dir, bundle=(d if d.exists() else self.bundle(NEW)) / f"first-{NEW}.mender")
+        (self.run_dir / "disk.qcow2").write_text("")
+
+        def run(command, **k):
+            if "install" in command[-1]:
+                return types.SimpleNamespace(returncode=code, stdout=module.format(f"first-{NEW}") + "\n")
+            return types.SimpleNamespace(returncode=0, stdout=has + "\n")
+        with mock.patch.object(software.subprocess, "run", side_effect=run):
+            software.lay(cfg, ["ssh"], lambda text: None)
+        return cfg
+
+    def test_only_a_committed_bundle_marks_the_disk(self):
+        for why, wrong in (("does not run: feeds", {"code": 1, "module": "ivx-bundle: does not run: feeds"}), ("not committed", {"has": "nothing"})):
+            with self.assertRaisesRegex(RuntimeError, why):
+                self.lay(**wrong)
+            self.assertEqual(software.laid(self.run_dir), {})
+        self.assertTrue(demo.has_laid(self.lay()))
+        (self.run_dir / software.LAID).unlink()
+        (self.bundles / f"first-{NEW}" / f"first-{NEW}.mender").write_bytes(b"cut")
+        with self.assertRaisesRegex(RuntimeError, "damaged"):
+            self.lay()
+
+
+if __name__ == "__main__":
+    unittest.main()

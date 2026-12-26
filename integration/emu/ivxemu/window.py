@@ -431,7 +431,7 @@ class Window(QWidget):
         self.emu.starter = lambda fresh=False: self.said.wish.emit("fresh" if fresh else "start")
         self.emu.restarter = lambda: self.said.wish.emit("restart")
         self.emu.gateway.desired_vss.update(standing(*START))
-        self.setWindowTitle(f"IVX emulator - {cfg.name}")
+        self.setWindowTitle(f"IVX emulator - {cfg.name}" + (f", {pathlib.Path(cfg.bundle).stem}" if cfg.bundle else ""))
         self.setStyleSheet(f"Window {{ background: black; }}")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -482,6 +482,7 @@ class Window(QWidget):
         try:
             if how == "restart":
                 self.said.word.emit("the car's computer starts again")
+                demo.settle(self.cfg)
                 self.emu.vm.stop()
             if self.attached:
                 pid = demo.running(self.run)
@@ -629,6 +630,7 @@ class Window(QWidget):
             if self.toolbar.mute.isChecked() and self.emu.vm.proc:
                 mute_guest(self.emu.vm.proc.pid, False)       # the desk would remember it for the next guest of this name
             if not getattr(self, "kept", self.attached):
+                demo.settle(self.cfg)
                 self.emu.vm.stop()
                 demo.end_guest(self.run)
             self.emu.gateway.close()
@@ -669,6 +671,7 @@ def main(argv=None):
     p.add_argument("--config", required=True, help="the guest's VmConfig, as JSON")
     p.add_argument("--said", type=int, help="the file descriptor of who opened it, to be told how far it is")
     p.add_argument("--attach", action="store_true", help="the guest runs already")
+    p.add_argument("--fresh", action="store_true", help="a new disk; without it the one that is there, when it has the bundle")
     p.add_argument("--full-screen", action="store_true")
     a = p.parse_args(argv)
     fields = json.loads(a.config)
@@ -694,7 +697,7 @@ def main(argv=None):
     signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, window.close))
     window.resize(window.sizeHint())     # or Qt makes it no wider than two thirds of the desk
     window.showFullScreen() if a.full_screen else window.show()
-    window.begin("fresh")
+    window.begin("fresh" if a.fresh else "start")
     code = app.exec()
     sys.stdout.flush()
     os._exit(code)                       # gRPC's threads and the followers of the guest's log wait for nothing any more

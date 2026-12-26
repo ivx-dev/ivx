@@ -15,8 +15,8 @@ from unittest import mock
 EMU = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EMU))
 
-from ivxemu import demo, vm  # noqa: E402
-from ivxemu.places import place  # noqa: E402
+from ivxemu import software, demo, vm  # noqa: E402
+from ivxemu.places import place, settings  # noqa: E402
 
 
 class Places(unittest.TestCase):
@@ -184,6 +184,8 @@ class Demo(unittest.TestCase):
         with mock.patch.dict(os.environ, env), mock.patch.object(demo, "PORT", port), \
              mock.patch.object(demo, "RUN", pathlib.Path(run or f"{home}/demo-run")), \
              mock.patch.object(demo, "place", lambda *a, **k: place(*a, **{**k, "local_env": pathlib.Path("/nowhere")})), \
+             mock.patch.object(demo, "settings", lambda: settings(pathlib.Path("/nowhere"))), \
+             mock.patch.object(software, "place", lambda *a, **k: place(*a, **{**k, "local_env": pathlib.Path("/nowhere")})), \
              mock.patch.object(demo, "open_window", return_value="") as start, mock.patch.object(demo, "stop") as stop, \
              mock.patch.object(demo.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
@@ -222,9 +224,16 @@ class Demo(unittest.TestCase):
         self.assertEqual(self.append, vm.VmConfig.append)
 
     def test_only_the_owners_guest_hears_the_room(self):
-        for hears, *start in ((True, "--owner"), (False, "--owner", "--no-mic")):
-            self.assertEqual(self.call("start", *start)[:2], (0, True))
-            self.assertIs(self.mic, hears)
+        """And only with the wake word: without it she would listen to all that is said there, all the time."""
+        with tempfile.TemporaryDirectory() as home:
+            image = pathlib.Path(home, "images/x-emu-20270101000000.wic.vmdk")
+            image.parent.mkdir()
+            image.write_text("")
+            for wake, hears, *start in ((True, True), (True, False, "--no-mic"), (False, False), (False, True, "--mic")):
+                image.with_name("x-emu-20270101000000.manifest").write_text("nina-wake core 1.13\n" if wake else "nina-car-core core 0.1\n")
+                code, _, said = self.call("start", "--owner", *start, home=home)
+                self.assertEqual((code, self.mic, self.cfg.image), (0, hears, str(image)))
+                self.assertEqual("no wake word" in said, not wake and not start)
         for hears, *start in ((False,), (False, "--owner"), (False, "--no-mic"), (True, "--mic")):
             self.assertEqual(self.call("start", *start, run=self.run_dir, port=2275)[:2], (0, True))
             self.assertIs(self.mic, hears)

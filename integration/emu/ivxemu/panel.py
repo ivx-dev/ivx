@@ -12,6 +12,7 @@ emulator's window (ivxemu.window) has a Location page of its own. Plain controls
     python -m ivxemu.panel [--address 127.0.0.1:50070] [--extended] [--no-dock]
 """
 import argparse
+import collections
 import json
 import os
 import pathlib
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 import grpc
 from google.protobuf import empty_pb2
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtGui import QIcon, QPainter, QPixmap, QTextCursor
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDial,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
@@ -128,7 +129,7 @@ def button(text, fn):
 
 
 class VmPage(QWidget):
-    def __init__(self, rpc):
+    def __init__(self, rpc, snapshots=True):
         super().__init__()
         self.rpc = rpc
         lay = QVBoxLayout(self)
@@ -139,13 +140,16 @@ class VmPage(QWidget):
                                  ("Power button", pb.VM_POWERDOWN, False)]:
             row.addWidget(button(text, lambda _=False, c=cmd, f=fresh: self.vm(c, f)))
         lay.addLayout(row)
-        snap = QHBoxLayout()
+        shots = QWidget()
+        snap = QHBoxLayout(shots)
+        snap.setContentsMargins(0, 0, 0, 0)
         self.snap = QLineEdit("base")
         snap.addWidget(QLabel("Snapshot"))
         snap.addWidget(self.snap)
         snap.addWidget(button("Save", lambda: self.snapshot(True)))
         snap.addWidget(button("Load", lambda: self.snapshot(False)))
-        lay.addLayout(snap)
+        lay.addWidget(shots)
+        shots.setVisible(snapshots)
         form = QFormLayout()
         self.f = {k: QLabel("-") for k in ("state", "pid", "guest ssh", "image", "overlay", "error")}
         for k, w in self.f.items():
@@ -326,6 +330,9 @@ class TracePage(QWidget):
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("show only sources containing… (e.g. dial, vm, serial)")
         self.hide_serial = QCheckBox("hide serial")
+        self.all = collections.deque(maxlen=20000)
+        self.filter.textChanged.connect(self.again)
+        self.hide_serial.toggled.connect(self.again)
         self.rec = QCheckBox("record")
         self.rec.clicked.connect(lambda on: rpc.call(lambda s: s.SetRecording(pb.RecordingRequest(on=on)), self.recorded))
         self.rec_path = QLabel("")
@@ -339,19 +346,29 @@ class TracePage(QWidget):
         self.out.setMaximumBlockCount(20000)
         self.out.setLineWrapMode(QPlainTextEdit.NoWrap)
         lay.addWidget(self.out)
-        lay.addWidget(button("Clear", self.out.clear))
+        lay.addWidget(button("Clear", self.clear))
+
+    def clear(self):
+        self.all.clear()
+        self.out.clear()
 
     def recorded(self, st):
         self.rec.setChecked(st.recording)
         self.rec_path.setText(st.recording_path if st.recording else "")
 
     def add(self, ev):
-        if self.hide_serial.isChecked() and ev.source == "serial":
-            return
-        f = self.filter.text().strip()
-        if f and f not in ev.source:
-            return
-        self.out.appendPlainText(f"{ev.t_ms / 1000:9.3f}  {ev.source:<10} {ev.kind:<12} {ev.detail_json}")
+        self.all.append((ev.source, f"{ev.t_ms / 1000:9.3f}  {ev.source:<10} {ev.kind:<12} {ev.detail_json}"))
+        if self.wanted(ev.source):
+            self.out.appendPlainText(self.all[-1][1])
+
+    def wanted(self, source):
+        return self.filter.text().strip() in source and not (self.hide_serial.isChecked() and source == "serial")
+
+    def again(self):
+        """What came already, by the filter that is set now."""
+        self.out.setPlainText("\n".join(line for source, line in self.all if self.wanted(source)))
+        self.out.moveCursor(QTextCursor.End)
+        self.out.horizontalScrollBar().setValue(0)
 
 
 # ---- the vehicle (Android: Car data, VHAL properties, Location, Virtual sensors) ---------
@@ -1281,7 +1298,7 @@ class Panel(QMainWindow):
         self.bridge.link.connect(self.on_link)
         self.veh = VehicleLink(self.rpc)
         self.status_listeners, self.last_status, self.gw_connected = [], None, False
-        self.vm_page, self.dials = VmPage(self.rpc), DialsPage(self.rpc)
+        self.vm_page, self.dials = VmPage(self.rpc, snapshots=not location), DialsPage(self.rpc)
         self.guest, self.trace = GuestPage(self.rpc), TracePage(self.rpc)
         self.car, self.can = CarDataPage(self.veh), CanPage(self.rpc)
         self.location = location(self.rpc.away) if location else LocationPage(self.veh)
@@ -1291,6 +1308,8 @@ class Panel(QMainWindow):
                                     ("VSS", "list", VssPage(self.rpc, self.veh)), ("CAN mapper", "settings_ethernet", self.can),
                                     ("Rotary", "album", self.dials), ("VM", "computer", self.vm_page), ("Guest", "dvr", self.guest),
                                     ("Trace", "search", self.trace)):
+            if location and page is self.can:           # the window's guests have no CAN mapper, as they have no snapshots (a disk of
+                continue                                # theirs is kept anyway, and QEMU 6.2 saves none of a guest with virgl)
             self.pages.add(name, picture, page)
         self.setCentralWidget(self.pages)
         self.statusBar().showMessage("connecting…")

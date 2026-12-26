@@ -1,6 +1,6 @@
 """ivxemu.demo: the IVX image in a window, to show it to a person. One command starts it, one ends it.
 
-    integration/emu/demo start [--image X.wic.vmdk] [--full-screen]     the emulator's window (ivxemu/window.py), and the guest in it
+    integration/emu/demo start [--fresh] [--bundle FILE] [--full-screen]     the emulator's window (ivxemu/window.py), and the guest in it
     integration/emu/demo window         the window again, to a guest that runs without one (start --headless)
     integration/emu/demo key [< FILE]   Nina's key: typed or pasted here, not shown, kept in the guest only
     integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
@@ -16,16 +16,21 @@
 With nothing set this is the owner's guest. Not typed at a terminal, start and stop refuse it without --owner: an agent
 sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own.
 
-A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
-(a cold start each time). The window takes the mouse as a finger, and closing it ends the guest; the owner's
-guest is heard on this machine's speaker and hears the room by its microphone, unless --no-mic. Any other guest is
+A guest of its own beside the shared emulator: own run directory, own ports. Its software is the newest whole bundle, laid
+at the first start on a base image by the unit's own update module (ivxemu/software.py); later starts go on with that disk,
+--fresh begins anew, --bundle FILE takes another (FILE.mender or its folder). A whole image (--image) starts from
+the image as it was built each time. The window takes the mouse as a finger, and closing it ends the guest; the owner's
+guest is heard on this machine's speaker and hears the room by its microphone, unless --no-mic or its software has no
+wake word (package nina-wake): one without it would listen to the room all the time. Any other guest is
 silent unless --sound, and deaf unless --mic; PULSE_SINK and PULSE_SOURCE in the environment name other devices than
-the desk's, and a guest with a PULSE_SINK has its sound there. stop ends the guest and removes what start made.
+the desk's, and a guest with a PULSE_SINK has its sound there. stop ends the guest and removes what start made, but not a
+disk with a laid bundle: what is in it stays, Nina's key too, until --fresh.
 A guest that is not the owner's asks no update server: its update client (mender-authd, mender-updated) is masked on
-its kernel's command line, unless --update-client (a guest that is to take an update).
+its kernel's command line, unless --update-client (a guest that is to take an update); so is the owner's, with a bundle.
 
-The image and its kernel (bzImage-qemux86-64.bin in the same folder) are --image, or IVXEMU_DEMO_IMAGE in the
-environment or in local.env. --tcg runs without KVM and --headless without a window: to try it, not to show it.
+Images are looked for in the folder IVXEMU_IMAGES (each with its .manifest, and beside them the kernel, bzImage-qemux86-64.bin),
+bundles in IVXEMU_BUNDLES: in the environment or in local.env, else images/ and bundles/ in IVXEMU_HOME (ivxemu/places.py).
+--image, or IVXEMU_DEMO_IMAGE, names one image. --tcg runs without KVM and --headless without a window: to try it, not to show it.
 The window needs PySide6 and gRPC (requirements.txt): a Python that has them, or, the first time, one made for it.
 """
 import argparse
@@ -44,8 +49,8 @@ import time
 import types
 from dataclasses import asdict
 
-from ivxemu import drive, pki, player
-from ivxemu.places import place
+from ivxemu import drive, pki, player, software
+from ivxemu.places import place, settings
 from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
 
@@ -77,10 +82,10 @@ def maps_disk(named=""):
     return str(kept.resolve()) if kept.exists() else ""
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, update_client=False, maps=""):
+def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, update_client=False, maps="", bundle=""):
     # No window of QEMU's own: ours draws the guest's screen. egl-headless keeps the graphics card for the guest all the same.
     display = "none" if headless else "egl-headless"
-    quiet = {} if owners(run) or update_client else {"append": VmConfig.append + QUIET}
+    quiet = {} if owners(run) and not bundle or update_client else {"append": VmConfig.append + QUIET}
     return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"), **quiet,
                     run_dir=str(run), display=display, window=True, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, mic=mic,
@@ -89,7 +94,7 @@ def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, up
                     # and nobody listens at its port.
                     flexgw_path="" if owners(run) and headless else str(pathlib.Path(run) / "gw.sock"),
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
-                    accel="tcg" if tcg else "kvm", maps=str(maps))
+                    accel="tcg" if tcg else "kvm", maps=str(maps), bundle=str(bundle))
 
 
 def kvm_problem():
@@ -136,7 +141,8 @@ def which(run=RUN):
     except OSError:
         pass
     since = time.strftime("%d %B %H:%M", time.localtime((run / "pid").stat().st_mtime))
-    return f"the guest in {run}, {image}, running since {since}"
+    with_ = f" with {got['name']}" if (got := software.laid(run)) else ""
+    return f"the guest in {run}, {image}{with_}, running since {since}"
 
 
 def ssh(cfg):
@@ -209,8 +215,9 @@ def wait(what, true, seconds, vm):
 
 def start(cfg, vm=None, said=None, fresh=True):
     """The guest as a person is to find it. vm: the one that its window made for it; said: who hears how far it is; not fresh: with the
-    disk it had, as a car that is switched on again."""
+    disk it had, as a car that is switched on again. With a bundle: a disk that has not just this one, whole, is made anew."""
     run = pathlib.Path(cfg.run_dir)
+    fresh = fresh or bool(cfg.bundle) and not has_laid(cfg)
     if running(run):
         return "the demo runs already"
     for f in (cfg.image, cfg.kernel):
@@ -225,6 +232,8 @@ def start(cfg, vm=None, said=None, fresh=True):
     t0 = time.monotonic()
     said = said or (lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True))
     vm = vm or Vm(cfg, lambda *event: None)
+    if fresh:
+        (run / software.LAID).unlink(missing_ok=True)       # first: a disk without it is not gone on with
     vm.start(fresh=fresh)
     (run / "pid").write_text(str(vm.proc.pid))
     (run / "guest.json").write_text(json.dumps(asdict(cfg)))
@@ -236,6 +245,8 @@ def start(cfg, vm=None, said=None, fresh=True):
             said("its update client ran, though masked: stopped now")
         pki.provision(Guest(vm))
         said("it has its identity, Theia starts")
+        if cfg.bundle and fresh:
+            software.lay(cfg, ssh(cfg), said)
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
         wait("Home", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'home shown'"), 60 * slow, vm)
         said("Home is on the screen")
@@ -333,6 +344,47 @@ def open_window(cfg, *words):
     raise RuntimeError(f"the window closed: {(run / 'window.log').read_text(errors='replace').strip()[-600:] or 'by hand'}")
 
 
+def has_laid(cfg):
+    got = software.laid(cfg.run_dir)
+    return bool(got) and (got["image"], got["bundle"]) == (cfg.image, cfg.bundle)
+
+
+def settle(cfg):
+    """What a guest whose disk is kept has not written yet is written: its end is a cut of its power."""
+    if software.laid(cfg.run_dir):
+        try:
+            subprocess.run([*ssh(cfg), "-o", "ConnectTimeout=3", "sync"], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def wanted(a):
+    """(the image, the bundle's artifact or "", whether it hears her name, what is to be said) of `start`'s words. ValueError: why not."""
+    named = a.image or settings().get("IVXEMU_DEMO_IMAGE", "")
+    got = {} if a.fresh else software.laid(RUN)
+    if got:
+        if named and os.path.realpath(named) != os.path.realpath(got["image"]) or a.bundle and software.bundle(a.bundle).name != got["name"]:
+            raise ValueError(f"the disk in {RUN} has {got['name']} on {os.path.basename(got['image'])}: "
+                             "add --fresh to begin anew with the other (what is in that disk goes)")
+        since = time.strftime("%d %B %H:%M", time.localtime((RUN / software.LAID).stat().st_mtime))
+        said = [f"Its software: {got['name']}, on the disk of {since}. --fresh begins anew"]
+        try:
+            newest = software.choose()[1]
+        except ValueError:
+            newest = None
+        if newest and newest.name > got["name"]:
+            said.append(f"There is a newer one: {newest.name}. --fresh takes it")
+        return got["image"], got["bundle"], got["wake"], said
+    image, one = software.choose(named, a.bundle)
+    image = os.path.abspath(image)
+    if one is None:
+        return image, "", software.hears_her_name(image), [f"Its software: the image {os.path.basename(image)}, whole"]
+    said = [f"Its software: {one.name}, on {os.path.basename(image)}"]
+    if one.held():
+        said.append("This one is held back from who names none: its Navigation crashes when its window is made wider, or is older")
+    return image, str(one.artifact), software.hears_her_name(image, one), said
+
+
 def core_stays(vm, seconds, stays=6):
     """Whether her core runs and is still the same process a while later: one that ends at every start is `active` in between."""
     def process():
@@ -371,7 +423,7 @@ def dial(side, move, times=1, gap=0.12, run=RUN):
 
 
 def stop(run=RUN):
-    """The guest ends, and its window with it."""
+    """The guest ends, and its window with it. A disk with a laid bundle stays."""
     window, pid = window_pid(run), running(run)
     if window and window != os.getpid():
         os.kill(window, signal.SIGTERM)          # it ends its guest as when it is closed by hand
@@ -395,6 +447,7 @@ def end_guest(run=RUN):
     except (OSError, RuntimeError) as e:
         print(f"demo: {e}", file=sys.stderr)
     if pid:
+        settle(as_started(run))
         try:
             q = Qmp(str(run / "qmp.sock"))
             q.connect()
@@ -408,7 +461,9 @@ def end_guest(run=RUN):
             os.kill(pid, signal.SIGKILL)
     # Only what start made: a directory that holds anything else stays.
     kept = WINDOWS if window_pid(run) else ()       # its window goes on, and starts a guest again
-    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", *player.FILES, *WINDOWS):
+    if software.laid(run):
+        kept = (*kept, "disk.qcow2", software.LAID, software.LOG)
+    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", software.LAID, software.LOG, *player.FILES, *WINDOWS):
         if name not in kept:
             (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):
@@ -464,10 +519,12 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="demo", description="The IVX image in a window, to show it.")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start")
-    s.add_argument("--image", default=str(place("IVXEMU_DEMO_IMAGE", "demo", "ivx-demo.wic.vmdk")))
+    s.add_argument("--fresh", action="store_true", help="a new disk, with the newest software: what was in the old one goes, Nina's key too")
+    s.add_argument("--bundle", default="", metavar="FILE", help="this software (FILE.mender, or its folder) and not the newest")
+    s.add_argument("--image", default="", help="this image: a whole one, or the base for the bundle")
     s.add_argument("--full-screen", action="store_true")
     hears = s.add_mutually_exclusive_group()
-    hears.add_argument("--mic", action="store_true", help="a guest that is not the owner's gets the microphone too")
+    hears.add_argument("--mic", action="store_true", help="a guest that is not the owner's gets the microphone too, or one without the wake word")
     hears.add_argument("--no-mic", action="store_true", help="the owner's guest does not get it")
     s.add_argument("--sound", action="store_true", help="a guest that is not the owner's is heard too")
     s.add_argument("--headless", action="store_true")
@@ -518,6 +575,8 @@ def main(argv=None):
         if running(RUN):
             print("ending " + which(RUN), flush=True)
         print("ended" if stop(RUN) else "it was not running")
+        if got := software.laid(RUN):
+            print(f"Its disk with {got['name']} is kept: the next start goes on with it, start --fresh begins anew")
     elif a.cmd in ("key", "say", "crash", "car", "heard", "dial"):
         if not running():
             print("demo: it does not run: demo start", file=sys.stderr)
@@ -570,11 +629,21 @@ def main(argv=None):
             return 1
     else:
         try:
-            cfg = config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
+            if running():
+                raise RuntimeError("the demo runs already: demo window, or demo stop")
+            image, bundle, wake, words = wanted(a)
+            hears = owners() and not a.no_mic
+            if hears and not wake and not a.mic:
+                hears = False
+                words.append(f"Its microphone is off: this software has no wake word ({software.WAKE}) and would listen to the room all the time. "
+                             "--mic turns it on")
+            print("\n".join(words), flush=True)
+            cfg = config(image, run=RUN, headless=a.headless, tcg=a.tcg, mic=a.mic or hears, bundle=bundle,
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
                          maps=maps_disk(a.maps))
-            print(start(cfg) if a.headless else open_window(cfg, *["--full-screen"] * a.full_screen))
-        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            fresh = a.fresh or not bundle
+            print(start(cfg, fresh=fresh) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen))
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1
     return 0

@@ -5,6 +5,7 @@ IVXEMU_HOME, from the environment or from integration/emu/local.env (ignored by 
     vm/ivx-emu.wic, vm/bzImage-ivx-emu.bin   the shared emulator's image and kernel
     vm/run/                                  its overlay, sockets and logs
     pki/                                     the development CA (IVXEMU_PKI)
+    images/, bundles/                        the car's images and its application's bundles (IVXEMU_IMAGES, IVXEMU_BUNDLES)
     units/                                   the packs of units, with their keys (IVXEMU_UNITS)
     mender-admin.env, mender.crt             the local Mender server's token and certificate
                                              (IVXEMU_MENDER_ENV, IVXEMU_MENDER_CERT)
@@ -17,15 +18,20 @@ import pathlib
 LOCAL_ENV = pathlib.Path(__file__).resolve().parent.parent / "local.env"
 
 
-def place(name, *under_home, local_env=LOCAL_ENV, environ=os.environ):
-    """The path in the variable name; else in local.env; else under_home inside IVXEMU_HOME."""
+def settings(local_env=LOCAL_ENV, environ=os.environ):
+    """The variables: of the environment; else of local.env."""
     got = {}
     if local_env.exists():
         for line in local_env.read_text(encoding="utf-8").splitlines():
             key, sep, value = line.partition("=")
             if sep and not line.lstrip().startswith("#"):
                 got[key.strip()] = value.strip()
-    got.update(environ)
+    return got | dict(environ)
+
+
+def place(name, *under_home, local_env=LOCAL_ENV, environ=os.environ):
+    """The path in the variable name; else in local.env; else under_home inside IVXEMU_HOME."""
+    got = settings(local_env, environ)
     if got.get(name):
         return pathlib.Path(got[name]).expanduser()
     return pathlib.Path(got.get("IVXEMU_HOME") or "~/.local/share/ivxemu").expanduser().joinpath(*under_home)

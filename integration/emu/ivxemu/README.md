@@ -3,11 +3,14 @@
 ## For who tests the car's screen: the emulator's window
 
     ./demo start          # in integration/emu: the window, the guest in it, the maps' disk of this machine, a simulated car in Cluj-Napoca
-    ./demo stop           # or close the window: the guest ends with it, and what was in it
+    ./demo stop           # or close the window: the guest ends with it; its disk stays for the next start
+    ./demo start --fresh  # a new disk with the newest software. What was in the old one goes, Nina's key too
+    ./demo start --bundle FILE.mender     # that software and not the newest (with --fresh when there is a disk with another)
 
 ![The window: the car's screen with its Navigation guiding, the toolbar with both dials at its side, and the extended controls with the drive that is played](window.jpg)
 
-The window is there at once and says how far the guest is; `Ready.` comes after one to three minutes, by the machine's load.
+The window is there at once and says how far the guest is. The first start also lays the software on the disk, which takes a
+minute or two more than a later one; how long, is by the machine's load.
 The first time the command makes a Python with what the window needs (`requirements.txt`, some 350 MB, once).
 
 | | |
@@ -19,7 +22,7 @@ The first time the command makes a Python with what the window needs (`requireme
 | the camera | a picture of the car's screen, into `~/Pictures/ivx-emu` |
 | ← → | the pane at the left one size smaller or larger, as by two fingers. For nothing while no pane is open |
 | Nina | a sentence to her, typed |
-| ⋯ | the extended controls, a list of pages: Location (below), the car's data, the steering wheel, the motion sensors, VSS, the guest, the trace |
+| ⋯ | the extended controls, a list of pages: Location (below), the car's data, the steering wheel, the motion sensors, VSS, the dials, the VM, the guest's shell, the trace |
 | **Left**, **Right** | the car's dials: the mouse wheel over one, or a drag round it, turns it; a click presses it. Or its three buttons: back, press, forward |
 | the last lines | whether the car's computer runs, and whether the simulated car stands or drives |
 
@@ -33,6 +36,13 @@ the way in the same time: `Vehicle.Speed` says what the car would drive, not ten
 
 `./demo start --headless` runs a guest without a window; `./demo window` puts the window to it later, and closing that one leaves the
 guest. A guest that was started with QEMU's own window, before 26 December 2026, cannot be taken over.
+
+**Which software it is** is said in the first line of `start` and in the window's title. An image is a base without the application, and
+the application is a bundle for it (`software.py`). `start` takes the newest whole bundle, `first-STAMP`, and the base with its stamp, else the newest
+base with its Theia; it is laid by the unit's own update module from a file, with no server, and committed. A disk whose bundle was not laid to its
+end is not gone on with. The bundles up to first-20261226101427 are held back, since the last one's Navigation crashes when its window is made wider: until there is a newer one, the newest whole image starts, as it was built each
+time. A newer bundle than the disk has is said at the start and not laid by itself. The folders are `IVXEMU_IMAGES` and `IVXEMU_BUNDLES`
+(`places.py`). With software that has no wake word (package `nina-wake`) the microphone is off, and `start` says so: Nina would listen to the room all the time.
 
 How it is made: `window.py` (PySide6) is one process with the toolbar, the extended controls and the control service (on a socket
 file in the run directory, on no port). QEMU has no window: `-display egl-headless` leaves it the graphics card, and `rfb.py` takes the
@@ -86,8 +96,9 @@ the toolbar follows the guest's window with `xdotool` (X11).
   console display: one size/refresh for the virtio-gpu and the kernel mode, the same
   numbers as the image's `IVX_DISPLAY_*` (meta-ivx-emu weston-ini-conf).
 - `demo.py`: the image in a window with this machine's speaker and microphone, to show it to a
-  person: `integration/emu/demo start | window | key | say | crash | status | stop`, a guest of its own, each time a cold start.
-  **Agents and scripts:** with nothing set it is the owner's guest, and `stop` deletes what is in it, Nina's key too. Set
+  person: `integration/emu/demo start | window | key | say | crash | status | stop`, a guest of its own.
+  **Agents and scripts:** a whole image named by `--image` or `IVXEMU_DEMO_IMAGE` starts as it was built each time, and `stop` deletes its disk; a
+  disk with a bundle stays in the run directory, some 1.1 GB, until `--fresh` or until it is deleted. With nothing set it is the owner's guest. Set
   both `IVXEMU_DEMO_RUN` (a run directory of your own) and `IVXEMU_DEMO_PORT` (not 2272) for every call. Without them
   `start` and `stop` refuse unless typed at a terminal or given `--owner`, which is for who acts on the owner's word.
 - `window.py`, `rfb.py`, `keys.py`: the emulator's window, above; `location.py`, `maps.py`, `mapview.py`, `journey.py`: its Location page.

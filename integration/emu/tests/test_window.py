@@ -275,6 +275,25 @@ class TheWindow(unittest.TestCase):
             self.assertIn(sum(turned), (5, 6))
             self.keys(*[forward] * sum(turned))              # and no press at its end
 
+    def test_no_page_that_the_guest_has_nothing_for(self):
+        """The image has no CAN mapper, and QEMU 6.2 saves no snapshot of a guest with virgl: both were there and answered with an error."""
+        names = [self.window.ext.pages.names.item(i).text() for i in range(self.window.ext.pages.names.count())]
+        self.assertNotIn("CAN mapper", names)
+        self.assertEqual(names[:2] + names[-1:], ["Location", "Car data", "Trace"])
+        self.assertTrue(self.window.ext.vm_page.snap.parentWidget().isHidden())
+
+    def test_the_trace_filter_is_for_what_came_already_too(self):
+        trace = self.window.ext.trace
+        trace.clear()
+        for source in ("serial", "dial.left", "vm"):
+            trace.add(service.pb.Event(source=source, kind="k", detail_json="{}"))
+        shown = lambda: [line.split()[1] for line in trace.out.toPlainText().splitlines()]
+        trace.filter.setText("dial")
+        self.assertEqual(shown(), ["dial.left"])
+        trace.filter.clear()
+        trace.hide_serial.setChecked(True)
+        self.assertEqual(shown(), ["dial.left", "vm"])
+
     def test_volume_and_the_panes_size(self):
         bar = self.window.toolbar
         for button, key in ((bar.quieter, "f1"), (bar.louder, "f3"), (bar.smaller, "f8"), (bar.larger, "f9")):
