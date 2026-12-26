@@ -79,6 +79,25 @@ class Unit(unittest.TestCase):
                 unit.wifi("car-1", bad, units=self.place["units"])
         self.assertEqual((self.d / f"units/car-1/wifi/{service}/settings").read_text(), said)
 
+    def test_who_enters_by_ssh(self):
+        self.make()
+        self.assertNotIn(b"ssh-keys", (self.d / "units/car-1/ivx-unit.tar").read_bytes())        # nobody, when nobody was named
+        for kind in ("ed25519", "ecdsa"):
+            subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-C", "somebody at home", "-f", str(self.d / kind)], check=True)
+        pub = (self.d / "ed25519.pub").read_text()
+        self.assertEqual(unit.ssh_keys("car-1", self.d / "ed25519.pub", units=self.place["units"]), 1)
+        self.make()
+        with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
+            self.assertEqual(t.extractfile("ssh-keys").read().decode(), " ".join(pub.split()[:2]) + "\n")      # no comment goes along
+            self.assertIn("  ssh-keys\n", t.extractfile("sums").read().decode())
+        (self.d / "option.pub").write_text('command="id" ' + pub)
+        (self.d / "none.pub").write_text("\n")
+        for bad in ("ed25519", "ecdsa.pub", "option.pub", "none.pub"):                 # CONTROL: a private key, another kind, an option, nothing
+            with self.assertRaises(ValueError) as e:
+                unit.ssh_keys("car-1", self.d / bad, units=self.place["units"])
+            self.assertNotIn("PRIVATE", str(e.exception))
+        self.assertEqual((self.d / "units/car-1/ssh-keys").read_text(), " ".join(pub.split()[:2]) + "\n")
+
     def test_a_unit_keeps_its_identity(self):
         a = self.make()
         pack = self.d / "units/car-1/ivx-unit.tar"

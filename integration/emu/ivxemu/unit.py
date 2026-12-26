@@ -108,6 +108,8 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
             raise RuntimeError(f"its pack is on its image and its key is no longer here: a new card is a new unit, with another name than {name}")
         files = {n: (d / n).read_bytes() for n in ("device-id", "made", "theia.key", "theia.crt")}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
+        if (d / "ssh-keys").exists():
+            files["ssh-keys"] = (d / "ssh-keys").read_bytes()
         files["theia-ca.crt"] = (d / "theia-ca.crt" if (d / "theia-ca.crt").exists() else pki.ensure_ca(pki_dir)).read_bytes()
         files["server"] = f"{server} {NAMES}\n".encode()
         files["server.crt"] = pathlib.Path(server_crt or fleet.MENDER_CERT).read_bytes()
@@ -144,6 +146,22 @@ def wifi(name, folder, units=UNITS):
     finally:
         os.umask(old)
     return len(kept)
+
+
+def ssh_keys(name, *files, units=UNITS):
+    """Who enters this unit by SSH, as root: these public keys (ed25519), for its pack; those it had are replaced. Without any nobody
+    does, for the image has no password and no key. What stands around a key in its file, an option or a comment, is not taken along."""
+    kept = []
+    for f in files:
+        for line in filter(None, map(str.strip, pathlib.Path(f).read_text().splitlines())):
+            m = re.fullmatch(r"(ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43})(?: [^\n]*)?", line)
+            if not m:
+                raise ValueError(f"{f} has a line that is no ed25519 public key")
+            kept.append(m[1])
+    if not kept:
+        raise ValueError("no public key")
+    (units / name / "ssh-keys").write_text("".join(k + "\n" for k in dict.fromkeys(kept)))
+    return len(dict.fromkeys(kept))
 
 
 def register(mender, name, key, units=UNITS, new_key=False):
