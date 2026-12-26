@@ -52,7 +52,7 @@ class Unit(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.d = pathlib.Path(t.name)
         (self.d / "server.crt").write_text("a certificate\n")
-        self.place = dict(units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt")
+        self.place = dict(local_ca=True, units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt")
 
     def make(self, name="car-1", server="192.0.2.10"):
         return unit.make(name, server, **self.place)
@@ -235,9 +235,10 @@ class Unit(unittest.TestCase):
         s, out, err, (private, public) = Server(), io.StringIO(), io.StringIO(), a_key()
         (self.d / "list").write_text("car-1\nBAD\ncar-2\n")
         whole, told = unit.make, unit.register
-        with mock.patch.object(unit.fleet, "Mender", lambda: s), mock.patch.object(unit, "make", lambda n, a: whole(n, a, **self.place)), \
+        with mock.patch.object(unit.fleet, "Mender", lambda: s), mock.patch.object(unit, "make", lambda n, a, local_ca: whole(n, a, **dict(self.place, local_ca=local_ca))), \
+                mock.patch.object(unit, "UNITS", self.d / "units"), \
                 mock.patch.object(unit, "register", lambda m, n, k, new_key: told(m, n, k, self.d / "units", new_key)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            self.assertEqual(1, unit.main(["make", "--list", str(self.d / "list"), "--server", "192.0.2.10"]))
+            self.assertEqual(1, unit.main(["make", "--local-ca", "--list", str(self.d / "list"), "--server", "192.0.2.10"]))
             self.assertEqual([], s.devices)                          # a pack alone tells the server nothing
             for text, rc in ((public, 0), (private, 1)):
                 (self.d / "update.pub").write_text(text)

@@ -235,7 +235,7 @@ The server tells devices apart by their network address, so each guest has one o
 
 That is a unit without a pack. A unit that nobody has to accept gets its identity before its first start, on this machine:
 
-    .venv/bin/python -m ivxemu.unit make car-1 car-2 --server 10.0.2.2   # or --list FILE
+    .venv/bin/python -m ivxemu.unit make car-1 car-2 --server 10.0.2.2 --local-ca   # or --list FILE
     .venv/bin/python -m ivxemu.unit image IMAGE.wic car-1                # IMAGE-car-1.wic, the pack on its boot partition
     ssh ... cat /security-zone/certs/update.pub | .venv/bin/python -m ivxemu.unit announce car-1 --key -    # after its first start
 
@@ -244,7 +244,8 @@ certificate, the server's address and certificate) and removes it. The key for t
 security zone (package `ivx-zone`) and it stays there; `announce` tells the server its public half, and the server lets the unit in. The unit is then named by its device id, not its network
 address. `--server` is this machine's address as the unit sees it. A real ground station serves only units whose certificate its own vault issued. For those the pack maker is a station of the fleet:
 `IVXEMU_STATION=FOLDER` (its key, its certificate, the fleet's CA) and `IVXEMU_STATION_PAGE=https://...`; `make` then asks the
-fleet for each unit's certificate, which enters the unit into its register (`ivxemu/station.py`). Without them the emulator's own CA signs.
+fleet for each unit's certificate, which enters the unit into its register (`ivxemu/station.py`). Without them `make`
+refuses, but for a unit of this machine's own tests: `--local-ca` takes the emulator's CA, which no fleet knows.
 A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until
 `image` has written it and read it back; then the pack and the unit's private key are removed there. The image has the one copy: keep it
 secret until the unit has started, then delete it. A card written anew after that is a new unit, with another name.

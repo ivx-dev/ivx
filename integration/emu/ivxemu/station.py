@@ -97,5 +97,5 @@ class Station:
 
 
 def here():
-    """The station that the environment names, or None: then ivxemu.pki's own CA signs, and no real fleet knows the unit."""
+    """The station that the environment names, or None."""
     return Station(FOLDER, PAGE) if FOLDER else None

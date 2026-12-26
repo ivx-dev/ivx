@@ -109,8 +109,8 @@ class Stations(unittest.TestCase):
         self.addCleanup(self.fleet.http.shutdown)
         self.at = self.fleet.station(self.d / "station")
 
-    def make(self, name, by):
-        return unit.make(name, "192.0.2.10", units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt", by=by)
+    def make(self, name, by, **more):
+        return unit.make(name, "192.0.2.10", units=self.d / "units", pki_dir=self.d / "pki", server_crt=self.d / "server.crt", by=by, **more)
 
     def refused(self, words, by):
         with self.assertRaisesRegex(RuntimeError, words) as e:
@@ -121,6 +121,7 @@ class Stations(unittest.TestCase):
     def test_a_unit_of_the_fleet(self):
         ident = self.make("car-1", station.Station(self.at, self.page))
         self.assertEqual([ident], self.fleet.register)
+        self.assertEqual("perotheia fleet CA main", unit.issuer("car-1", self.d / "units"))
         with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
             got = {n: t.extractfile(n).read() for n in t.getnames()}
         self.assertEqual(self.fleet.ca.read_bytes(), got["theia-ca.crt"])
@@ -133,7 +134,10 @@ class Stations(unittest.TestCase):
         self.assertEqual(1, len(self.fleet.register))
 
     def test_control_without_the_station_the_fleet_does_not_know_it(self):
-        self.make("car-2", None)
+        self.refused("no station of a fleet", None)                  # not unasked
+        self.assertFalse((self.d / "pki").exists())
+        self.make("car-2", None, local_ca=True)
+        self.assertEqual("IVX Emulator Fleet CA", unit.issuer("car-2", self.d / "units"))
         self.assertEqual([], self.fleet.register)
         with self.assertRaises(subprocess.CalledProcessError):
             openssl("verify", "-CAfile", self.fleet.ca, self.d / "units/car-2/theia.crt")

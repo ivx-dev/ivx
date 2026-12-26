@@ -5,8 +5,8 @@
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
     python -m ivxemu.unit announce NAME --key FILE       # after its first start: the public half of the key that it made itself
 
-A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (from the fleet's ground station when
-IVXEMU_STATION names one, see ivxemu.station; else signed by the CA of ivxemu.pki, whose key stays here, and no real fleet knows the unit), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
+A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (from the fleet's ground station that
+IVXEMU_STATION names, see ivxemu.station; with --local-ca from the CA of ivxemu.pki, whose key stays here: no real fleet knows such a unit), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
 partition and removes it.
 
 The key for Mender's server is NOT in it: the unit makes that one in its security zone at its first start, and it never leaves it. Its
@@ -73,9 +73,10 @@ def _tar(files):
     return out.getvalue()
 
 
-def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=None):
+def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=None, local_ca=False):
     """The unit's pack, made if it has none; the keys and the id stay when only the server's address is another. Returns its device id.
-    by: the station that asks the fleet for the unit's certificate; without it the one that the environment names, or none."""
+    by: the station that asks the fleet for the unit's certificate; without it the one that the environment names. local_ca: a unit for this
+    machine's tests alone, by ivxemu.pki's CA. Neither: no pack, for a real fleet's server would refuse such a unit, and only then."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name):
         raise ValueError(f"no name for a unit: {name!r} (a-z, 0-9, -)")
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", server or ""):
@@ -91,10 +92,12 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
             new.mkdir()
             ident = str(uuid.uuid4())
             pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
-            by = by or station.here()
+            by = None if local_ca else by or station.here()
             if by:
                 (new / "theia.crt").write_bytes(by.certificate(ident, new / "theia.key"))
                 (new / "theia-ca.crt").write_bytes(by.ca.read_bytes())
+            elif not local_ca:
+                raise RuntimeError("no station of a fleet here (IVXEMU_STATION): --local-ca makes a unit for this machine's tests, which no fleet knows")
             else:
                 csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
                 (new / "theia.crt").write_bytes(pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir))
@@ -213,6 +216,12 @@ def into(image, name, out=None, units=UNITS):
     return out
 
 
+def issuer(name, units=UNITS):
+    """Who signed the unit's certificate, which is in its pack and stays here."""
+    said = pki._openssl("x509", "-in", str(units / name / "theia.crt"), "-noout", "-issuer", "-nameopt", "multiline").decode()
+    return re.search(r"commonName\s*= (.*)", said)[1]
+
+
 def known(name, units=UNITS):
     """(its device id, the public half of its Theia key) of a unit whose pack was made here, also when the pack is on its image."""
     d = units / name
@@ -240,6 +249,7 @@ def main(argv=None):
     m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
     m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
     m.add_argument("--wifi", type=pathlib.Path, metavar="FOLDER", help="the networks that ConnMan kept on this one board")
+    m.add_argument("--local-ca", action="store_true", help="for tests on this machine: the certificate from ivxemu.pki's own CA, which no fleet knows")
     i = sub.add_parser("image", help="the image for one unit")
     i.add_argument("image", type=pathlib.Path)
     i.add_argument("name")
@@ -278,9 +288,10 @@ def main(argv=None):
     for n in names:                                         # one that fails does not stop the others; asked again, it goes on
         try:
             if a.wifi:
-                make(n, a.server)
+                make(n, a.server, local_ca=a.local_ca)
                 wifi(n, a.wifi)
-            print(n, make(n, a.server), flush=True)
+            ident = make(n, a.server, local_ca=a.local_ca)
+            print(n, ident, "certificate from:", issuer(n, UNITS), flush=True)
         except (ValueError, RuntimeError, OSError) as e:
             bad += 1
             print(n, "FAILED:", e, file=sys.stderr, flush=True)
