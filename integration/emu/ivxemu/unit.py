@@ -210,8 +210,9 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
     ident, hosts = (d / "device-id").read_text().strip(), d / "known_hosts"          # the first answer's host key; another one later is refused
 
     def on(command, give=None):
-        r = subprocess.run(["ssh", "-q", "-p", str(port), "-i", str(key), "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
-                            "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", "-o", f"UserKnownHostsFile={hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
+        # nothing of this machine's own SSH settings: a connection that they share was opened with another key, and nobody looked at the host's
+        r = subprocess.run(["ssh", "-F", "/dev/null", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-a", "-x", "-q", "-p", str(port), "-i", str(key), "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
+                            "-o", "ConnectTimeout=10", "-o", f"StrictHostKeyChecking={'yes' if hosts.exists() else 'accept-new'}", "-o", f"UserKnownHostsFile={hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
                             "-o", f"HostKeyAlias={name}", "-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "HashKnownHosts=no", dest, command],
                            input=give, stdin=None if give is not None else subprocess.DEVNULL, capture_output=True, timeout=60)
         if r.returncode == 255:

@@ -10,6 +10,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import unittest.mock
 import sys
 import tarfile
 import tempfile
@@ -299,6 +300,30 @@ class Certified(Stations):
         self.certify()                                               # again: laid again, and the fleet is not asked twice
         self.assertTrue(laid.exists())
         self.assertEqual([self.ident], self.fleet.register)
+
+    def test_control_a_shared_connection_is_not_used(self):
+        """This machine's SSH settings may share connections: then one that is open serves whoever comes, with any key."""
+        real, shared, tools = shutil.which("ssh"), self.d / "shared", self.d / "tools"
+        tools.mkdir()
+        (self.d / "settings").write_text(f"Host *\nControlMaster auto\nControlPath {shared}\n")
+        (tools / "ssh").write_text(f'#!/bin/sh\nexec {real} -F {self.d / "settings"} "$@"\n')
+        (tools / "ssh").chmod(0o755)
+        to = ["-p", str(self.port), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "StrictHostKeyChecking=no",
+              "-o", "UserKnownHostsFile=/dev/null", "-q", f"{getpass.getuser()}@127.0.0.1"]
+        self.request()
+        with unittest.mock.patch.dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}"):
+            master = subprocess.Popen(["ssh", "-i", str(self.d / "mine"), "-N", *to], stdin=subprocess.DEVNULL)
+            self.addCleanup(master.wait)
+            self.addCleanup(master.terminate)
+            for _ in range(100):
+                if shared.exists():
+                    break
+                time.sleep(0.05)
+            self.assertEqual(0, subprocess.run(["ssh", "-i", str(self.d / "another"), *to, "true"]).returncode)      # it does serve another key
+            self.no("does not answer|does not let in", key="another")
+            self.assertEqual([], self.fleet.register)
+            self.certify()                                           # and with its own key it enters by itself, and sees the host's key
+        self.assertIn("ssh-ed25519", (self.d / "units/car-1/known_hosts").read_text())
 
     def test_control_what_a_unit_may_not_ask(self):
         self.no("no request")
