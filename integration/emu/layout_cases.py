@@ -75,6 +75,11 @@ class Layout:
                 return None
             time.sleep(0.5)
 
+    def count(self, since):
+        """How many layout lines the shell wrote after `since`."""
+        out = self.g.ssh(f"journalctl -u ivx-system-ui --since @{since:.3f} -o cat --no-pager | grep -c '^ivx-system-ui: layout '")[1]
+        return int(out.strip() or 0)
+
     def settled(self, since, what):
         got = self.line(since)
         if got is None:
@@ -329,6 +334,9 @@ class Cases:
         c = [("no layout line while the finger is down", early is None, f"{early}")]
         late = self.L.line(t, wait=10)
         c.append(("the layout follows when the finger lifts (navigation on the left)", app((late or {}).get("left")) in NAV, f"{late}"))
+        time.sleep(3)
+        count = self.L.count(t)
+        c.append(("exactly one layout line after the lift (ivx-hmi UI-PR-10)", count == 1, f"{count} lines"))
         v1 = self.g.car_value(TEMP)
         c.append(("the temperature under the finger sent nothing new", v1 == v0, f"{v0} -> {v1}"))
         return c
