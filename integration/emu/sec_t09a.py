@@ -221,13 +221,17 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
+    p.add_argument("--points", nargs="+", choices="abcd", default=list("abcd"),
+                   help="only these points (b and c alone ask Nina nothing: a short check's part)")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     r = Run(n.Guest(a.port, a.run, a.out), a.out)
-    r.a()
-    r.d()                                   # the cards first: (b) and (c) need a WebEngine process to look at
-    r.b()
-    r.c()
+    for point in "adbc":                    # the cards first: (b) and (c) need a WebEngine process to look at
+        if point in a.points:
+            getattr(r, point)()
+    left = sorted(set("abcd") - set(a.points))
+    if left:
+        r.notes.append(f"points not asked for in this run: {', '.join(left)} (not run, not passed)")
     return r.write()
 
 
