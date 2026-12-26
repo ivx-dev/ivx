@@ -12,7 +12,9 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 
 from .places import place
@@ -142,6 +144,20 @@ def why_not(run):
     return reason[:80].strip() or f"see {LOG}", any(words in reason for words in FAULTY)
 
 
+def keep_failed(run, why):
+    """The folder with the logs of a laying that failed, named by its time: the next attempt has its own logs in the places of these."""
+    run, stamp = pathlib.Path(run), time.strftime("failed-%Y%m%d-%H%M%S")
+    folder, n = run / stamp, 1
+    while folder.exists():
+        folder, n = run / f"{stamp}-{n + 1}", n + 1
+    folder.mkdir(mode=0o700)
+    (folder / "reason.txt").write_text(f"{why}\n")
+    for name in (LOG, "serial.log", "qemu.log"):
+        if (run / name).exists():
+            shutil.copyfile(run / name, folder / name)
+    return folder
+
+
 # ---- on the guest's disk ---------------------------------------------------------------
 
 def laid(run):
@@ -168,8 +184,12 @@ def lay(cfg, ssh, said):
     there = "/var/lib/ivx-emu.mender"
     with open(one.artifact, "rb") as f:
         subprocess.run([*ssh, f"cat > {there}"], stdin=f, check=True, timeout=600)
-    r = subprocess.run([*ssh, f"mender-update install {there} 2>&1; code=$?; rm -f {there}; exit $code"], capture_output=True, text=True,
-                       timeout=1800)
+    try:
+        r = subprocess.run([*ssh, f"mender-update install {there} 2>&1; code=$?; rm -f {there}; exit $code"], capture_output=True, text=True,
+                           timeout=1800)
+    except subprocess.TimeoutExpired as e:
+        (run / LOG).write_bytes(e.stdout or b"")            # what it said until then
+        raise
     (run / LOG).write_text(r.stdout)
     module = [line.partition("ivx-bundle: ")[2] for line in r.stdout.splitlines() if "ivx-bundle: " in line]
     if r.returncode or not any(line.startswith(f"{one.name} runs") for line in module):

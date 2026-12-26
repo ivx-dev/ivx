@@ -178,7 +178,7 @@ class Software(unittest.TestCase):
         cfg.kernel, cfg.ssh_port = "/etc/hostname", 1
         (self.run_dir / "disk.qcow2").write_text("")
         (self.run_dir / software.LAID).write_text("of an older disk")
-        waited = []
+        waited, self.told = [], []
 
         def run(command, **k):
             if "install" in command[-1]:
@@ -194,7 +194,7 @@ class Software(unittest.TestCase):
                 mock.patch.object(demo.pki, "provision"), mock.patch.object(demo, "kvm_problem", return_value=""), \
                 mock.patch.object(demo, "wait", lambda what, *a: waited.append(what)), mock.patch.object(demo, "end_guest") as ended:
             try:
-                said = demo.start(cfg, guest, lambda text: None, fresh=False)
+                said = demo.start(cfg, guest, self.told.append, fresh=False)
             except RuntimeError as e:
                 said = e
         self.assertEqual(software.laid(self.run_dir), {})
@@ -209,7 +209,23 @@ class Software(unittest.TestCase):
                                "software of ours. This software bundle is faulty; tell the team (see bundle.log).")
         self.assertIn("Installation failed", (self.run_dir / software.LOG).read_text())      # all of the module's words
         demo.stop(self.run_dir)
-        self.assertEqual([f.name for f in self.run_dir.iterdir()], [software.LOG])           # and they outlive the guest
+        self.assertEqual([f.name for f in self.run_dir.iterdir() if f.is_file()], [software.LOG])    # and they outlive the guest
+
+    def test_the_logs_of_a_failed_attempt_survive_the_next(self):
+        kept = []
+        for module, serial, left in (("does not run: first", "one", {"rpm": "ivx-system-ui-0.1-r0.0.core"}), ("does not run: second", "two", {})):
+            (self.run_dir / "serial.log").write_text(serial)
+            self.fails("ivx-bundle: " + module, **left)
+            line, = [text for text in self.told if "failed attempt" in text]
+            kept.append(pathlib.Path(line.rpartition(" ")[2]))
+            demo.stop(self.run_dir)                                     # the end of the guest, and a new disk for the next
+        self.lay()                                                      # and one that is good
+        self.assertEqual(len(set(kept)), 2)
+        for folder, module, serial in zip(kept, ("does not run: first", "does not run: second"), ("one", "two")):
+            self.assertRegex(folder.name, r"^failed-\d{8}-\d{6}(-\d+)?$")
+            self.assertIn(module, (folder / software.LOG).read_text())
+            self.assertIn(module, (folder / "reason.txt").read_text())
+            self.assertEqual((folder / "serial.log").read_text(), serial)
 
     def test_the_reason_is_the_modules_and_short(self):
         for module, reason in (("ivx-bundle: refused: it is built for theia 9, this car has 0.3.4", "it is built for theia 9, this car has 0.3.4"),

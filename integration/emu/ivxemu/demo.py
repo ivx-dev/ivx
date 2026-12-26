@@ -249,8 +249,12 @@ def start(cfg, vm=None, said=None, fresh=True):
         if cfg.bundle and fresh:
             try:
                 software.lay(cfg, ssh(cfg), said)
-            except RuntimeError as e:
-                if not is_empty(cfg):
+            except Exception as e:
+                try:
+                    said(f"The logs of this failed attempt are kept in {software.keep_failed(run, e)}")
+                except OSError as no:
+                    said(f"The logs of this failed attempt could not be kept: {no}")
+                if not isinstance(e, RuntimeError) or not is_empty(cfg):
                     raise
                 if not (run / software.LOG).exists():           # it failed before the module was asked
                     (run / software.LOG).write_text(f"{e}\n")
@@ -653,7 +657,7 @@ def main(argv=None):
             return 1
     else:
         try:
-            if running():
+            if running(RUN):
                 raise RuntimeError("the demo runs already: demo window, or demo stop")
             image, bundle, wake, words = wanted(a)
             hears = owners() and not a.no_mic
