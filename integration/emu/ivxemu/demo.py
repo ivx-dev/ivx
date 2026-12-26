@@ -254,7 +254,8 @@ def start(cfg, vm=None, said=None, fresh=True):
                     raise
                 if not (run / software.LOG).exists():           # it failed before the module was asked
                     (run / software.LOG).write_text(f"{e}\n")
-                return EMPTY.format(software.why_not(run))      # the disk is not marked: the next start lays it on a new one
+                reason, faulty = software.why_not(run)
+                return f"{EMPTY.format(reason)} {TELL if faulty else AGAIN}"    # the disk is not marked: the next start lays it on a new one
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
         wait("Home", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'home shown'"), 60 * slow, vm)
         said("Home is on the screen")
@@ -357,8 +358,10 @@ def has_laid(cfg):
     return bool(got) and (got["image"], got["bundle"]) == (cfg.image, cfg.bundle)
 
 
-EMPTY = ("The software could not be installed ({}). The car runs empty, without any software of ours. "
-         "Try again: demo stop, then demo start.")
+EMPTY = ("The software could not be installed ({}). The car runs empty, without any software of ours.")
+AGAIN = "Try again: demo stop, then demo start."
+TELL = f"This software bundle is faulty; tell the team (see {software.LOG})."
+RUNS_EMPTY = 4                      # `start`'s exit code then: the car runs, and a script is not to take it for a good start
 
 
 def is_empty(cfg):
@@ -663,7 +666,10 @@ def main(argv=None):
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
                          maps=maps_disk(a.maps))
             fresh = a.fresh or not bundle
-            print(start(cfg, fresh=fresh) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen))
+            note = start(cfg, fresh=fresh) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)
+            print(note)
+            if note.startswith(EMPTY[:20]):
+                return RUNS_EMPTY
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1

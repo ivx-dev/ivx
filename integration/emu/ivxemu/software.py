@@ -129,13 +129,17 @@ def hears_her_name(image, one=None):
     return WAKE in (one.packages if one else packages(image))
 
 
+FAULTY = ("the packages do not go together", "starts again and again")      # the module's words for what no second try mends
+
+
 def why_not(run):
-    """The module's reason in bundle.log, short: what does not run, or why it was refused."""
+    """(the module's reason in bundle.log, short: what does not run, or why it was refused; whether the bundle itself is faulty)."""
     try:
         found = re.search(r"(?:does not run|refused): *(.+)", (pathlib.Path(run) / LOG).read_text(errors="replace"))
     except OSError:
         found = None
-    return found and found[1].strip(' "')[:80].strip() or f"see {LOG}"
+    reason = found[1].strip(' "') if found else ""
+    return reason[:80].strip() or f"see {LOG}", any(words in reason for words in FAULTY)
 
 
 # ---- on the guest's disk ---------------------------------------------------------------

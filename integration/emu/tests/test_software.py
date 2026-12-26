@@ -206,7 +206,7 @@ class Software(unittest.TestCase):
         said, waited, ended = self.fails()
         self.assertEqual((waited, ended), (["ssh"], False))              # not for Home, the radio or Nina
         self.assertEqual(said, "The software could not be installed (ivx-feeds (starts again and again)). The car runs empty, without any "
-                               "software of ours. Try again: demo stop, then demo start.")
+                               "software of ours. This software bundle is faulty; tell the team (see bundle.log).")
         self.assertIn("Installation failed", (self.run_dir / software.LOG).read_text())      # all of the module's words
         demo.stop(self.run_dir)
         self.assertEqual([f.name for f in self.run_dir.iterdir()], [software.LOG])           # and they outlive the guest
@@ -217,6 +217,20 @@ class Software(unittest.TestCase):
             self.assertIn(f"installed ({reason}). The car", self.fails(module)[0])
         self.assertIn("installed (see bundle.log)", self.fails(damaged=True)[0])
         self.assertIn("damaged", (self.run_dir / software.LOG).read_text())
+
+    def test_a_second_try_is_advised_only_when_it_can_help(self):
+        for module, faulty in (("refused: the packages do not go together", True), ("does not run: a.service (starts again and again)", True),
+                               ("does not run:" + " long-name.service" * 9 + " b.service (starts again and again)", True),      # past the cut
+                               ("does not run: a.service (not up after 300 s)", False), ("refused: 5 KiB are free, 9 are wanted", False), ("?", False)):
+            said = self.fails("ivx-bundle: " + module)[0]
+            self.assertEqual((demo.TELL in said, demo.AGAIN in said), (faulty, not faulty), said)
+
+    def test_a_script_sees_that_the_car_runs_empty(self):
+        self.base(NEW), self.bundle(NEW)
+        for note, code in ((f"{demo.EMPTY.format('x')} {demo.AGAIN}", demo.RUNS_EMPTY), (f"{demo.EMPTY.format('x')} {demo.TELL}", demo.RUNS_EMPTY), ("", 0)):
+            for name, *words in (("open_window",), ("start", "--headless")):
+                with mock.patch.object(demo, name, return_value=note), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(demo.main(["start", *words]), code)
 
     def test_a_failed_laying_that_left_something_ends_the_guest(self):
         for left in ({"rpm": "ivx-system-ui-0.1-r0.0.core"}, {"state": f"current first-{NEW}\nformer nothing"}, {"state": ""},
