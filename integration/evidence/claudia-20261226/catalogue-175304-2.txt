@@ -1,0 +1,26 @@
+# ivx-evidence 1
+case: Nina's screen and the car's own cases in the car, the catalogue (integration/nina-car-catalogue.md): the lines not run on 25 December
+result: PASS 6/6 run (4 by reading the pictures), 2 NOT RUN
+tier: V2i
+image: agl-ivi-demo-qt-ivx-emu-20261225175304
+commits: ivx-hmi=654b0d4 nina-car=29ec01e ivx-hvac-plugin=6be86d0 ivx-nav-plugin=734cd53 ivx=13dca4d
+date: 2026-12-26 10:10:00 to 10:19:39 EET (pascal), in three runs (10:10:00-10:13:44, 10:17:16-10:18:16, 10:19:01-10:19:39)
+ran-by: claudia
+stimulus: integration/emu/nina_catalogue.py in my guest (port 2286, her real model, my private sinks); typed turns by her socket; a finger on the screen by the guest's usb tablet; pictures read by me where the case says READ
+dials: not run (no dial in these cases; see dials-154459.txt)
+
+The private plugins (climate, cabin, navigation, the manual, the debugger) by case and count only.
+
+| Id | Case | Result | Read |
+|---|---|---|---|
+| NC-S02 | her talk shown again after the shell restarts | PASS (read) | the shell restarted; 25 s later her last answer stands on her panel |
+| NC-S04 | her tabs, each opening its view | PASS (read) | five tabs tapped, each view in the pane (run of 25 December, 23:4x) |
+| NC-S05 | no plugin, no tab | NOT RUN | by a bundle: the install suite's case 2 shows the tab and card going with the package (install-175304.txt); that her tool goes too is not counted here |
+| NC-S06 | the settings card | PASS (read) | the Settings tab: plugins as a tree in four groups with their counts; no Restart. Seen beside it: Live's 'Marketplaces, Add' field is on the car's settings, and installing into a running car has no design (follow-ups line 8): not touched |
+| NC-S07 | status line and orb | PASS (read) | asleep and grey after 40 s quiet; 'here' and lit after a turn (run of 25 December) |
+| NC-S11 | a card scrolls, its head stays | PASS (read) | the News card on Home opens its view; a drag up moves the stories and the head stays |
+| NC-S14 | mic off reaches her | PASS | her capture process: key on 1, key off 0, on again 1. Her log writes no row when the key goes off, so the capture is the witness |
+| NC-S15 | her voice stops at the key | PASS (read) | the voice key off 9 s into a long answer: her log's mute row (6.3 s muted, peak 0), the key grey, the text goes on |
+| NC-C01 | parked and driving | NOT RUN | no deed of hers waits for PARKED in this image: her Cabin tools are the windows and the roof, both allowed while driving (roof opened parked and closed while driving, each sent); the doors, trunk and locks have no tool of hers, and she says so truly |
+
+With the run of 25 December (catalogue-175304.txt) every line of the catalogue has now been run or said not run, except NC-P14 (D9) which stands as filed.

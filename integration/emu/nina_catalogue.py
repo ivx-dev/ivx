@@ -138,8 +138,8 @@ CASES = [
 ]
 
 
-def tap(g, x, y):
-    """A finger on the guest's screen (1280x400): the guest's usb tablet by its QMP socket in RUN."""
+def touch(g, points):
+    """A finger on the guest's screen (1280x400) along `points`: the guest's usb tablet by its QMP socket in RUN."""
     import socket
     s = socket.socket(socket.AF_UNIX)
     s.connect(str(g.run / "qmp.sock"))
@@ -152,22 +152,46 @@ def tap(g, x, y):
             r = json.loads(f.readline())
             if "return" in r or "error" in r:
                 return r
+
+    def at(x, y):
+        cmd("input-send-event", {"events": [{"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / 1280)}},
+                                            {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / 400)}}]})
+
+    def btn(down):
+        cmd("input-send-event", {"events": [{"type": "btn", "data": {"down": down, "button": "left"}}]})
     f.readline()
     cmd("qmp_capabilities")
-    at = [{"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / 1280)}}, {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / 400)}}]
-    cmd("input-send-event", {"events": at})
+    at(*points[0])
     time.sleep(0.05)
-    for down in (True, False):
-        cmd("input-send-event", {"events": [{"type": "btn", "data": {"down": down, "button": "left"}}]})
-        time.sleep(0.08)
+    btn(True)
+    for x, y in points[1:]:
+        time.sleep(0.02)
+        at(x, y)
+    time.sleep(0.08)
+    btn(False)
     s.close()
     time.sleep(2)
 
 
+def tap(g, x, y):
+    touch(g, [(x, y)])
+
+
+def drag(g, x1, y1, x2, y2):
+    touch(g, [(x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20) for i in range(21)])
+
+
 def her_log(g, kinds, since):
-    """Rows of her log of these kinds after the guest's time `since` (seconds), read in the guest with its own tool."""
-    _, out = g.ssh(f"nina-car-try -sock /run/nina/core.sock -log-since {since} -log-kinds {','.join(kinds)} 2>/dev/null | wc -l")
-    return out.strip()
+    """Rows (local time, kind, data) of her log of these kinds after the host's epoch `since`: her log.db copied out and read here."""
+    import sqlite3
+    import tempfile
+    r = subprocess.run(["ssh", "-q", "-p", str(g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                        "-o", "BatchMode=yes", "root@127.0.0.1", "cat /var/lib/nina/.local/share/nina-car/log.db"], capture_output=True, timeout=120)
+    with tempfile.NamedTemporaryFile(suffix=".db") as f:
+        f.write(r.stdout)
+        f.flush()
+        q = f"select datetime(at,'unixepoch','localtime'), kind, data from events where at > ? and kind in ({','.join('?' * len(kinds))}) order by seq"
+        return sqlite3.connect(f.name).execute(q, [since, *kinds]).fetchall()
 
 
 def case(cid, what, fn):
@@ -235,6 +259,132 @@ def c05(g):
 SCREEN = [case("NC-S01", "her screen loads whole", s01), case("NC-S09", "the talk stays on the screen", s09),
           case("NC-S13", "mic and voice keys", s13), case("NC-S16", "a refused deed shown refused", s16),
           case("NC-C02", "the layout's steps", c02), case("NC-C05", "a change from the car's side", c05)]
+
+
+def home(g):
+    g.ask("fold away what is on the left")
+    tap(g, 67, 30)
+
+
+def s04(g):
+    home(g)
+    notes = []
+    for name, x in (("Navigation", 200), ("Radio", 345), ("Weather", 478), ("Climate", 615), ("Cabin", 745)):
+        tap(g, x, 30)
+        g.shot(f"NC-S04-{name}")
+        notes.append(f"{name} tapped at x {x}: its view must stand in the pane (picture NC-S04-{name})")
+        home(g)
+    return "READ", notes, None
+
+
+def s07(g):
+    home(g)
+    time.sleep(40)                       # long enough for her to fall asleep again
+    asleep = g.shot("NC-S07-asleep")
+    g.ask("hello")
+    awake = g.shot("NC-S07-awake")
+    return "READ", ["after 40 s quiet: her status 'asleep' and a grey orb (picture asleep); after a turn: 'here' and a lit orb (picture awake)"], awake
+
+
+def s11(g):
+    home(g)
+    tap(g, 230, 312)                    # the News card on Home opens its view
+    before = g.shot("NC-S11-before")
+    drag(g, 230, 330, 230, 130)
+    after = g.shot("NC-S11-after")
+    return "READ", ["the News view opened from its card; after a drag up its stories move and its head stays (pictures before, after)"], after
+
+
+def p14(g):
+    calls, said = g.ask("turn your voice off")
+    off = g.shot("NC-P14-off")
+    calls2, said2 = g.ask("turn your voice on")
+    on = g.shot("NC-P14-on")
+    return "READ", [f"off: {[(t, o) for t, _, o, _ in calls]} | {said[:120]}", f"on: {[(t, o) for t, _, o, _ in calls2]} | {said2[:120]}",
+                    "the voice key must be grey in NC-P14-off and lit in NC-P14-on"], off
+
+
+SCREEN += [case("NC-S04", "her tabs, each opening its view", s04), case("NC-S07", "status line and orb", s07),
+           case("NC-S11", "a card scrolls, its head stays", s11), case("NC-P14", "her settings by her words", p14)]
+
+
+def s02(g):
+    calls, said = g.ask("what's the weather like now?")
+    g.ssh("systemctl restart ivx-system-ui")
+    time.sleep(25)
+    pic = g.shot("NC-S02")
+    return "READ", [f"asked the weather: {said[:120]}; the shell restarted, 25 s: her last turn must stand on her panel again (picture)"], pic
+
+
+def s05(g):
+    return "NOT_RUN", ["covered in part by the install suite's case 2 (a plugin taken out by a bundle: no tab, no card; "
+                       "evidence install-175304.txt); that her tool goes with it is not counted here"], None
+
+
+def s06(g):
+    home(g)
+    drag(g, 760, 30, 160, 30)           # the tab bar to its end
+    tap(g, 760, 30)                     # Settings
+    pic = g.shot("NC-S06")
+    drag(g, 450, 360, 450, 120)
+    more = g.shot("NC-S06-more")
+    home(g)
+    return "READ", ["the Settings tab, its first screen and one drag on: the plugins listed as a tree, none asks for a restart "
+                    "(pictures NC-S06, NC-S06-more)"], pic
+
+
+def s14(g):
+    def capture():                      # her microphone's capture in the guest (its own private source, never the room)
+        return g.ssh("pgrep -x pw-record | wc -l")[1].strip()
+    on = capture()
+    tap(g, 1111, 35)                    # her mic key off
+    time.sleep(4)
+    off_n = capture()
+    off = g.shot("NC-S14-off")
+    tap(g, 1111, 35)                    # and on
+    time.sleep(4)
+    again = capture()
+    ok = on != "0" and off_n == "0" and again != "0"
+    return ("PASS" if ok else "FAIL"), [f"her capture processes: key on {on}, key off {off_n}, key on again {again} "
+                                        "(her log writes no row when the key goes off: the capture is the witness)"], off
+
+
+def s15(g):
+    import threading
+    t = time.time()
+    said = {}
+    th = threading.Thread(target=lambda: said.update(r=g.ask("tell me in five sentences how a car's heating works", wait="60s")))
+    th.start()
+    time.sleep(9)
+    tap(g, 1183, 35)                    # her voice key off while she speaks
+    off = g.shot("NC-S15-off")
+    th.join()
+    tap(g, 1183, 35)                    # and on again
+    rows = [(a, k, d) for a, k, d in her_log(g, ["sound_voice", "sound_mute"], t)]
+    return "READ", [f"she: {said.get('r', ([], ''))[1][:120]}", f"the voice key off at 9 s; her log after: {rows[:12]}",
+                    "her voice must stop at the key (a mute row) and the key be grey (picture)"], off
+
+
+def c01(g):
+    g.car("parked")
+    c1, s1 = g.ask("open the roof")
+    g.car("driving")
+    c2, s2 = g.ask("close the roof")
+    g.car("parked")
+    notes = [f"parked, open the roof: {[(t, o) for t, _, o, _ in c1]} | {s1[:100]}",
+             f"driving, close the roof: {[(t, o) for t, _, o, _ in c2]} | {s2[:100]}"]
+    if used(c2, "cabin_"):              # allowed while driving: the barred half has no deed to bring it about
+        g.ask("close the roof")
+        return "NOT_RUN", notes + ["no deed of hers waits for PARKED in this image: her Cabin tools are the windows and the roof, both "
+                                   "allowed while driving; the doors, trunk and locks have no tool of hers (asked: she says so)"], None
+    told = bool(re.search(r"park|driving|moving|stop", s2, re.I))
+    g.ask("close the roof")
+    return ("PASS" if used(c1, "cabin_") and told else "FAIL"), notes, None
+
+
+SCREEN += [case("NC-S02", "her talk shown again after the shell restarts", s02), case("NC-S05", "no plugin, no tab", s05),
+           case("NC-S06", "the settings card", s06), case("NC-S14", "mic off reaches her", s14),
+           case("NC-S15", "her voice stops at the key", s15), case("NC-C01", "parked and driving", c01)]
 
 
 def main():

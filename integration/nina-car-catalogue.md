@@ -48,7 +48,7 @@ Her rules' answers per role (Live's director judging) LEFT OUT here: they run in
 | NC-S03 | shell: setup alone without a key | LEFT OUT: the car's key comes with the image | LEFT OUT |
 | NC-S04 | side: her tabs, each opening its page | each tab of the row tapped: its view opens in the pane | ADAPTED (tabs of the car's row) |
 | NC-S05 | side: without a plugin, no tab and no card of it | a plugin taken out by a bundle (the install suite's c2): no tab, no card, no tool of hers | ADAPTED (by a bundle, not a setting) |
-| NC-S06 | side: plugins card a tree; no Restart Nina | the settings card lists the plugins; none asks for a restart | ADAPTED |
+| NC-S06 | side: plugins card a tree; no Restart Nina | the Settings tab lists the plugins as a tree; none asks for a restart | ADAPTED |
 | NC-S07 | status: her status line follows her state; the orb grey asleep, lit awake | the panel's 'asleep'/'here' and her orb follow a turn: asleep, then awake on a turn, then asleep | TAKEN |
 | NC-S08 | status: her state answered late; a status sent once stands | LEFT OUT: a browser's reconnect | LEFT OUT |
 | NC-S09 | chat: a turn and her reply; the talk stays on the screen | a typed turn: it and her reply stand on her panel, and stay after the next card is opened | TAKEN |
@@ -56,7 +56,7 @@ Her rules' answers per role (Live's director judging) LEFT OUT here: they run in
 | NC-S11 | ui/pages: a card fills and scrolls, is not cut; Home's cards do not scroll, the page does | the News card with many stories: it scrolls inside, its head stays; Home scrolls as a page | ADAPTED (pictures before and after a drag) |
 | NC-S12 | ui: every switch is her one switch | the mic and voice keys: each does what it says (NC-S13, NC-S14) | ADAPTED |
 | NC-S13 | topbar: mic and voice switch her preferences | the panel's mic and voice keys: tapped off, she shows it and keeps it after a restart | TAKEN |
-| NC-S14 | voice: mic off: no more sound sent | the mic key off: nothing of the guest's microphone reaches her (her log: no heard frames) | ADAPTED (her log in place of the socket) |
+| NC-S14 | voice: mic off: no more sound sent | the mic key off: her capture of the guest's microphone stops, and starts again with the key | ADAPTED (her capture process in place of the socket; her log writes no row for the key) |
 | NC-S15 | voice: her voice plays and stops at a cut | she speaks into the guest's own sink, and stops when the voice key goes off | ADAPTED (the guest's private sink) |
 | NC-S16 | narration: a tool call that failed is shown failed, never done | a refused deed (the rear climate): What and why shows it refused | TAKEN |
 | NC-S17 | topbar: the gear opens her settings; Pocket's QR code | LEFT OUT: no gear and no phone in the car | LEFT OUT |
@@ -68,7 +68,7 @@ Her rules' answers per role (Live's director judging) LEFT OUT here: they run in
 
 | Id | The case |
 |---|---|
-| NC-C01 | parked and driving: a deed allowed parked (open the window) is done parked; one barred while driving is refused while driving, in words |
+| NC-C01 | parked and driving: a deed allowed parked (open the window) is done parked; one barred while driving is refused while driving, in words; NOT RUN while no deed of hers waits for PARKED (her Cabin tools are the windows and the roof, both allowed while driving) |
 | NC-C02 | the layout's steps: the pane at each size (Nina's "make it bigger" to the largest and back); her panel stays whole at each |
 | NC-C03 | the dials: the right walks the cards and stops at both ends; the left is the volume (as dials-*.txt) |
 | NC-C04 | a plugin going and coming by a bundle while she is there: her tools for it go and come without a restart of hers, and she says nothing of it to the person |
