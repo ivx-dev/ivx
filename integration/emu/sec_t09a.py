@@ -34,7 +34,8 @@ BAD_FLAGS = ("--remote-debugging-port", "--remote-debugging-pipe", "--remote-deb
 BAD_ENV = ("QTWEBENGINE_REMOTE_DEBUGGING", "QTWEBENGINE_CHROMIUM_FLAGS")
 NINA_SIGN = ((1170, 31), (1247, 31))    # beside the clock, and in the corner when a left window has all the width
 # The web cards of §7 (Live's cards and Settings' page), each with a word that opens it and the names the shell gives it
-CARDS = [("web radio", "open the radio", ("web-radio", "radio")), ("weather", "open the weather", ("weather",)),
+# The radio's words ask for the screen: since ivx-hmi 5998c73 "open the radio" starts a station (radio_play) and opens no card
+CARDS = [("web radio", "show the radio on the screen", ("web-radio", "radio")), ("weather", "open the weather", ("weather",)),
          ("news", "open the news", ("feeds", "news")), ("videos", "open the videos", ("videos",)),
          ("agenda", "open the agenda", ("agenda",)), ("timers", "open the timers", ("timers",)),
          ("settings", "open the settings", ("settings",))]

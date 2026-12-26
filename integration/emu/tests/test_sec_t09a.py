@@ -64,3 +64,11 @@ class Refusals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CardWords(unittest.TestCase):
+    def test_the_radio_is_asked_for_on_the_screen(self):
+        """'open the radio' plays a station on 5998c73 and opens no card: the radio's words must ask for the screen."""
+        words = dict((name, w) for name, w, _ in S.CARDS)
+        self.assertIn("on the screen", words["web radio"])
+        self.assertNotIn("open the radio", words.values())
