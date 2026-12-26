@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import stat
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -132,6 +133,7 @@ class Unit(unittest.TestCase):
         for name, server in (("../x", "192.0.2.10"), ("", "192.0.2.10"), ("car-1", ""), ("car-1", "192.0.2.10 evil")):
             self.assertRaises(ValueError, self.make, name, server)
 
+    @unittest.skipUnless(shutil.which("mformat") and shutil.which("mcopy"), "mtools is not here")
     def test_the_image_of_a_unit(self):
         img = self.d / "base.wic"
         with open(img, "wb") as f:
