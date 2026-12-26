@@ -109,6 +109,58 @@ class Image(unittest.TestCase):
             check_image.build(src, "pi4", options, profile, projects, layers, ws.verify, lock, "a" * 40)
         return ws.read_json(out / "tmp/deploy/images/m/i-1.sources.json"), lock
 
+    def test_private_plugins(self):
+        """A plugin of a repository that is not public: clean, at its commit, and that on its main."""
+        with TemporaryDirectory() as tmp:
+            repo, file = Path(tmp) / "plugin", Path(tmp) / "private.json"
+            repo.mkdir()
+            git = lambda *a: ws.git(repo, "-c", "user.name=IVX", "-c", "user.email=test@example.invalid", *a)
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "one")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+            def build(name, lock_hmi="b" * 40):
+                file.write_text(json.dumps({"thing": {"path": str(repo), "sha": sha, "recipes": ["thing-set"], "settings": {"A": "1"},
+                                                      "install": "thing thing-set", "local_content": True}}))
+                (Path(tmp) / name).mkdir()
+                real = check_image.build
+
+                def with_hmi(src, target, options, profile, projects, layers, verify, lock, workspace):
+                    return real(src, target, options, profile, projects, layers, verify, {**lock, "ivx-hmi": {"sha": lock_hmi}}, workspace)
+                with patch.dict(os.environ, {"IVX_PRIVATE_LAYERS": str(file)}), patch.object(check_image, "build", with_hmi):
+                    record, _ = self.build(Path(tmp) / name)
+                return record, (Path(tmp) / name / "build-pi4/ivx-local.conf").read_text(), (Path(tmp) / name / "build-pi4/ivx-bblayers.conf").read_text()
+
+            sha = git("rev-parse", "HEAD")
+            record, local, layers = build("good")
+            self.assertTrue(record["trial"] and record["local_content"])
+            self.assertIn(f'SRCREV_thing = "{sha}"\n', local)
+            self.assertIn(f'SRCREV_own:pn-thing-set = "{sha}"\n', local)
+            self.assertIn('A = "1"\n', local)
+            self.assertIn('IMAGE_INSTALL:append = " thing thing-set"\n', local)
+            self.assertIn(f'SRCREV_hmi = "{"b" * 40}"\n', local)
+            self.assertIn(f"{repo}/yocto", layers)
+            (repo / "edited").write_text("x")
+            with self.assertRaisesRegex(ValueError, "or changed"):
+                build("changed")
+            (repo / "edited").unlink()
+            old, sha = sha, "0" * 40
+            with self.assertRaisesRegex(ValueError, "is not at"):
+                build("elsewhere")
+            git("commit", "-q", "--allow-empty", "-m", "a branch's commit")
+            sha = git("rev-parse", "HEAD")
+            with self.assertRaisesRegex(ValueError, "not on its main"):
+                build("unlanded")
+
+    def test_a_board_on_the_bench(self):
+        """IVX_BENCH=1: the emulator's layer, Theia and the update client on a board; not on any other build of it."""
+        with patch.dict(os.environ, {"IVX_BENCH": "1"}, clear=True):
+            text = check_image.settings("pi4", Path("/w"), Path("/t"), {})
+            self.assertLessEqual({"meta-ivx-emu", "meta-mender"}, ws.sources(ws.manifest("pi4")).keys())
+        self.assertIn("require conf/ivx-pi4.inc\n", text)
+        self.assertIn('BB_HASHSERVE_UPSTREAM = ""\n', text)
+        self.assertNotIn("automotivelinux", text)
+
     def test_record_beside_the_image(self):
         with TemporaryDirectory() as tmp:
             record, lock = self.build(tmp)

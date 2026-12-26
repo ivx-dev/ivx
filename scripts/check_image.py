@@ -77,7 +77,8 @@ def settings(target, work, theia, lock):
     env = os.environ.get
     state = env("SSTATE_DIR") or str(work / f"sstate-{target}")
     mirrors = [f"file://.* file://{path}/PATH" for path in env("IVX_SSTATE_MIRRORS", "").split(":") if path]
-    mirrors.append("file://.* https://download.automotivelinux.org/sstate-mirror/vimba/${DEFAULTTUNE}/PATH")
+    if env("IVX_BENCH") != "1":  # it has nothing for the Pi, and the build stands while it is asked
+        mirrors.append("file://.* https://download.automotivelinux.org/sstate-mirror/vimba/${DEFAULTTUNE}/PATH")
     values = {
         "DL_DIR": env("DL_DIR") or str(work / "downloads"),
         "SSTATE_DIR": state,
@@ -87,14 +88,16 @@ def settings(target, work, theia, lock):
         "PARALLEL_MAKE": env("PARALLEL_MAKE") or "-j 12",
         "BB_PRESSURE_MAX_MEMORY": "20000",
     }
+    if env("IVX_BENCH") == "1":
+        values["BB_HASHSERVE_UPSTREAM"] = ""  # 0.12 s for each of up to 2000 steps at each basic piece
     values.update({f"SRCREV:pn-{recipe}": lock[repo]["sha"] for recipe, repo in OWN.items() if repo in lock})
     if theia:
         values["THEIA_DIST"] = str(theia)
     lines = ["", "# --- ivx scripts/build-image: generated, do not edit ---"]
     lines += [f'{key} = "{value}"' for key, value in values.items()]
     lines.append('INHERIT += "rm_work"')
-    if target == "emu":
-        lines.append("require conf/ivx-emu.inc")
+    if theia:  # with the emulator's layer: its stand-ins, Theia and the update client
+        lines.append(f"require conf/ivx-{target}.inc")
         if env("IVX_NINA_PROVISION"):
             lines.append(f'IVX_NINA_PROVISION = "{env("IVX_NINA_PROVISION")}"')
     return "\n".join(lines) + "\n"
@@ -122,14 +125,27 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     names = ["meta-ivx", "meta-ivx-bsp"]
     paths = [src / name for name in names]
     theia = pins = None
-    if target == "emu":
+    # A board on the bench (IVX_BENCH=1) takes the emulator's layer too: the car's stand-ins, Theia, the update client.
+    if target == "emu" or os.environ.get("IVX_BENCH") == "1":
         names += ["meta-ivx-emu", "meta-mender"]
         paths += [src / "meta-ivx-emu", src / "meta-mender/meta-mender-core"]
         root = Path(__file__).resolve().parents[1]
-        pins = json.loads((root / "manifests/theia-emu.json").read_text())
+        pins = json.loads((root / f"manifests/theia-{target}.json").read_text())
         theia = Path(os.environ.get("IVX_THEIA_DIST") or work / "theia-dist")
 
+    # IVX_PRIVATE_LAYERS: a JSON file of plugins whose repositories are not public: {NAME: {path, sha, recipes, settings, install,
+    # local_content}}. Each is a checkout with its own layer in yocto/, clean and at just that commit. The file is not in this repository.
+    private = json.loads(Path(os.environ["IVX_PRIVATE_LAYERS"]).read_text()) if os.environ.get("IVX_PRIVATE_LAYERS") else {}
+    paths += [Path(p["path"]) / "yocto" for p in private.values()]
+
     def check():
+        for p in private.values():
+            git = ["git", "-C", p["path"]]
+            if sp.check_output([*git, "rev-parse", "HEAD"], text=True).strip() != p["sha"] or sp.check_output([*git, "status", "--porcelain"], text=True):
+                raise ValueError(f"{p['path']} is not at {p['sha']}, or changed")
+            # An image is built from the mains alone (the owner, 26 December 2026).
+            if sp.run([*git, "merge-base", "--is-ancestor", p["sha"], "refs/remotes/origin/main"], capture_output=True).returncode:
+                raise ValueError(f"{p['path']}: {p['sha']} is not on its main")
         for name in names:
             verify(src / name, lock[name])
         for path, pin in sorted(projects.items()):
@@ -141,10 +157,18 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     out = Path(os.environ.get("IVX_BUILD_DIR") or work / f"build-{target}").resolve()
     out.mkdir(parents=True, exist_ok=True)
     local, extra = out / "ivx-local.conf", out / "ivx-bblayers.conf"
-    local.write_text(settings(target, work, theia, lock))
+    lines = settings(target, work, theia, lock)
+    for name, p in private.items():
+        lines += f'IVX_{name.upper()}_GIT = "{p["path"]}/.git"\nIVX_{name.upper()}_PROTOCOL = "file"\nSRCREV_{name} = "{p["sha"]}"\n'
+        lines += "".join(f'SRCREV_own:pn-{recipe} = "{p["sha"]}"\n' for recipe in p.get("recipes", []))
+        lines += "".join(f'{key} = "{value}"\n' for key, value in p.get("settings", {}).items())
+        lines += f'IMAGE_INSTALL:append = " {p["install"]}"\n'
+    if private:
+        lines += f'SRCREV_hmi = "{lock["ivx-hmi"]["sha"]}"\n'
+    local.write_text(lines)
     extra.write_text('BBLAYERS += "' + " ".join(map(str, paths)) + '"\n')
     if options.recipe:
-        request = [options.recipe]
+        request = options.recipe.split()
     elif options.sdk:
         request = [profile["image"], "-c", "populate_sdk"]
     else:
@@ -160,6 +184,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     if unfit and target != "emu" and not options.development:
         raise ValueError("not an image for a car (--development builds one for the bench):\n  " + "\n  ".join(unfit))
     record = {
+        "trial": bool(private), "local_content": any(p.get("local_content") for p in private.values()), "private": private,  # with these it is for this machine alone, offered to nobody
         "built": started.strftime("%Y-%m-%dT%H:%M:%SZ"), "target": target, "request": request,
         "ivx": workspace,
         "development": unfit,  # why this image must not go into a car
@@ -167,7 +192,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         "agl": projects,
         "theia": pins,
         # A test account's keys are in this image (meta-ivx-emu): it stays on the machine that built it.
-        "provisioned": target == "emu" and bool(os.environ.get("IVX_NINA_PROVISION")),
+        "provisioned": bool(theia) and bool(os.environ.get("IVX_NINA_PROVISION")),
         "configuration": {name: hashlib.sha256((out / "conf" / name).read_bytes()).hexdigest()
                           for name in ("local.conf", "bblayers.conf")},
     }

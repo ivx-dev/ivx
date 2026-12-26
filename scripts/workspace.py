@@ -102,7 +102,8 @@ def doctor():
 
 def sources(profile):
     lock = profile["repositories"]
-    return {k: v for k, v in lock.items() if ONLY.get(k, profile["target"]) == profile["target"]}
+    wanted = {profile["target"]} | ({"emu"} if os.environ.get("IVX_BENCH") == "1" else set())  # a board with the emulator's layer
+    return {k: v for k, v in lock.items() if ONLY.get(k, profile["target"]) in wanted}
 
 
 def verify_callers(owner, workflow):
