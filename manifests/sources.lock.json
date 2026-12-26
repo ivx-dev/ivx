@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "16e15a12d135d5a8dd99b54ea1fd22cad7c73c3b",
+    "sha": "39ca9469c1d3fcbaf6b08868c8fd3729239a042e",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
@@ -36,7 +36,7 @@
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "a64aa9bf8b21e7ac5286117c5d4a716715b79c59",
+    "sha": "0e70851ccecf7bcd1842faff7add4a57d6d9c6d8",
     "role": "middleware-reference"
   },
   "artheia": {
