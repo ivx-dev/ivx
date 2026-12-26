@@ -242,7 +242,10 @@ That is a unit without a pack. A unit that nobody has to accept gets its identit
 The image needs meta-ivx-emu's package `ivx-unit`: its first start takes the pack (device id, Theia's key and
 certificate, the server's address and certificate) and removes it. The key for the server is not in the pack: the unit makes it in its
 security zone (package `ivx-zone`) and it stays there; `announce` tells the server its public half, and the server lets the unit in. The unit is then named by its device id, not its network
-address. `--server` is this machine's address as the unit sees it. A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until
+address. `--server` is this machine's address as the unit sees it. A real ground station serves only units whose certificate its own vault issued. For those the pack maker is a station of the fleet:
+`IVXEMU_STATION=FOLDER` (its key, its certificate, the fleet's CA) and `IVXEMU_STATION_PAGE=https://...`; `make` then asks the
+fleet for each unit's certificate, which enters the unit into its register (`ivxemu/station.py`). Without them the emulator's own CA signs.
+A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until
 `image` has written it and read it back; then the pack and the unit's private key are removed there. The image has the one copy: keep it
 secret until the unit has started, then delete it. A card written anew after that is a new unit, with another name.
 

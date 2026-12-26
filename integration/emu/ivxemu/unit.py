@@ -5,8 +5,8 @@
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
     python -m ivxemu.unit announce NAME --key FILE       # after its first start: the public half of the key that it made itself
 
-A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (signed by the CA of ivxemu.pki, whose key
-stays here), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
+A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (from the fleet's ground station when
+IVXEMU_STATION names one, see ivxemu.station; else signed by the CA of ivxemu.pki, whose key stays here, and no real fleet knows the unit), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
 partition and removes it.
 
 The key for Mender's server is NOT in it: the unit makes that one in its security zone at its first start, and it never leaves it. Its
@@ -34,7 +34,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-from ivxemu import fleet, pki
+from ivxemu import fleet, pki, station
 from ivxemu.places import place
 
 UNITS = place("IVXEMU_UNITS", "units")
@@ -73,8 +73,9 @@ def _tar(files):
     return out.getvalue()
 
 
-def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
-    """The unit's pack, made if it has none; the keys and the id stay when only the server's address is another. Returns its device id."""
+def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=None):
+    """The unit's pack, made if it has none; the keys and the id stay when only the server's address is another. Returns its device id.
+    by: the station that asks the fleet for the unit's certificate; without it the one that the environment names, or none."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name):
         raise ValueError(f"no name for a unit: {name!r} (a-z, 0-9, -)")
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", server or ""):
@@ -90,9 +91,13 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             new.mkdir()
             ident = str(uuid.uuid4())
             pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
-            csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
-            crt = pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir)
-            (new / "theia.crt").write_bytes(crt)
+            by = by or station.here()
+            if by:
+                (new / "theia.crt").write_bytes(by.certificate(ident, new / "theia.key"))
+                (new / "theia-ca.crt").write_bytes(by.ca.read_bytes())
+            else:
+                csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
+                (new / "theia.crt").write_bytes(pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir))
             (new / "made").write_text(f"{int(time.time())}\n")
             (new / "device-id").write_text(ident + "\n")
             new.rename(d)                                   # whole or not at all
@@ -100,7 +105,7 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             raise RuntimeError(f"its pack is on its image and its key is no longer here: a new card is a new unit, with another name than {name}")
         files = {n: (d / n).read_bytes() for n in ("device-id", "made", "theia.key", "theia.crt")}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
-        files["theia-ca.crt"] = pki.ensure_ca(pki_dir).read_bytes()
+        files["theia-ca.crt"] = (d / "theia-ca.crt" if (d / "theia-ca.crt").exists() else pki.ensure_ca(pki_dir)).read_bytes()
         files["server"] = f"{server} {NAMES}\n".encode()
         files["server.crt"] = pathlib.Path(server_crt or fleet.MENDER_CERT).read_bytes()
         (d / f"{PACK}.new").write_bytes(_tar(files))
