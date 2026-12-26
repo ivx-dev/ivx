@@ -251,6 +251,19 @@
         }
       }
     },
+    "@@pero_theia+//toolchains/agl:extension.bzl%agl_sdk_ext": {
+      "general": {
+        "bzlTransitiveDigest": "TSCXHJDQfEvtJ6VNSXWrq17wnuHiyWyMuaKPv9ODZ58=",
+        "usagesDigest": "7x4Eh4w6FZbnyQzMg7DcFF0ESrxJYnAQ/ua4SLNzyLI=",
+        "recordedInputs": [],
+        "generatedRepoSpecs": {
+          "agl_sdk": {
+            "repoRuleId": "@@pero_theia+//toolchains/agl:sdk.bzl%agl_sdk",
+            "attributes": {}
+          }
+        }
+      }
+    },
     "@@pero_theia+//toolchains/codegen:extension.bzl%theia_codegen_ext": {
       "general": {
         "bzlTransitiveDigest": "XIe3J/kdyBl8qcaVFpu6R0ulrnILFD1LjpZK0tJmZW4=",
