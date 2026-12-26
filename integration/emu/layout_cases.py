@@ -377,6 +377,75 @@ class Cases:
         self.word("stop the film and close it")
         return c
 
+    # 20.11d, priorities for the left (ivx-docs eb91eb6): navigation 1, the radio and a film 2, others none. An opening never
+    # takes the left from the same or a higher priority; a higher one with tip 'left' takes it and the former goes to the middle.
+    def plays(self, win):
+        """The plugin's own word that it goes on, on its window in the line (active), as the folded field has it."""
+        return (win or {}).get("active") is True
+
+    def c9(self, nina):
+        """The owner's case: navigation on the left at its container, the radio asked for: navigation exactly where and as it
+        was; the radio's card opened in the middle (W/2) and playing."""
+        self.clean(nina)
+        w = width(nina == "open")
+        nav = self.left_with("show the navigation on the left", NAV, 1)
+        before, after = self.act("'play the radio'", lambda: self.word("play the radio"))
+        c = [("navigation exactly where and as it was", after.get("left") == nav.get("left"), f"{nav.get('left')} -> {after.get('left')}")]
+        middle_is(after, RADIO, w // 2, w // 2, None, c, "the radio's card")
+        c.append(("the radio plays in the middle (active)", self.plays(after.get("middle")), f"{after.get('middle')}"))
+        always(before, after, c, "radio")
+        self.word("stop the radio")
+        return c
+
+    def c10(self, nina):
+        """The radio on the left, navigation started: navigation takes the left (priority 1 over 2); the radio goes to the
+        middle as its card and plays on."""
+        self.clean(nina)
+        w = width(nina == "open")
+        self.left_with("play the radio on the left", RADIO, 1)
+        before, after = self.act("'show the navigation'", lambda: self.word("show the navigation"))
+        c = [("navigation takes the left", app(after.get("left")) in NAV, f"{after.get('left')}")]
+        middle_is(after, RADIO, w // 2, w // 2, None, c, "the radio's card")
+        c.append(("the radio plays on in the middle (active)", self.plays(after.get("middle")), f"{after.get('middle')}"))
+        c.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
+        self.word("stop the radio")
+        return c
+
+    def c11(self, nina):
+        """A film on the left, the radio asked for: the same priority, who was first stays: the film stays on the left, the
+        radio's card in the middle. Only with --films."""
+        if not self.films:
+            return None
+        self.clean(nina)
+        w = width(nina == "open")
+        film = self.left_with("play one of your own films on the left", ("videos",), 1)
+        before, after = self.act("'play the radio'", lambda: self.word("play the radio"))
+        c = [("the film stays on the left", app(after.get("left")) == app(film.get("left")) and rect(after.get("left")) == rect(film.get("left")),
+              f"{film.get('left')} -> {after.get('left')}")]
+        middle_is(after, RADIO, w // 2, w // 2, None, c, "the radio's card")
+        always(before, after, c, "radio")
+        self.word("stop the radio")
+        self.word("stop the film and close it")
+        return c
+
+    def c12(self, nina):
+        """Navigation at all the width (2), the radio asked for: navigation steps to its container for the opened card (cause a),
+        and takes the width again after the way-back time T (back_s, read from the line) with nothing touched."""
+        self.clean(nina)
+        w = width(nina == "open")
+        self.left_with("show the navigation on the left", NAV, 2)
+        before, after = self.act("'play the radio'", lambda: self.word("play the radio"))
+        c = [("navigation stepped to its container (1)", app(after.get("left")) in NAV and (after.get("left") or {}).get("step") == 1, f"{after.get('left')}")]
+        middle_is(after, RADIO, w // 2, w // 2, None, c, "the radio's card")
+        t = back_s(after)
+        c.append(("the line says T (back_s)", isinstance(t, (int, float)), "no back_s"))
+        if isinstance(t, (int, float)):
+            back = self.L.line(self.L.now(), wait=t + 8)
+            c.append((f"navigation takes all the width again after T ({t} s), untouched", app((back or {}).get("left")) in NAV
+                      and (back or {}).get("left", {}).get("step") == 2, f"{back}"))
+        self.word("stop the radio")
+        return c
+
     def c4(self, nina):
         """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
         self.clean(nina)
@@ -440,7 +509,7 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8"])
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
     a = p.parse_args()
