@@ -95,15 +95,15 @@ class Demo(unittest.TestCase):
 
     def test_the_clock_has_this_machine_s_time_zone(self):
         link = self.run_dir / "localtime"
-        link.symlink_to("/usr/share/zoneinfo/Europe/Bucharest")
-        self.assertEqual(vm.time_zone(link), "Europe/Bucharest")
+        link.symlink_to("/usr/share/zoneinfo/Europe/Berlin")
+        self.assertEqual(vm.time_zone(link), "Europe/Berlin")
         self.assertEqual(vm.time_zone(self.run_dir / "none"), "")
 
     def test_a_guest_gets_the_zone_as_its_localtime(self):
-        line = vm.Vm(vm.VmConfig(zone="Europe/Bucharest"), None).command_line()
+        line = vm.Vm(vm.VmConfig(zone="Europe/Berlin"), None).command_line()
         value = line[line.index("-append") + 1].partition("tmpfiles.extra:")[2].split()[0]
         self.assertEqual(base64.b64decode(value).decode(),
-                         "L+ /etc/localtime - - - - ../usr/share/zoneinfo/Europe/Bucharest\n")
+                         "L+ /etc/localtime - - - - ../usr/share/zoneinfo/Europe/Berlin\n")
         self.assertNotIn("credential", " ".join(vm.Vm(vm.VmConfig(zone=""), None).command_line()))
         with mock.patch.object(vm.os.path, "realpath", return_value="/usr/share/zoneinfo/Asia/Tokyo"):
             self.assertEqual(vm.VmConfig().zone, "Asia/Tokyo")
