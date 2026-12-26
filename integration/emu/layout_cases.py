@@ -24,7 +24,7 @@ sound. A film is loaded only with --films (the standing rule is that nobody load
 word). Without it cases 3 and 5 are NOT RUN, and case 3r has the radio on the left, which by design v2 (26 December) a tip
 'full' folds away while it plays on, and which is back when Climate is closed.
 """
-import argparse, json, pathlib, sys, time
+import argparse, json, os, pathlib, sys, time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nina_catalogue as n
@@ -56,6 +56,45 @@ TEMP = "Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature"
 
 class Fail(Exception):
     pass
+
+
+# The oracle: revisor's model of 20.11e (ivx-docs design/IVX-HMI/layout-model/layout_model.py), the owner's choice of
+# 26 December. Each act of a case is also given to the model as its event; after each act the shell's line is compared
+# with the model's screen. The model is read from --model or IVX_LAYOUT_MODEL; without it these checks are not made.
+SHELL_TO_MODEL = {"navigation": "nav", "hvac": "climate", "climate": "climate", "web-radio": "radio", "radio": "radio",
+                  "videos": "film", "youtube": "film", "cabin-management": "cabin", "cabin": "cabin", "weather": "weather",
+                  "home": "home"}
+WORD_EVENTS = (("show the navigation", ("open", "nav")), ("open the climate", ("open", "climate")),
+               ("close the climate", ("close", "climate")), ("play the radio", ("open", "radio")),
+               ("put the radio on the left", ("open", "radio")), ("stop the radio", ("close", "radio")),
+               ("show the weather", ("open", "weather")), ("close the weather", ("close", "weather")),
+               ("open the cabin", ("open", "cabin")), ("close the cabin", ("close", "cabin")),
+               ("play one of your own films", ("open", "film")), ("youtube film", ("open", "film")),
+               ("stop the film", ("close", "film")), ("end the route", ("close", "nav")),
+               ("fold away what is on the left", ("corner", None)))
+ACT_EVENTS = (("climate's card", ("open", "climate")), ("(f9)", ("left", 1)), ("(f8)", ("left", -1)),
+              ("to the right on the left window", ("left", 1)), ("to the left on the left window", ("left", -1)),
+              ("to the right on nina", ("nina", 0)), ("on her sign", ("nina", 1)), ("corner button", ("corner", None)),
+              ("its cross", ("close", "HOLDER")), ("making nina small", ("nina", 0)), ("making nina open", ("nina", 1)))
+
+
+def load_model(path):
+    if not path or not pathlib.Path(path).is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("layout_model", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.CAST.setdefault("cabin", dict(m.CAST["climate"]))         # the product's list: Cabin is a full view, as Climate
+    return m
+
+
+def shown_of(line):
+    """The shell's line in the model's terms: (holder, left width, top, middle width, nina width)."""
+    left, mid, nina = line.get("left") or {}, line.get("middle") or {}, line.get("nina") or {}
+    return (SHELL_TO_MODEL.get(left.get("app"), left.get("app")) if left else None, rect(left)[2] if left else 0,
+            SHELL_TO_MODEL.get(mid.get("app"), mid.get("app")) if mid else None, rect(mid)[2] if mid else 0,
+            rect(nina)[2] if nina and nina.get("rect") else 0)
 
 
 class Layout:
@@ -137,9 +176,30 @@ def middle_is(after, apps, w, x, view, checks, what="Climate"):
 
 
 class Cases:
-    def __init__(self, g, out, films):
+    def __init__(self, g, out, films, model=None):
         self.g, self.out, self.films, self.L = g, out, films, Layout(g)
         self.notes = []
+        self.M, self.ms, self.agree_checks = model, None, []
+
+    def model(self, ev):
+        """Give the model the event of an act (unknown acts are not given; a refused event changes nothing there)."""
+        if not self.M or self.ms is None or ev is None:
+            return
+        if ev[1] == "HOLDER":
+            ev = (ev[0], self.M.phi(self.ms)["holder"])
+        n = self.M.step(self.ms, ev)
+        self.ms = n if n is not None else self.ms
+
+    def agree(self, line, what):
+        """The shell's line against the model's screen after `what`."""
+        if not self.M or self.ms is None or not line:
+            return
+        e = self.M.phi(self.ms)
+        lw, mw, nw = e["rect"]
+        want = (e["holder"] if e["left"] else None, lw, e["top"] if mw else None, mw, nw)
+        got = shown_of(line)
+        self.agree_checks.append((f"after {what}: the screen is the model's (20.11e)", got == want,
+                                  f"shell {got}, model {want} (holder, left w, top, middle w, nina w)"))
 
     # --- a person's means ---
     def tap(self, xy):
@@ -196,6 +256,8 @@ class Cases:
 
     def word(self, words):
         calls, said = self.g.ask(words)
+        low = words.lower()
+        self.model(next((ev for k, ev in WORD_EVENTS if k in low), None))
         return calls, said
 
     def act(self, what, fn, may_stay=False):
@@ -204,9 +266,12 @@ class Cases:
         before = self.L.line() or {}
         t = self.L.now()
         fn()
-        if may_stay:
-            return before, self.L.line(t) or before
-        return before, self.L.settled(t, what)
+        if not what.startswith("'"):                     # a word gives its event in word()
+            low = what.lower()
+            self.model(next((ev for k, ev in ACT_EVENTS if k in low), None))
+        after = (self.L.line(t) or before) if may_stay else self.L.settled(t, what)
+        self.agree(after, what)
+        return before, after
 
     # --- the screen to begin from ---
     def nina_shown(self):
@@ -219,9 +284,10 @@ class Cases:
     def clean(self, nina):
         """Home, nothing on the left, Nina as asked. The left by the shell's report; Nina by the screen (see nina_shown), and
         a line that disagrees with the screen is written down as such."""
-        self.word("fold away what is on the left")
-        self.tap(HOME_TAB)
-        time.sleep(1)
+        # nothing open, as the model begins: the shell started anew (Nina's size outlives it, 0b84125); the plugins' own
+        # processes go on, their places in the layout do not
+        self.g.ssh("systemctl restart ivx-system-ui")
+        time.sleep(14)
         if self.L.line() is None:
             raise Fail("no layout line to begin from (the report is not on this image yet)")
         want = nina == "open"
@@ -236,6 +302,10 @@ class Cases:
             self.notes.append(f"the newest layout line says Nina open={said}, the screen shows her {nina}")
         if self.L.line().get("left"):
             raise Fail(f"the left is not free: {self.L.line().get('left')}")
+        if self.M:
+            self.ms = self.M.init()
+            if not want:
+                self.ms = self.M.run([("nina", 0)], self.ms)
 
     def left_with(self, words, apps, step=1):
         before, after = self.act(f"'{words}'", lambda: self.word(words))
@@ -458,6 +528,8 @@ class Cases:
         c.append(("the line says T (back_s)", isinstance(t, (int, float)), "no back_s"))
         if isinstance(t, (int, float)):
             back = self.L.line(self.L.now(), wait=t + 8)
+            self.model(("quiet", None))
+            self.agree(back, f"T ({t} s) untouched")
             c.append((f"navigation takes all the width again after T ({t} s), untouched", app((back or {}).get("left")) in NAV
                       and (back or {}).get("left", {}).get("step") == 2, f"{back}"))
         self.word("stop the radio")
@@ -503,6 +575,8 @@ class Cases:
             t = back_s(a1)
             if isinstance(t, (int, float)):
                 back = self.L.line(self.L.now(), wait=t + 8)
+                self.model(("quiet", None))
+                self.agree(back, f"T ({t} s) untouched")
                 c.append((f"navigation folded at {step} is back by itself after T ({t} s), at the step it had",
                           app((back or {}).get("left")) in NAV and rect((back or {}).get("left")) == rect(had.get("left")), f"{(back or {}).get('left')}"))
             else:
@@ -588,12 +662,16 @@ def main():
     p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
+    p.add_argument("--model", default=os.environ.get("IVX_LAYOUT_MODEL"),
+                   help="revisor's layout_model.py (ivx-docs design/IVX-HMI/layout-model/), the oracle; or IVX_LAYOUT_MODEL")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     g = n.Guest(a.port, a.run, a.out)
-    cs = Cases(g, a.out, a.films)
-    lines, red = [f"# Layout tips (20.11c): {time.strftime('%Y-%m-%d %H:%M %Z')}, guest port {a.port}",
-                  f"films: {'loaded (by the owner word)' if a.films else 'not loaded; 3 and 5 NOT RUN, 3r stands in'}", ""], 0
+    model = load_model(a.model)
+    cs = Cases(g, a.out, a.films, model)
+    lines, red = [f"# Layout tips (20.11c to 20.11e): {time.strftime('%Y-%m-%d %H:%M %Z')}, guest port {a.port}",
+                  f"films: {'loaded (by the owner word)' if a.films else 'not loaded; 3 and 5 NOT RUN, 3r stands in'}",
+                  f"oracle: {'the model of 20.11e, ' + str(a.model) if model else 'NONE: the screens are not compared with the model'}", ""], 0
     for cid in a.case:
         for nina in a.nina:
             name = f"case {cid}, Nina {nina}"
@@ -603,6 +681,9 @@ def main():
                 checks = [("could not go on", False, str(e))]
             except Exception as e:                        # a fault of this command, said as such
                 checks = [("this command failed", False, f"{type(e).__name__}: {e}")]
+            if checks is not None:
+                checks = checks + cs.agree_checks
+            cs.agree_checks, cs.ms = [], None
             if checks is None:
                 lines.append(f"## {name}: NOT RUN (films not loaded)")
                 continue
