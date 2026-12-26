@@ -58,6 +58,13 @@ def request(csr, ident):
     return public
 
 
+def code_in(csr):
+    """The enrolment code that a unit put in its request (challengePassword), or "" when it has none, or more than one."""
+    said = pki._openssl("req", "-noout", "-text", "-nameopt", "RFC2253", input=csr).decode(errors="replace")
+    got = re.findall(r"^\s*challengePassword\s*:(.*)$", said, re.M)
+    return got[0] if len(got) == 1 and re.fullmatch("[0-9a-f]{32}", got[0]) else ""
+
+
 class Station:
     def __init__(self, folder, page, worker=WORKER, fleet=FLEET):
         self.folder, self.page, self.worker = pathlib.Path(folder), page.rstrip("/"), worker

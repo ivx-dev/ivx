@@ -241,11 +241,12 @@ That is a unit without a pack. A unit that nobody has to accept gets its identit
     .venv/bin/python -m ivxemu.unit certify car-1 --ssh root@UNIT -i KEY
     ssh ... cat /security-zone/certs/update.pub | .venv/bin/python -m ivxemu.unit announce car-1 --key -
 
-The image needs meta-ivx-emu's packages `ivx-unit` and `ivx-zone`: its first start takes the pack (device id, who enters by SSH, the
+The image needs meta-ivx-emu's packages `ivx-unit` and `ivx-zone`: its first start takes the pack (device id, a one-use enrolment code, who enters by SSH, the
 server's address and certificate) and removes it. No private key is in it: the unit makes its own in its security zone, and they stay
 there. `announce` tells the server the public half of the one, and the server lets the unit in. `certify` reads the unit's request for
 the other, has it signed and lays the certificate on the unit, whose zone looks at it and starts Theia; asked again it goes on where it
-stopped. It keeps the host key of the first answer and refuses another one later; it prints the fingerprint to compare. The unit is
+stopped. Only a request with the one-use code of the unit's own pack is signed, so whoever else answers at its address gets nothing.
+It keeps the host key of the first answer and refuses another one later; it prints the fingerprint to compare. The unit is
 named by its device id, not its network address. `--server` is this machine's address as the unit sees it.
 
 A real ground station serves only units whose certificate its own vault issued. For those this machine is a station of the fleet:

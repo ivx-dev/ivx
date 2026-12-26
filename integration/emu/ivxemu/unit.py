@@ -16,7 +16,9 @@ public half (/security-zone/certs/update.pub) is read from the unit and announce
 in at its next call. For Theia the unit's request (/security-zone/certs/device.csr) is read over SSH, the fleet's ground station that
 IVXEMU_STATION names has it signed (ivxemu.station; with --local-ca the CA of ivxemu.pki, whose key stays here: no real fleet knows such
 a unit), and the certificate is written back, where the zone looks at it and starts Theia (`certify`). So such a pack without a key for
-SSH is refused here. The host key of the first answer is the unit's from then on: compare its fingerprint where that can be done.
+SSH is refused here. Whoever answers at a unit's address could hand over a request of its own: so the pack has a code for this one unit
+(`enrol-code`, 128 random bits), the unit puts it into its request, and only a request with it is signed, once. Here only the code's
+SHA-256 stays, and goes when the certificate is there. The host key of the first answer is the unit's from then on: compare its fingerprint where that can be done.
 
 A unit that is out of reach at its first start is made by name with --far, once: its pack has a key and a certificate for Theia, made here,
 and the file `far`. The unit's zone takes the key in and notes where it came from.
@@ -29,10 +31,12 @@ one pack that run at once are one unit twice. No key is printed.
 import argparse
 import io
 import hashlib
+import hmac
 import json
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -115,7 +119,11 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
                 (new / "ssh-keys").write_text(bare_keys(*ssh))
             elif not far:
                 raise ValueError("nobody could enter this unit to have its key for Theia certified: --ssh-key KEY.pub")
-            if far:
+            if not far:
+                code = secrets.token_hex(16)
+                (new / "enrol-code").write_text(code + "\n")
+                (new / "enrol-code.sha256").write_text(hashlib.sha256(code.encode()).hexdigest() + "\n")
+            else:
                 pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
                 csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/CN={ident}")
                 (new / "theia.crt").write_bytes(signed(ident, csr, by, local_ca, pki_dir))
@@ -129,7 +137,7 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
             raise RuntimeError(f"{name} was made {'to be reached' if far else 'with --far'}: a new kind is a new unit, with another name")
         if far and not (d / "theia.key").exists():
             raise RuntimeError(f"{name} has no key for Theia here")
-        files = {n: (d / n).read_bytes() for n in ("device-id", "made", *(("theia.key", "theia.crt", "far") if far else ()))}
+        files = {n: (d / n).read_bytes() for n in ("device-id", "made", *(("theia.key", "theia.crt", "far") if far else ("enrol-code",)))}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
         if (d / "ssh-keys").exists():
             files["ssh-keys"] = (d / "ssh-keys").read_bytes()
@@ -194,7 +202,8 @@ def ssh_keys(name, *files, units=UNITS):
 
 def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_dir=pki.PKI_DIR, zone="/security-zone/certs"):
     """The certificate for the key that the unit made for Theia, laid on the unit: its request read over SSH, judged, signed, written back
-    whole. Asked again it goes on where it stopped, and the fleet is not asked twice. Returns (the host key's fingerprint, what Theia is)."""
+    whole. Only a request with the code of this unit's pack is signed, and only once. Asked again it lays the same certificate for the
+    same key, when the line was cut, and the fleet is not asked twice. Returns (the host key's fingerprint, what Theia is)."""
     d = units / name
     if (d / "far").exists():
         raise RuntimeError(f"{name} was made with --far: its certificate was in its pack")
@@ -212,12 +221,17 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
     if got.returncode or not got.stdout:
         raise RuntimeError(f"{name} has no request for Theia's key yet")
     public = station.request(got.stdout, ident)
-    crt = d / "theia.crt"
+    crt, kept = d / "theia.crt", d / "enrol-code.sha256"
     if not crt.exists():
+        if not kept.exists():
+            raise RuntimeError(f"{name} has no enrolment code open here: its pack had none, or it was used")
+        if not hmac.compare_digest(hashlib.sha256(station.code_in(got.stdout).encode()).hexdigest(), kept.read_text().strip()):
+            raise RuntimeError(f"what answers for {name} does not have the code of its pack: nothing is signed")
         new = d / ".theia.crt.new"
         new.write_bytes(signed(ident, got.stdout, by, local_ca, pki_dir))
         os.chmod(new, 0o600)
         new.rename(crt)                                      # kept before it is laid: a line cut now asks the fleet for nothing twice
+    kept.unlink(missing_ok=True)                             # used: from here on only the key that was certified is served
     if pki._openssl("x509", "-in", str(crt), "-noout", "-pubkey") != public:
         raise RuntimeError(f"{name} has made another key than the one that was certified: have {ident} revoked, and make a new unit")
     text = crt.read_bytes()
@@ -322,10 +336,10 @@ def known(name, units=UNITS):
 
 
 def forget(name, units=UNITS):
-    """No copy of the unit's secrets stays here once its image has them: a far unit's key, the pack and its Wi-Fi's passwords are written
+    """No copy of the unit's secrets stays here once its image has them: a far unit's key, the enrolment code, the pack and its Wi-Fi's passwords are written
     over, as far as a disk lets one, and removed. Its id, the time, that it is a far one and its certificate stay, for later calls."""
     d = units / name
-    for one in sorted(p for p in d.rglob("*") if p.is_file() and p.relative_to(d).as_posix() not in ("device-id", "made", "theia.crt", "far", "known_hosts")):
+    for one in sorted(p for p in d.rglob("*") if p.is_file() and p.relative_to(d).as_posix() not in ("device-id", "made", "theia.crt", "far", "known_hosts", "enrol-code.sha256")):
         with open(one, "r+b") as f:
             f.write(bytes(one.stat().st_size))
             f.flush()

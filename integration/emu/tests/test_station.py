@@ -237,6 +237,9 @@ class Certified(Stations):
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.d / k)], check=True)
         self.answer("host")
         self.ident = self.make("car-1", None, far=False, ssh=[self.d / "mine.pub"])
+        with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:                  # what the card alone has
+            self.code = t.extractfile("enrol-code").read().decode().strip()
+        unit.forget("car-1", self.d / "units")
 
     def answer(self, host):
         if getattr(self, "sshd", None):
@@ -258,11 +261,15 @@ class Certified(Stations):
             time.sleep(0.05)
         self.fail("the SSH server does not start")
 
-    def request(self, cn=None, *form, k="zone.key"):
+    def request(self, cn=None, *form, k="zone.key", code=None, attributes=None):
         f = self.d / k
         if not f.exists():
             openssl("genpkey", *(form or ("-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256")), "-out", f)
-        csr = openssl("req", "-new", "-key", f, "-subj", cn or f"/CN={self.ident}")
+        said = f"challengePassword={self.code if code is None else code}" if attributes is None else attributes
+        # the name stands in the file too: with -subj openssl leaves the attributes out, and says nothing
+        name = "\n".join(f"{i}.{part}" for i, part in enumerate((cn or f"/CN={self.ident}")[1:].split("/")))
+        (self.d / "req.cnf").write_text(f"[req]\nprompt=no\ndistinguished_name=n\nattributes=a\n[n]\n{name}\n[a]\n{said}\n")
+        csr = openssl("req", "-new", "-key", f, "-config", self.d / "req.cnf")
         (self.zone / "device.csr").write_bytes(csr)
         return csr
 
@@ -275,8 +282,10 @@ class Certified(Stations):
         self.assertEqual([], [p.name for p in self.zone.iterdir() if p.name != "device.csr"])
 
     def test_the_units_own_key(self):
-        with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
-            self.assertEqual(["device-id", "made", "server", "server.crt", "ssh-keys", "sums"], sorted(t.getnames()))
+        self.make("car-3", None, far=False, ssh=[self.d / "mine.pub"])
+        with tarfile.open(self.d / "units/car-3/ivx-unit.tar") as t:
+            self.assertEqual(["device-id", "enrol-code", "made", "server", "server.crt", "ssh-keys", "sums"], sorted(t.getnames()))
+            self.assertNotEqual(self.code, t.extractfile("enrol-code").read().decode().strip())
         self.assertEqual([], self.fleet.register)                    # a pack alone enters nobody
         self.request()
         host, _ = self.certify()
@@ -311,6 +320,28 @@ class Certified(Stations):
             self.no(words)
         self.assertEqual([], self.fleet.register)
 
+    def test_control_the_code_of_the_pack(self):
+        here = b"".join(p.read_bytes() for p in (self.d / "units/car-1").rglob("*") if p.is_file())
+        self.assertNotIn(self.code.encode(), here)                   # this machine cannot say it any more
+        for wrong in (dict(attributes=""), dict(code="0" * 32), dict(code=self.code[:-1]), dict(code=self.code.upper() + "x"),
+                      dict(attributes=f"unstructuredName={self.code}")):
+            self.request(**wrong)
+            with self.assertRaisesRegex(RuntimeError, "does not have the code") as e:
+                self.certify()
+            self.assertNotIn(self.code, str(e.exception))
+        self.assertEqual([], self.fleet.register)
+        self.request()
+        self.fleet.answer = lambda b: (503, {"detail": "not now"})
+        self.no("503")                                               # nothing was signed: the code is not used
+        self.fleet.answer = None
+        self.certify()
+        self.assertEqual([self.ident], self.fleet.register)
+        self.assertFalse((self.d / "units/car-1/enrol-code.sha256").exists())
+        (self.d / "units/car-1/theia.crt").unlink()                  # CONTROL: the right code once more, and no certificate here
+        (self.zone / "device.crt").unlink()
+        self.no("no enrolment code open")
+        self.assertEqual([self.ident], self.fleet.register)
+
     def test_control_who_answers(self):
         self.request()
         self.no("does not let in", key="another")
@@ -338,8 +369,9 @@ class Certified(Stations):
         self.no("--far", name="car-2")
         with self.assertRaisesRegex(RuntimeError, "another name"):   # nor does one kind become the other
             self.make("car-2", self.by, far=False, ssh=[self.d / "mine.pub"])
+        self.make("car-4", None, far=False, ssh=[self.d / "mine.pub"])
         with self.assertRaisesRegex(RuntimeError, "another name"):
-            self.make("car-1", self.by)
+            self.make("car-4", self.by)
 
 
 # the inherited tests are Stations' own and run there
