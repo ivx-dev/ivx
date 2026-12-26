@@ -278,49 +278,30 @@ class Run:
         return dep
 
     def partials(self):
-        """Steps 8 to 11's bundles, each PARTIAL against what the first unit runs then (the owner's rule): its whole set and its list go to the
-        station's folder first, its artifact to Mender's server. a: Feeds newer; b: Climate and Navigation gone; c: the first bundle
-        again; d: Feeds dies at its start."""
-        out = self.out.parent / f"{self.out.name}.bundles"
-        b = two.G.Bundles(self.a.packages, out)
-        listing = str(two.G.FILES / "ivx-bundle-list")
-        stamp = time.strftime("%H%M")
-        feeds_yaml = subprocess.run(f"rpm2cpio {b.old[bare.FEEDS]} | cpio -i --quiet --to-stdout .{bare.YAML}", shell=True, check=True,
-                                    capture_output=True).stdout
-        start, made = self.a.packages, {}
-        for letter, without, changed, gone in (("a", [], {bare.YAML: feeds_yaml + b"# a newer build, for a test\n"}, []),
-                                               ("b", bare.GONE, None, bare.GONE), ("c", [], None, []),
-                                               ("d", [], {"/usr/libexec/ivx/feeds/feeds": two.G.DIES}, [])):
-            name = f"{self.name}-{stamp}{letter}"
-            whole, part = out / f"{name}-whole", out / name
-            whole.mkdir(parents=True)
-            prev = made.get({"b": "a"}.get(letter), None)
-            source = {n: f for n, f in b.old.items()}
-            if letter == "b":               # from a's whole set: Feeds stays as a left it
-                source = {two.G.repack.ask(f, "%{NAME}"): f for f in (out / f"{made['a']}-whole").glob("*.rpm")}
-            for n, f in source.items():
-                if n not in without and not (changed and n == bare.FEEDS):
-                    shutil.copy(f, whole)
-            if changed:
-                two.G.repack.make(b.old[bare.FEEDS], whole, self.listed[bare.FEEDS].rpartition("-")[2] + "." + letter, {}, changed)
+        """Steps 8 to 11's bundles, made by ivx-image and handed over (only ivx-image builds bundles: the owner, 26 December); this
+        command builds none. --partials DIR holds four, in the order a, b, c, d, each PARTIAL against what the first unit runs then:
+        a Feeds newer; b Climate and Navigation gone; c the first bundle again; d Feeds dies at its start. Each is a folder NAME/ as
+        the station takes it (its packages and its list 'bundle') with NAME.mender beside the folder or in it. The folder goes to
+        the station as it is (checked file by file), the artifact to Mender's server."""
+        src = pathlib.Path(self.a.partials)
+        sets = sorted(d for d in src.iterdir() if d.is_dir() and (d / "bundle").is_file())
+        assert len(sets) == 4 and [d.name[-1] for d in sets] == list("abcd"), \
+            f"--partials needs four bundle folders ending in a, b, c, d: {[d.name for d in sets]}"
+        for d in sets:
+            letter, name = d.name[-1], d.name
+            art = next((f for f in (src / f"{name}.mender", d / f"{name}.mender") if f.is_file()), None)
+            assert art, f"no {name}.mender beside or in {d}"
             station = pathlib.Path(GS_BUNDLES) / name if GS_BUNDLES else None
-            subprocess.run([listing, name, self.theia, self.qt, str(whole)], check=True, capture_output=True)
-            shutil.copytree(whole, part)
-            (part / "bundle").unlink()
-            subprocess.run([listing, name, self.theia, self.qt, str(part), str(start), *gone], check=True, capture_output=True)
-            if station:                     # the whole set as the listing left it (its files renamed), then the partial list
+            if station:
                 shutil.rmtree(station, ignore_errors=True)
-                shutil.copytree(whole, station)
-                shutil.copy(part / "bundle", station / "bundle")
-                self.same_copy(whole, station, part / "bundle")
-            f = b.artifact(name, "ivx-emu")
+                shutil.copytree(d, station, ignore=shutil.ignore_patterns("*.mender"))
+                self.same_copy(d, station, d / "bundle")
             if name not in [x["name"] for x in self.server.artifacts()]:
-                self.server.upload(f)
-            self.made[letter] = (name, f)
-            made[letter] = name
-            start = whole
-            self.note(f"bundle {letter}: {name}, partial against what {self.A.name} runs then: {len(list(part.glob('*.rpm')))} packages in it"
-                      + (f", gone: {' '.join(gone)}" if gone else ""))
+                self.server.upload(art)
+            self.made[letter] = (name, art)
+            n_pk = len(list(d.glob("*.rpm")))
+            gone = [x.split()[1] for x in (d / "bundle").read_text().splitlines() if x.startswith("gone ")]
+            self.note(f"bundle {letter}: {name} (ivx-image's), {n_pk} packages in its folder" + (f", gone: {' '.join(gone)}" if gone else ""))
 
     def same_copy(self, whole, station, listed):
         """Before the station is asked (ivx-controller, 26 December): the station's copy is the whole folder, file by file by
@@ -759,7 +740,9 @@ class Run:
                 body += ["Her model's slips (the tools were there; they do not fail the install):", ""] + [f"- {x}" for x in slips] + [""]
         left = [n for n in ("4", "5", "6", "7", "7b", "8", "9", "10", "11") if n not in [s[0] for s in self.steps]]
         if left:
-            body += [f"Not run: steps {', '.join(left)}" + (" (the run stops at the first step that fails)" if failed else ""), ""]
+            why = (" (the run stops at the first step that fails)" if failed else
+                   " (no --partials: steps 8 to 11 need ivx-image's partial bundles)" if not self.a.partials else "")
+            body += [f"Not run: steps {', '.join(left)}{why}", ""]
         self.out.write_text("\n".join(head + body))
         return not failed
 
@@ -779,6 +762,7 @@ def main():
     p.add_argument("--tell")
     p.add_argument("--counted", action="store_true")
     p.add_argument("--follow", help="step 4: judge this deployment, made already, instead of sending one")
+    p.add_argument("--partials", help="steps 8 to 11: the folder of ivx-image's four partial bundles (a, b, c, d); without it 8 to 11 are NOT RUN")
     a = p.parse_args()
     a.run, a.bundle, a.packages, a.out = (x.resolve() for x in (a.run, a.bundle, a.packages, a.out))
     a.out.parent.mkdir(parents=True, exist_ok=True)
@@ -790,10 +774,11 @@ def main():
         r.step("6", f"the same bundle to {B}, then step 5 there", f"{B}: Nina and the plugins appear and she answers", r.s6)
         r.step("7", f"both restarted", "both dark, then as before", r.s7)
         r.step("7b", f"something to keep on {A}", f"{A}: she sets a temperature", r.s7b)
-        r.step("8", f"Feeds in a newer build to {A}", f"{A}: dark once, then as before; {B} nothing", r.s8)
-        r.step("9", f"Climate and Navigation removed from {A}", f"{A}: dark once; their tabs and cards gone, nothing said", r.s9)
-        r.step("10", f"both back on {A}", f"{A}: dark once; both there again, nothing asked", r.s10)
-        r.step("11", f"a broken update to {A} (Feeds dies at its start)", f"{A}: dark, then as before by itself", r.s11)
+        if a.partials:                  # ivx-image's four partials; this command builds none
+            r.step("8", f"Feeds in a newer build to {A}", f"{A}: dark once, then as before; {B} nothing", r.s8)
+            r.step("9", f"Climate and Navigation removed from {A}", f"{A}: dark once; their tabs and cards gone, nothing said", r.s9)
+            r.step("10", f"both back on {A}", f"{A}: dark once; both there again, nothing asked", r.s10)
+            r.step("11", f"a broken update to {A} (Feeds dies at its start)", f"{A}: dark, then as before by itself", r.s11)
     finally:
         ok = r.write(begun)
         print("ALL GOOD" if ok else "FAILED", "->", a.out, flush=True)

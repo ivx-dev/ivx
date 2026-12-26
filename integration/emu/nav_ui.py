@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Navigation as a person uses it, with mouse and keyboard, in one's own guest: automatic, one command.
 
-    python3 nav_ui.py RUN --port P --out DIR --search WORD [--whole FOLDER]
+    python3 nav_ui.py RUN --port P --out DIR --search WORD [--partial FILE.mender]
 
 RUN is a running guest's folder (its qmp.sock), P its ssh port. The command starts and stops no guest, and restarts the
 shell once at its start for a clean screen. The guest must run a bundle with Navigation bf17cc9 or newer (95c5ded crashes the
-shell when its window grows with a map drawn: known, not counted). With --whole, the folder of packages of the bundle the
-guest runs now, it also builds a partial update (Feeds newer) against it and lays it by the guest's own update module, to see
-that a saved place is still there afterwards.
+shell when its window grows with a map drawn: known, not counted). With --partial, a partial bundle that ivx-image made for
+the bundle the guest runs (only ivx-image builds bundles), it lays it by the guest's own update module, to see that a saved
+place is still there afterwards. This command builds no bundle.
 
 What is judged, each by what the guest says or what a picture's text reads (tesseract), never by comparing pictures:
 - at the first opening: the map is drawn, the current place's marker in it, and the field "Where to?";
@@ -17,7 +17,7 @@ What is judged, each by what the guest says or what a picture's text reads (tess
 - Start: guidance (a distance to the next turn and "Then");
 - every width with a route drawn: 455 and 910 with Nina open, 1280 and 640 with her small, folded and back; the shell must
   not fall at any of them (its restarts counted from its journal);
-- with --whole: after a partial update the saved place's file is the same (sum, owner, mode) and the place is offered first.
+- with --partial: after the partial update the saved place's file is the same (sum, owner, mode) and the place is offered first.
 
 Faults go into one list, worst first; nothing is mended. The desk's keyboard is ivx-plugin's to mend: a red line there is
 expected. One picture per point is kept. Places read from the map go into no note (the result names only "a result").
@@ -174,7 +174,7 @@ class Nav:
                    f"{len(got)} letters read for {len(self.word)} typed, {odd} not plain")
 
     # --- the test ---
-    def run(self, whole=None):
+    def run(self, partial=None):
         # begin with no saved place (a star on a saved one takes it away again): its file removed, Navigation begun anew by
         # its supervisor, the shell restarted for a clean screen
         before = self.g.ssh("pgrep -f '[/]usr/libexec/ivx/navigation/navigation' | head -1")[1].strip()
@@ -272,38 +272,15 @@ class Nav:
         self.check(1, "back from folded by its tab: the shell stands", self.shell() == (True, homes0), self.shell())
 
         # 7. a saved place after a partial update
-        if whole:
-            self.partial(whole, had)
+        if partial:
+            self.partial(partial, had)
         return self.done(homes0)
 
-    def partial(self, whole, had):
-        sys.path.insert(0, os.environ.get("IVX_UNIT_TESTS", ""))
-        import bare, two
-        whole = pathlib.Path(whole)
-        lines = [x.split() for x in (whole / "bundle").read_text().splitlines()]
-        listed = {x[1]: x[2] for x in lines if x[0] == "package"}
-        start_name = next(x[1] for x in lines if x[0] == "name")
-        theia = next(x[1] for x in lines if x[0] == "theia")
-        qt = next(x[1] for x in lines if x[0] == "qt")
-        out = self.out / "partial"
-        shutil.rmtree(out, ignore_errors=True)
-        out.mkdir()
-        b = two.G.Bundles(whole, out)
-        yaml = subprocess.run(f"rpm2cpio {b.old[bare.FEEDS]} | cpio -i --quiet --to-stdout .{bare.YAML}", shell=True, check=True,
-                              capture_output=True).stdout
-        name = f"{start_name}-nav{time.strftime('%H%M')}"
-        w, part = out / f"{name}-whole", out / name
-        w.mkdir()
-        for k, f in b.old.items():
-            if k != bare.FEEDS:
-                shutil.copy(f, w)
-        two.G.repack.make(b.old[bare.FEEDS], w, listed[bare.FEEDS].rpartition("-")[2] + ".n", {}, {bare.YAML: yaml + b"# a newer build, for a test\n"})
-        listing = str(two.G.FILES / "ivx-bundle-list")
-        subprocess.run([listing, name, theia, qt, str(w)], check=True, capture_output=True)
-        shutil.copytree(w, part)
-        (part / "bundle").unlink()
-        subprocess.run([listing, name, theia, qt, str(part), str(whole)], check=True, capture_output=True)
-        art = pathlib.Path(two.G.Bundles(whole, out).artifact(name, "ivx-emu"))
+    def partial(self, art, had):
+        """Lay a partial bundle that ivx-image made and handed over (only ivx-image builds bundles: the owner, 26 December);
+        this command builds none."""
+        art = pathlib.Path(art)
+        start_name = art.name.removesuffix(".mender")
         self.g.ssh("mkdir -p /data/claudia")
         subprocess.run(["ssh", "-q", "-p", str(self.g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                         "-o", "BatchMode=yes", "root@127.0.0.1", "cat > /data/claudia/p.mender"], stdin=open(art, "rb"), check=True, timeout=300)
@@ -315,7 +292,7 @@ class Nav:
             if "end" in self.g.ssh("tail -1 /data/claudia/p.log")[1]:
                 break
         log = self.g.ssh("grep -E 'ivx-bundle|rc=|Committed' /data/claudia/p.log | sed 's/.*msg=//'")[1]
-        self.check(1, f"a partial update (Feeds newer, from {start_name}) is laid and committed", "rc=0" in log and "Committed" in log, log[-300:])
+        self.check(1, f"the partial update {start_name} is laid and committed", "rc=0" in log and "Committed" in log, log[-300:])
         now = self.g.ssh("sha256sum /var/lib/ivx-plugin-state/navigation/places 2>/dev/null; stat -c '%U %a' /var/lib/ivx-plugin-state/navigation/places 2>/dev/null")[1]
         self.check(1, "the saved place's file is the same after the partial update (sum, owner, mode)", now == had, f"{had.strip()} -> {now.strip()}")
         pid1 = self.g.ssh("pgrep -f '[/]usr/libexec/ivx/navigation/navigation' | head -1")[1].strip()
@@ -340,16 +317,16 @@ def main():
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
     p.add_argument("--search", required=True, help="the word typed as a destination: a place near the played position (it goes into no record)")
-    p.add_argument("--whole", help="the packages of the bundle the guest runs now: build and lay a partial update against it")
+    p.add_argument("--partial", help="a partial bundle (.mender) made by ivx-image for the bundle the guest runs: lay it, and the saved"
+                                     " place must outlive it")
     a = p.parse_args()
-    unit = pathlib.Path(os.environ.get("IVX_UNIT_TESTS", ""))
-    if a.whole and not ((unit / "bare.py").is_file() and (unit / "two.py").is_file()):
-        p.error("--whole needs IVX_UNIT_TESTS: meta-ivx-emu's tests/ivx-unit (bare.py, two.py), checked before the guest is touched")
+    if a.partial and not pathlib.Path(a.partial).is_file():
+        p.error(f"--partial: no such file {a.partial} (checked before the guest is touched)")
     a.out.mkdir(parents=True, exist_ok=True)
     g = n.Guest(a.port, a.run, a.out)
     nav = Nav(g, a.out, a.search.lower())
     ver = g.ssh("rpm -q ivx-plugin-navigation; rpm -q --provides ivx-system-ui | grep ivx-base")[1].split()
-    faults = nav.run(a.whole)
+    faults = nav.run(a.partial)
     order = {1: "P1 the shell or a saved place", 2: "P2 not done", 3: "P3", 4: "P4 order"}
     head = [f"# Navigation by a person's hand, {time.strftime('%Y-%m-%d %H:%M %Z')}, guest port {a.port}",
             f"versions: {' '.join(ver)}", "", "## Faults, worst first", ""]
