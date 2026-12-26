@@ -16,7 +16,6 @@ message CarPlugin {
     bool process                        // it has one of its own, which can be restarted
     bool settings                       // it has a card of settings on the page
     bool removable                      // a person may remove it; else it belongs to the car, and is only updated
-    string setup [max_size:32]          // `setup` there: the part of Nina's guided setup that its card on the page shows, "google"; empty: none
 }
 message CarPluginsNow { }
 message CarPlugins {
