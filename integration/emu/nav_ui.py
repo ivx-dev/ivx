@@ -282,7 +282,7 @@ class Nav:
         art = pathlib.Path(art)
         start_name = art.name.removesuffix(".mender")
         self.g.ssh("mkdir -p /data/claudia")
-        subprocess.run(["ssh", "-q", "-p", str(self.g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        subprocess.run(["ssh", "-q", "-S", "none", "-p", str(self.g.port), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                         "-o", "BatchMode=yes", "root@127.0.0.1", "cat > /data/claudia/p.mender"], stdin=open(art, "rb"), check=True, timeout=300)
         pid0 = self.g.ssh("pgrep -f '[/]usr/libexec/ivx/navigation/navigation' | head -1")[1].strip()
         self.g.ssh("nohup sh -c 'mender-update install /data/claudia/p.mender > /data/claudia/p.log 2>&1; echo rc=$? >> /data/claudia/p.log;"
