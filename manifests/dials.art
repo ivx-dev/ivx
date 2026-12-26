@@ -20,11 +20,33 @@ message DialMoved {
 
 interface senderReceiver DialMoves { data DialMoved moved }
 
+// A step of the layout (IVX-HMI 20.11b, "One way in"): the border goes the way that is asked, by one step. It says a window
+// and a way and no size: what comes of it is IVI Core's, which asks the experience rules. For what asks without a movement
+// to recognise: a key, a dial, a bench. Two fingers are recognised where they are.
+enum StepWindow {
+    STEP_WINDOW_UNKNOWN = 0
+    STEP_WINDOW_LEFT = 1
+    STEP_WINDOW_MIDDLE = 2
+    STEP_WINDOW_NINA = 3            // her sign too, when she is small
+}
+enum StepWay {
+    STEP_WAY_UNKNOWN = 0
+    STEP_WAY_LEFT = 1
+    STEP_WAY_RIGHT = 2
+}
+message StepAsked {
+    StepWindow window
+    StepWay way
+}
+
+interface senderReceiver Steps { data StepAsked asked }
+
 // In the System UI's process.
 node atomic DialPort {
     tipc type=0xD0495306 instance=0
     ports {
         receiver dials requires DialMoves
+        receiver steps requires Steps
     }
 }
 
@@ -34,5 +56,6 @@ node atomic DialSource {
     reporting = true
     ports {
         sender dials provides DialMoves
+        sender steps provides Steps
     }
 }
