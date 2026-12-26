@@ -68,7 +68,7 @@ def arrived(samples, updates):
 def fetch(ctx):
     """The reader's lines, into memory: this command's output is a drive's places, and the evidence has none."""
     t = ctx.target
-    r = subprocess.run(["ssh", *t.ssh_opts, t.dest, f"cat {HEARD}"], capture_output=True, timeout=60)
+    r = subprocess.run(["ssh", "-S", "none", *t.ssh_opts, t.dest, f"cat {HEARD}"], capture_output=True, timeout=60)
     lines = r.stdout.decode("utf-8", "replace").splitlines()
     ctx.rec.note("target", f"{HEARD} read, not recorded: {len(lines)} updates, exit {r.returncode}")
     return [json.loads(x) for x in lines if x.startswith("{") and x.endswith("}")]

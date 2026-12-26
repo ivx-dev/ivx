@@ -78,7 +78,7 @@ class Target:
     dest = ""
 
     def ssh(self, rec, command, timeout=60.0, stdin=None, binary_out=False):
-        return rec.run("target", ["ssh", *self.ssh_opts, self.dest, command], timeout=timeout, stdin=stdin,
+        return rec.run("target", ["ssh", "-S", "none", *self.ssh_opts, self.dest, command], timeout=timeout, stdin=stdin,
                        binary_out=binary_out)
 
     def put(self, rec, local, remote, mode="0755"):
