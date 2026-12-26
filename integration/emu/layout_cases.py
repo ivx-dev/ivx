@@ -58,6 +58,10 @@ class Fail(Exception):
     pass
 
 
+class Stop(Exception):
+    """The guest is to be kept as it is: the run ends at once."""
+
+
 # The oracle: revisor's model of 20.11e (ivx-docs design/IVX-HMI/layout-model/layout_model.py), the owner's choice of
 # 26 December. Each act of a case is also given to the model as its event; after each act the shell's line is compared
 # with the model's screen. The model is read from --model or IVX_LAYOUT_MODEL; without it these checks are not made.
@@ -117,6 +121,27 @@ class Layout:
                 except ValueError:
                     raise Fail(f"a layout line that is not JSON: {out[:200]}")
             if time.time() > end:
+                return None
+            time.sleep(0.5)
+
+    def first(self, since, wait=8.0, burst=1.5):
+        """The layout the act gave: the first line after `since` and those within `burst` seconds of it, the last of them;
+        never a later line (a way back after T comes ten seconds later and is another event). None if none came."""
+        end = time.time() + wait
+        while True:
+            _, out = self.g.ssh(f"journalctl -u ivx-system-ui --since @{since:.3f} -o short-unix --no-pager | grep 'ivx-system-ui: layout '")
+            rows = []
+            for row in out.strip().splitlines():
+                try:
+                    ts = float(row.split()[0])
+                    rows.append((ts, json.loads(row[row.index("ivx-system-ui: layout ") + len("ivx-system-ui: layout "):])))
+                except (ValueError, IndexError):
+                    continue
+            if rows:
+                t0 = rows[0][0]
+                if time.time() > end or (self.now() - t0) > burst:
+                    return [r for ts, r in rows if ts - t0 <= burst][-1]
+            elif time.time() > end:
                 return None
             time.sleep(0.5)
 
@@ -269,7 +294,11 @@ class Cases:
         if not what.startswith("'"):                     # a word gives its event in word()
             low = what.lower()
             self.model(next((ev for k, ev in ACT_EVENTS if k in low), None))
-        after = (self.L.line(t) or before) if may_stay else self.L.settled(t, what)
+        after = self.L.first(t)
+        if after is None:                                # nothing moved: the screen is as it was, and is judged so
+            after = before
+            if not may_stay:
+                self.notes.append(f"no layout line after {what}: taken as unchanged")
         self.agree(after, what)
         return before, after
 
@@ -293,9 +322,14 @@ class Cases:
         want = nina == "open"
         if self.nina_shown() != want:
             left = (self.L.line() or {}).get("left")
+            t = self.L.now()
             self.tap(NINA_SMALL if not want else (NINA_SIGN_BESIDE_CLOCK if not left else NINA_SIGN_CORNER))
             time.sleep(4)
             if self.nina_shown() != want:
+                if want:                                  # her sign refused: keep the guest as it is (ivx-controller)
+                    sign = self.g.ssh(f"journalctl -u ivx-system-ui --since @{t:.3f} -o cat --no-pager | grep -c \"Nina's sign:\"")[1].strip()
+                    raise Stop(f"her sign did not open her; lines 'Nina's sign:' after the tap: {sign or 0}. The run stops "
+                               "here and nothing more is touched, for ivx-plugin to look")
                 raise Fail(f"Nina is not {nina} on the screen after the tap")
         said = ((self.L.line() or {}).get("nina") or {}).get("open")
         if said != want:
@@ -373,7 +407,7 @@ class Cases:
         w = width(nina == "open")
         radio = self.left_with("put the radio on the left", RADIO, 1)
         self.tap(HOME_TAB)
-        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
         c = []
         c.append(("the radio folded away for Climate's tip", not after.get("left"), f"{after.get('left')}"))
         fo = after.get("folded") or {}
@@ -677,6 +711,11 @@ def main():
             name = f"case {cid}, Nina {nina}"
             try:
                 checks = getattr(cs, "c" + cid)(nina)
+            except Stop as e:
+                lines += [f"## {name}: STOPPED", f"- {e}", ""]
+                (a.out / "layout.txt").write_text("\n".join(lines) + "\n")
+                print("\n".join(lines[-3:]))
+                return 2
             except Fail as e:
                 checks = [("could not go on", False, str(e))]
             except Exception as e:                        # a fault of this command, said as such
@@ -691,7 +730,7 @@ def main():
             bad = [c for c in checks if not c[1]]
             red += bool(bad)
             lines.append(f"## {name}: {'RED' if bad else 'GREEN'}  (picture {pic.name})")
-            lines += [f"- {'PASS' if ok else 'FAIL'} {what}" + ("" if ok else f": {seen}") for what, ok, seen in checks]
+            lines += [f"- {'PASS' if ok else 'FAIL'} {what}" + ("" if ok and "(20.11e)" not in what else f": {seen}") for what, ok, seen in checks]
             lines += [f"- NOTE {x}" for x in dict.fromkeys(cs.notes)]
             cs.notes.clear()
             lines.append("")
