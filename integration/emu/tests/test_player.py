@@ -267,17 +267,18 @@ class Playing(unittest.TestCase):
 
 
 class Link(unittest.TestCase):
-    def line(self, run, port):
+    def line(self, run, port, **kw):
         with mock.patch.object(demo, "PORT", port), mock.patch.dict(os.environ, {"IVXEMU_HOME": "/nowhere/ivxemu"}):
-            return " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=run), None).command_line())
+            return " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=run, **kw), None).command_line())
 
-    def test_only_an_agents_guest_dials_a_file(self):
-        """The owner's guest is started as it always was; the player listens at no port."""
+    def test_a_guest_dials_a_file_and_the_owners_without_a_window_nobody(self):
+        """The owner's window is the car of the owner's guest. The player, which is no part of it, listens at no port."""
         own = self.line(pathlib.Path("/tmp/a/run"), 2399)
         self.assertIn("id=flexgw,path=/tmp/a/run/gw.sock,reconnect=1", own)
         self.assertNotIn("4199", own)
         for run, port in ((pathlib.Path("/nowhere/ivxemu/demo-run"), 2272), (pathlib.Path("/tmp/a/run"), 2272)):
-            self.assertIn("id=flexgw,host=127.0.0.1,port=4199,reconnect=1", self.line(run, port))
+            self.assertIn("id=flexgw,host=127.0.0.1,port=4199,reconnect=1", self.line(run, port, headless=True))
+            self.assertIn(f"id=flexgw,path={run}/gw.sock,reconnect=1", self.line(run, port))
         for f in ("player.py", "demo.py", "gateway.py"):
             text = (HERE.parent / "ivxemu" / f).read_text()
             self.assertEqual(text.count("4199"), 1 if f == "demo.py" else 0, f)

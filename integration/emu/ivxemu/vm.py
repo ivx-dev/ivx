@@ -1,7 +1,7 @@
 """ivxemu.vm: the emulator's QEMU process.
 
-The guest display is QEMU's own window (GTK, virgl), as the Android Emulator's main
-window is its own; the control panel is a separate window of signals. The disk is a
+The guest's display is QEMU's own window (GTK, virgl), or, with cfg.window, none of QEMU's: the guest keeps the graphics
+card and its picture goes to whoever connects to a socket in the run directory (ivxemu.window draws it). The disk is a
 qcow2 overlay on the base image, so a fresh start is a pristine image and snapshots
 are possible. The guest's serial console goes to a file the service follows.
 """
@@ -70,6 +70,9 @@ class VmConfig:
     mac: str = ""
     # A disk with the navigation's maps (a raw image whose file system is labelled ivx-maps), read only. "": none.
     maps: str = ""
+    # A picture for ivxemu.window: RFB (VNC) on a socket file of the run directory, on no port, and a second monitor, so that the
+    # window and the commands (demo dial, demo stop) do not wait for each other: a monitor talks with one at a time.
+    window: bool = False
     accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
 
     @property
@@ -84,6 +87,14 @@ class VmConfig:
     @property
     def qmp_path(self):
         return os.path.join(self.run_dir, "qmp.sock")
+
+    @property
+    def screen_path(self):
+        return os.path.join(self.run_dir, "screen.sock")
+
+    @property
+    def window_qmp_path(self):
+        return os.path.join(self.run_dir, "window-qmp.sock")
 
     @property
     def speaker_wav(self):
@@ -101,6 +112,27 @@ def zone_argument(zone):
         return ""
     line = base64.b64encode(f"L+ /etc/localtime - - - - ../usr/share/zoneinfo/{zone}\n".encode()).decode()
     return f" systemd.set_credential_binary=tmpfiles.extra:{line}"
+
+
+class Adopted:
+    """As much of a Popen as Vm needs, of a process that is not this one's child."""
+    def __init__(self, pid):
+        self.pid = pid
+
+    def poll(self):
+        try:
+            with open(f"/proc/{self.pid}/stat") as f:
+                return 0 if f.read().rpartition(")")[2].split()[0] == "Z" else None
+        except OSError:
+            return 0
+
+    def wait(self, timeout=None):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.poll() is None:
+            if end is not None and time.monotonic() > end:
+                raise subprocess.TimeoutExpired("qemu", timeout)
+            time.sleep(0.2)
+        return 0
 
 
 class Vm:
@@ -153,6 +185,8 @@ class Vm:
               "-device", "virtio-rng-pci,rng=rng0",
               "-serial", f"file:{c.serial_log}",
               "-qmp", f"unix:{c.qmp_path},server,nowait"]
+        if c.window:
+            a += ["-vnc", f"unix:{c.screen_path}", "-qmp", f"unix:{c.window_qmp_path},server,nowait"]
         return a
 
     def start(self, fresh=False):
@@ -167,7 +201,7 @@ class Vm:
                 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2",
                                 "-F", "vmdk" if c.image.endswith(".vmdk") else "raw",
                                 "-b", os.path.abspath(c.image), c.overlay], check=True)
-            for p in (c.qmp_path, c.serial_log):
+            for p in (c.qmp_path, c.serial_log, c.screen_path, c.window_qmp_path):
                 if os.path.exists(p):
                     os.unlink(p)
             open(c.serial_log, "w").close()
@@ -179,12 +213,23 @@ class Vm:
             threading.Thread(target=self._attach, args=(self.proc,), daemon=True, name="vm-attach").start()
             threading.Thread(target=self._follow_serial, args=(self.proc,), daemon=True, name="serial").start()
 
+    def adopt(self, pid):
+        """A guest that another process started, with cfg.window: this end has its monitor and its serial log, and does not
+        end it by leaving."""
+        with self._lock:
+            self.proc = Adopted(pid)
+            self.state, self.error = "starting", ""
+            self.emit("vm", "adopt", {"pid": pid})
+            threading.Thread(target=self._attach, args=(self.proc,), daemon=True, name="vm-attach").start()
+            threading.Thread(target=self._follow_serial, args=(self.proc,), daemon=True, name="serial").start()
+
     def _attach(self, proc):
+        monitor = self.cfg.window_qmp_path if self.cfg.window else self.cfg.qmp_path
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and proc.poll() is None:
-            if os.path.exists(self.cfg.qmp_path):
+            if os.path.exists(monitor):
                 try:
-                    q = Qmp(self.cfg.qmp_path, on_event=self._qmp_event)
+                    q = Qmp(monitor, on_event=self._qmp_event)
                     ver = q.connect()
                     self.qmp = q
                     st = q.command("query-status")
@@ -250,6 +295,11 @@ class Vm:
         if not self.qmp:
             raise RuntimeError("the VM is not running")
         return self.qmp
+
+    def key(self, qcode, down):
+        """A key into the guest's own keyboard: no device of this machine is made or used."""
+        self._q().command("input-send-event", timeout=5, events=[
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}])
 
     def pause(self):
         self._q().command("stop")

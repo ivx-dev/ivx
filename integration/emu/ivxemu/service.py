@@ -13,6 +13,7 @@ With --start and a display, the toolbar and extended controls (ivxemu.panel) ope
 as the Android Emulator's toolbar comes with its window.
 """
 import argparse
+import contextlib
 import json
 import os
 import queue
@@ -109,9 +110,52 @@ def dial_msg(st, accepted=False):
         icons=[f"{n}@{px}" for n, px in st["icons"]], accepted=accepted)
 
 
+class KeyDial:
+    """A dial of the car as the System UI has it in the emulator: the keys that its stand-in reads in the guest (ivx-hmi
+    dials/README.md), one for back, one for forward and one for a press. It has no face, so there is no state to show."""
+    KEYS = {"left": ("f1", "f2", "f3"), "right": ("f5", "f6", "f7")}
+    GAP = 0.03                     # seconds between two notches: the guest is asked for its keys every few milliseconds
+
+    def __init__(self, side, press_keys):
+        self.side, self.press_keys, self.lock = side, press_keys, threading.Lock()     # press_keys(qcode, down)
+
+    def _keys(self, *events):
+        try:
+            for key, down in events:
+                self.press_keys(key, down)
+            return True
+        except Exception:  # noqa: BLE001 - no guest: a turn is for nothing, and is said to be not accepted
+            return False
+
+    def turn(self, n):
+        key = self.KEYS[self.side][2 if n > 0 else 0]
+        with self.lock:
+            for _ in range(abs(n)):
+                if not self._keys((key, True), (key, False)):
+                    return False
+                time.sleep(self.GAP)
+        return True
+
+    def press(self):
+        return self._keys((self.KEYS[self.side][1], True))
+
+    def release(self):
+        return self._keys((self.KEYS[self.side][1], False))
+
+    def set_plugged(self, on):
+        return self.state()
+
+    def state(self):
+        return {"side": self.side, "plugged": True, "connected": True, "standby": False, "ring": [], "haptics": 0, "icons": [],
+                "text": dict.fromkeys(("label", "value", "unit", "sub", "icon"), ""), "face": None}
+
+
 class Emulator(pbg.EmulatorServicer):
     def __init__(self, cfg: VmConfig):
         self.trace = Trace()
+        self.starter = None        # who starts (fresh=…) and restarts the guest instead of Vm: a window, which has more to do
+        self.restarter = None
+        self._ssh = (0.0, False)
         self.vm = Vm(cfg, self.trace.emit)
         self.dials = {}
         for side, port in cfg.dial_ports.items():
@@ -119,7 +163,9 @@ class Emulator(pbg.EmulatorServicer):
                 self.trace.emit("dial." + side, next(iter(what), "change"), what)
             self.dials[side] = DialDevice(side, port, log=lambda m, s=side: self.trace.emit("dial." + s, "log", {"text": m}),
                                           on_change=changed).start()
-        self.gateway = FlexGateway(cfg.flexgw_port, self.trace.emit)
+        for side in SIDES.values():
+            self.dials.setdefault(side, KeyDial(side, self.vm.key))
+        self.gateway = FlexGateway(cfg.flexgw_port, self.trace.emit, path=cfg.flexgw_path or None)
         self.vm.qmp_listeners.append(self.gateway.on_qmp)
         self.vss = Vss(self.vm, port=next((h for h, g in cfg.forwards.items() if g == 55555), 15555))
         self.last_error = ""
@@ -131,10 +177,18 @@ class Emulator(pbg.EmulatorServicer):
         return self.dials[side]
 
     # ---- status / VM ---------------------------------------------------------------
+    def guest_ssh(self):
+        """Asked every second by whoever shows it, and answered from what was seen in the last ten once it was there."""
+        when, ready = self._ssh
+        if not ready or self.vm.state != "running" or time.monotonic() - when > 10:
+            ready = self.vm.ssh_ready()
+            self._ssh = (time.monotonic(), ready)
+        return ready
+
     def status(self):
         v = self.vm
         return pb.Status(state=VM_STATES[v.state], pid=v.proc.pid if v.proc and v.proc.poll() is None else 0,
-                         guest_ssh=v.ssh_ready(), image=v.cfg.image, overlay=v.cfg.overlay,
+                         guest_ssh=self.guest_ssh(), image=v.cfg.image, overlay=v.cfg.overlay,
                          error=self.last_error, dials=[dial_msg(d.state()) for d in self.dials.values()],
                          recording=self.trace.rec is not None, recording_path=self.trace.rec_path,
                          gateway=self.gateway_msg())
@@ -144,9 +198,9 @@ class Emulator(pbg.EmulatorServicer):
 
     def SetVm(self, req, ctx):
         self.last_error = ""
-        actions = {pb.VM_START: lambda: self.vm.start(fresh=req.fresh), pb.VM_STOP: self.vm.stop,
+        actions = {pb.VM_START: lambda: (self.starter or self.vm.start)(fresh=req.fresh), pb.VM_STOP: self.vm.stop,
                    pb.VM_PAUSE: self.vm.pause, pb.VM_RESUME: self.vm.resume,
-                   pb.VM_RESET: self.vm.reset, pb.VM_POWERDOWN: self.vm.powerdown}
+                   pb.VM_RESET: self.restarter or self.vm.reset, pb.VM_POWERDOWN: self.vm.powerdown}
         act = actions.get(req.command)
         if not act:
             ctx.abort(grpc.StatusCode.INVALID_ARGUMENT, "unknown VM command")
@@ -339,10 +393,16 @@ class Emulator(pbg.EmulatorServicer):
 
 
 def serve(listen=DEFAULT_LISTEN, cfg=None, start=False, block=True, console=DEFAULT_CONSOLE):
+    """listen: HOST:PORT, or unix:FILE for this user alone"""
     emu = Emulator(cfg or VmConfig())
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     pbg.add_EmulatorServicer_to_server(emu, server)
+    if listen.startswith("unix:"):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(listen[5:])
     server.add_insecure_port(listen)
+    if listen.startswith("unix:"):
+        os.chmod(listen[5:], 0o600)
     server.start()
     emu.trace.emit("control", "listening", {"address": listen})
     if console:

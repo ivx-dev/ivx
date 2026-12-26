@@ -75,7 +75,10 @@ class Rpc:
                     for ev in self.stub.StreamEvents(pb.StreamRequest(replay=True)):
                         self.bridge.event.emit(ev)
                 except grpc.RpcError as e:
-                    self.bridge.link.emit(False, e.details() or str(e.code()))
+                    try:
+                        self.bridge.link.emit(False, e.details() or str(e.code()))
+                    except RuntimeError:         # the window is gone
+                        return
                 threading.Event().wait(1.0)
         threading.Thread(target=run, daemon=True).start()
 
@@ -1202,9 +1205,9 @@ class Panel(QMainWindow):
         self.vm_page, self.dials = VmPage(self.rpc), DialsPage(self.rpc)
         self.guest, self.trace = GuestPage(self.rpc), TracePage(self.rpc)
         self.car = CarDataPage(self.veh)
+        tabs.addTab(LocationPage(self.veh), "Location && motion")
         tabs.addTab(self.car, "Car data")
         tabs.addTab(SteeringWheelPage(self.veh), "Steering wheel")
-        tabs.addTab(LocationPage(self.veh), "Location && motion")
         tabs.addTab(VssPage(self.rpc, self.veh), "VSS")
         self.can = CanPage(self.rpc)
         tabs.addTab(self.can, "CAN mapper")

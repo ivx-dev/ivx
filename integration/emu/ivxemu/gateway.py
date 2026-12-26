@@ -25,6 +25,8 @@ STATE_KEYS = ("feed", "period_ms", "published", "errors", "last_error", "broker"
 
 
 class FlexGateway:
+    BROKER_AGAIN = 1.0                   # seconds
+
     def __init__(self, port, emit, host="127.0.0.1", path=None, dial=None, restore=True):
         """path: a socket file instead of the port, for a guest of its own. dial: (host, port) of a stand-in that listens
         itself (its --listen): beside a Databroker on a developer's machine, or on a rig. restore False: what the stand-in
@@ -157,7 +159,18 @@ class FlexGateway:
             p[0].set()
 
     def _restore(self, hello):
-        """A stand-in that (re)started publishes nothing: put back what the emulator had set."""
+        """A stand-in that (re)started publishes nothing: put back what the emulator had set. As the guest starts it is there
+        before the Databroker, and until it has the Databroker's catalog every path is unknown to it: that is waited for."""
+        conn = self.conn
+        ready = lambda broker: broker.get("connected", True) and broker.get("leaves", 1)
+        while not ready(hello.get("broker") or {}):
+            time.sleep(self.BROKER_AGAIN)
+            if self.closed or self.conn is not conn:
+                return                   # the next one's hello comes here too
+            try:
+                hello = self.request({"op": "hello"})
+            except GatewayDown:
+                pass
         try:
             if hello.get("feed") != self.feed or hello.get("period_ms") != self.period_ms:
                 self.request({"op": "feed", "on": self.feed, "period_ms": self.period_ms})

@@ -13,7 +13,8 @@ AT = "Vehicle.CurrentLocation.Latitude"
 
 
 class Guest:
-    def __init__(self, port, protocol):
+    def __init__(self, port, protocol, broker=()):
+        self.broker = list(broker)       # what it says of the Databroker, one hello after the other, and the last for good
         self.sock = socket.create_connection(("127.0.0.1", port))
         self.protocol, self.asked = protocol, []
         threading.Thread(target=self._serve, daemon=True).start()
@@ -25,6 +26,8 @@ class Guest:
                 self.asked.append(m)
                 out = {"op": "hello" if m["op"] == "hello" else "ack", "seq": m["seq"], "protocol": self.protocol,
                        "feed": True, "period_ms": 100, "accepted": m.get("values", {})}
+                if m["op"] == "hello" and self.broker:
+                    out["broker"] = self.broker.pop(0) if len(self.broker) > 1 else self.broker[0]
                 self.sock.sendall((json.dumps(out) + "\n").encode())
         except OSError:
             pass
@@ -38,8 +41,8 @@ class Link(unittest.TestCase):
         self.gateway = FlexGateway(self.port, lambda *a: self.said.append(a))
         self.addCleanup(self.gateway.srv.close)
 
-    def guest(self, protocol):
-        g = Guest(self.port, protocol)
+    def guest(self, protocol, **kw):
+        g = Guest(self.port, protocol, **kw)
         self.addCleanup(g.sock.close)
         for _ in range(250):
             if self.gateway.connected():
@@ -57,6 +60,20 @@ class Link(unittest.TestCase):
         self.assertEqual(self.gateway.desired_vss, {})   # or a stand-in that restarts would be given an old place for ever
         self.assertTrue(self.said)
         self.assertNotIn("42.5", repr(self.said))
+
+    def test_what_is_wanted_is_said_when_the_databroker_is_there_and_not_before(self):
+        """A guest that starts has its stand-in before its Databroker: what it was told then was unknown to it, and lost."""
+        self.gateway.BROKER_AGAIN = 0.05
+        self.gateway.desired_vss[AT] = 1.25
+        away, there = {"connected": False, "leaves": 0}, {"connected": True, "leaves": 1291}
+        g = self.guest(3, broker=(away, away, {"connected": True, "leaves": 0}, there))
+        for _ in range(100):
+            if any(m["op"] == "vss" for m in g.asked):
+                break
+            threading.Event().wait(0.02)
+        ops = [m["op"] for m in g.asked]
+        self.assertGreaterEqual(ops[:ops.index("vss")].count("hello"), 4)
+        self.assertEqual(g.asked[ops.index("vss")]["values"], {AT: 1.25})
 
     def test_no_link_is_not_an_old_image(self):
         with self.assertRaisesRegex(GatewayDown, "not connected"):

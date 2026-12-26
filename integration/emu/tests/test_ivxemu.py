@@ -79,13 +79,13 @@ class Demo(unittest.TestCase):
 
     def test_window_speaker_and_microphone(self):
         line = self.line(sound=True)
-        for part in ("-enable-kvm", "gtk,gl=on", "virtio-vga-gl", "-audiodev pa,", "hda-output", "/images/bzImage"):
+        for part in ("-enable-kvm", "-display egl-headless", "-vnc unix:", "virtio-vga-gl", "-audiodev pa,", "hda-output", "/images/bzImage"):
             self.assertIn(part, line)
         self.assertNotIn("wav", line)
         self.assertIn("out.mixing-engine=off", line)    # QEMU's mixer makes the sound jump
         self.assertNotIn("hda-duplex", line)
         self.assertIn("hda-duplex", self.line(mic=True))
-        self.assertIn("full-screen=on", self.line(full_screen=True))
+        self.assertNotIn("gtk", line)                   # QEMU opens no window of its own beside ours
         self.assertIn("tcg", self.line(tcg=True))
         self.assertNotIn("-enable-kvm", self.line(tcg=True))
 
@@ -184,7 +184,7 @@ class Demo(unittest.TestCase):
         with mock.patch.dict(os.environ, env), mock.patch.object(demo, "PORT", port), \
              mock.patch.object(demo, "RUN", pathlib.Path(run or f"{home}/demo-run")), \
              mock.patch.object(demo, "place", lambda *a, **k: place(*a, **{**k, "local_env": pathlib.Path("/nowhere")})), \
-             mock.patch.object(demo, "start", return_value="") as start, mock.patch.object(demo, "stop") as stop, \
+             mock.patch.object(demo, "open_window", return_value="") as start, mock.patch.object(demo, "stop") as stop, \
              mock.patch.object(demo.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = demo.main(list(argv))

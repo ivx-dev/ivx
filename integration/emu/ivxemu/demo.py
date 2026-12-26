@@ -1,6 +1,7 @@
 """ivxemu.demo: the IVX image in a window, to show it to a person. One command starts it, one ends it.
 
-    integration/emu/demo start [--image X.wic.vmdk] [--full-screen]
+    integration/emu/demo start [--image X.wic.vmdk] [--full-screen]     the emulator's window (ivxemu/window.py), and the guest in it
+    integration/emu/demo window         the window again, to a guest that runs without one (start --headless)
     integration/emu/demo key [< FILE]   Nina's key: typed or pasted here, not shown, kept in the guest only
     integration/emu/demo say "..."      a sentence to Nina, typed: when speaking does not work
     integration/emu/demo crash          the radio's process is killed: it comes back by itself
@@ -16,7 +17,7 @@ With nothing set this is the owner's guest. Not typed at a terminal, start and s
 sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own.
 
 A guest of its own beside the shared emulator: own run directory, own ports, from the image as it was built
-(a cold start each time). The window takes the mouse as a finger; the owner's
+(a cold start each time). The window takes the mouse as a finger, and closing it ends the guest; the owner's
 guest is heard on this machine's speaker and hears the room by its microphone, unless --no-mic. Any other guest is
 silent unless --sound, and deaf unless --mic; PULSE_SINK and PULSE_SOURCE in the environment name other devices than
 the desk's, and a guest with a PULSE_SINK has its sound there. stop ends the guest and removes what start made.
@@ -25,10 +26,12 @@ its kernel's command line, unless --update-client (a guest that is to take an up
 
 The image and its kernel (bzImage-qemux86-64.bin in the same folder) are --image, or IVXEMU_DEMO_IMAGE in the
 environment or in local.env. --tcg runs without KVM and --headless without a window: to try it, not to show it.
+The window needs PySide6 and gRPC (requirements.txt): a Python that has them, or, the first time, one made for it.
 """
 import argparse
 import fcntl
 import getpass
+import json
 import os
 import pathlib
 import shlex
@@ -36,8 +39,10 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import types
+from dataclasses import asdict
 
 from ivxemu import drive, pki, player
 from ivxemu.places import place
@@ -72,18 +77,17 @@ def maps_disk(named=""):
     return str(kept.resolve()) if kept.exists() else ""
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False, update_client=False, maps=""):
-    # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
-    # follows the guest's picture, 1:1. Only a full screen scales.
-    size = "zoom-to-fit=on,full-screen=on" if full_screen else "zoom-to-fit=off"
-    display = "none" if headless else f"gtk,gl=on,{size},window-close=off"
+def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, update_client=False, maps=""):
+    # No window of QEMU's own: ours draws the guest's screen. egl-headless keeps the graphics card for the guest all the same.
+    display = "none" if headless else "egl-headless"
     quiet = {} if owners(run) or update_client else {"append": VmConfig.append + QUIET}
     return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"), **quiet,
-                    run_dir=str(run), display=display, gpu="virtio-vga" if headless else "virtio-vga-gl",
+                    run_dir=str(run), display=display, window=True, gpu="virtio-vga" if headless else "virtio-vga-gl",
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, mic=mic,
-                    # Every guest that dials a port finds whoever listens there. The owner's goes on as it was, and nobody
-                    # listens there; another one has its gateway's host end in its own run directory.
-                    flexgw_path="" if owners(run) else str(pathlib.Path(run) / "gw.sock"),
+                    # Every guest that dials a port finds whoever listens there: each has its gateway's host end in its own
+                    # run directory. The owner's has it for its window, which is the car there; without one it goes on as it was,
+                    # and nobody listens at its port.
+                    flexgw_path="" if owners(run) and headless else str(pathlib.Path(run) / "gw.sock"),
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
                     accel="tcg" if tcg else "kvm", maps=str(maps))
 
@@ -154,6 +158,11 @@ def car_command(state):
     return f"sed -i 's/^car .*/car {state}/' {CAR} && grep '^car {state}$' {CAR}"
 
 
+def ask_command(words):
+    """A sentence to Nina, in the guest."""
+    return f"{ASK} -ask {shlex.quote(words)}"
+
+
 def say_car(cfg, state):
     r = subprocess.run([*ssh(cfg), car_command(state)], stdout=subprocess.DEVNULL)
     if r.returncode:
@@ -186,7 +195,9 @@ def wait(what, true, seconds, vm):
         time.sleep(0.5)
 
 
-def start(cfg):
+def start(cfg, vm=None, said=None, fresh=True):
+    """The guest as a person is to find it. vm: the one that its window made for it; said: who hears how far it is; not fresh: with the
+    disk it had, as a car that is switched on again."""
     run = pathlib.Path(cfg.run_dir)
     if running(run):
         return "the demo runs already"
@@ -200,13 +211,13 @@ def start(cfg):
             raise RuntimeError(f"port {cfg.ssh_port} is taken: another demo runs, started from elsewhere")
     slow = 6 if cfg.accel == "tcg" else 1
     t0 = time.monotonic()
-    said = lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True)
-    vm = Vm(cfg, lambda *event: None)
-    vm.start(fresh=True)
+    said = said or (lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True))
+    vm = vm or Vm(cfg, lambda *event: None)
+    vm.start(fresh=fresh)
     (run / "pid").write_text(str(vm.proc.pid))
     try:
         said("the guest starts")
-        wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 60 * slow, vm)
+        wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 180 * slow, vm)       # 46 s with the machine at twice its cores
         if QUIET in cfg.append and not ok_now(vm, f"! systemctl is-active -q {' '.join(UPDATE_CLIENT)}"):
             vm.exec(f"systemctl stop {' '.join(UPDATE_CLIENT)}; systemctl mask --runtime {' '.join(UPDATE_CLIENT)}")
             said("its update client ran, though masked: stopped now")
@@ -233,9 +244,71 @@ def start(cfg):
                  "Nina is there. She talks once she has her key: demo key")
         said("Ready.")
     except BaseException:
-        stop(run)
+        end_guest(run)
         raise
     return ""
+
+
+# ---- its window -----------------------------------------------------------------------
+
+WINDOWS = ("window.pid", "control.sock", "gw.sock", "kuksa-ca.pem")     # what the window has in the run directory, beside its log
+NEEDS = "import PySide6.QtWidgets, PySide6.QtSvg, grpc, google.protobuf"
+
+
+def window_python(make=True):
+    """A Python that has what the window needs: this one, .venv beside this package, or one of its own, made once."""
+    own = place("IVXEMU_VENV", "venv")
+    emu = pathlib.Path(__file__).resolve().parent.parent
+    for python in (sys.executable, emu / ".venv/bin/python", own / "bin/python"):
+        if os.path.exists(python) and subprocess.run([python, "-c", NEEDS], capture_output=True).returncode == 0:
+            return str(python)
+    if not make:
+        return ""
+    print(f"The window's Python is made, once, in {own}: some 350 MB, from the network", flush=True)
+    subprocess.run([sys.executable, "-m", "venv", str(own)], check=True)
+    subprocess.run([str(own / "bin/python"), "-m", "pip", "install", "-q", "-r", str(emu / "requirements.txt")], check=True)
+    return str(own / "bin/python")
+
+
+def window_pid(run=RUN):
+    """The process of the guest's window, or 0. A number that another process has by now is not it."""
+    try:
+        pid = int((run / "window.pid").read_text())
+        line = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except (OSError, ValueError):
+        return 0
+    return pid if b"ivxemu.window" in line else 0
+
+
+def open_window(cfg, *words):
+    """The window's process is one for itself and stays when this command is done, which is when the guest is ready."""
+    run = pathlib.Path(cfg.run_dir)
+    if window_pid(run):
+        raise RuntimeError("its window is open already")
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or os.environ.get("QT_QPA_PLATFORM")):
+        raise RuntimeError("no display here to open a window on: demo start --headless")
+    python = window_python()
+    run.mkdir(parents=True, exist_ok=True)
+    out, into = os.pipe()
+    with open(run / "window.log", "w") as log:
+        window = subprocess.Popen([python, "-B", "-m", "ivxemu.window", "--config", json.dumps(asdict(cfg)), "--said", str(into), *words],
+                                  cwd=pathlib.Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                  pass_fds=(into,), start_new_session=True)
+    os.close(into)
+    threading.Thread(target=window.wait, daemon=True).start()
+    try:
+        with os.fdopen(out) as said:
+            for line in said:
+                word, _, text = line.rstrip("\n").partition(" ")
+                if word == "ready":
+                    return "" if not text else text
+                if word == "failed":
+                    raise RuntimeError(text)
+                print(text, flush=True)
+    except KeyboardInterrupt:
+        window.terminate()
+        raise
+    raise RuntimeError(f"the window closed: {(run / 'window.log').read_text(errors='replace').strip()[-600:] or 'by hand'}")
 
 
 def core_stays(vm, seconds, stays=6):
@@ -276,6 +349,24 @@ def dial(side, move, times=1, gap=0.12, run=RUN):
 
 
 def stop(run=RUN):
+    """The guest ends, and its window with it."""
+    window, pid = window_pid(run), running(run)
+    if window and window != os.getpid():
+        os.kill(window, signal.SIGTERM)          # it ends its guest as when it is closed by hand
+        end = time.monotonic() + 20
+        while window_pid(run) and time.monotonic() < end:
+            time.sleep(0.1)
+        if window_pid(run):
+            os.kill(window, signal.SIGKILL)
+    end_guest(run)
+    for name in (*WINDOWS, "window.log"):
+        (run / name).unlink(missing_ok=True)
+    if run.is_dir() and not any(run.iterdir()):
+        run.rmdir()
+    return bool(pid)
+
+
+def end_guest(run=RUN):
     pid = running(run)
     try:
         player.end(run)
@@ -294,8 +385,10 @@ def stop(run=RUN):
         if running(run):
             os.kill(pid, signal.SIGKILL)
     # Only what start made: a directory that holds anything else stays.
-    for name in ("disk.qcow2", "qmp.sock", "serial.log", "qemu.log", "pid", *player.FILES):
-        (run / name).unlink(missing_ok=True)
+    kept = WINDOWS if window_pid(run) else ()       # its window goes on, and starts a guest again
+    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", *player.FILES, *WINDOWS):
+        if name not in kept:
+            (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):
         run.rmdir()
     return bool(pid)
@@ -327,6 +420,8 @@ def play(a):
                 raise drive.Refused("nothing plays")
         elif not running():
             raise drive.Refused("it does not run: demo start")
+        elif window_pid():
+            raise drive.Refused("this guest has a window, and the window has the car: play the file there (Extended controls, Location)")
         else:
             made = player.make(a)             # what is wrong with the files is said before anything is touched
             player.Player(None, made[0], None, made[1], a.rate)
@@ -384,6 +479,8 @@ def main(argv=None):
     say = sub.add_parser("say")
     say.add_argument("text")
     sub.add_parser("status")
+    w = sub.add_parser("window")
+    w.add_argument("--full-screen", action="store_true")
     e = sub.add_parser("stop")
     for command in (s, e):
         command.add_argument("--owner", action="store_true", help="the owner's guest is meant, though no person types this")
@@ -416,7 +513,7 @@ def main(argv=None):
             return 0
         cfg = config("")
         if a.cmd == "say":
-            return subprocess.run([*ssh(cfg), f"{ASK} -ask {shlex.quote(a.text)}"]).returncode
+            return subprocess.run([*ssh(cfg), ask_command(a.text)]).returncode
         if a.cmd == "crash":
             return subprocess.run([*ssh(cfg), "kill -9 $(pidof web_radio) && echo the radio was killed"]).returncode
         if a.cmd == "car":
@@ -439,12 +536,22 @@ def main(argv=None):
     elif a.cmd == "status":
         print("runs" if running() else "does not run")
         return 0 if running() else 3
+    elif a.cmd == "window":
+        try:
+            if not running():
+                raise RuntimeError("it does not run: demo start")
+            if not (RUN / "screen.sock").exists():
+                raise RuntimeError("this guest was started without a screen for our window: start it anew")
+            print(open_window(config(""), "--attach", *["--full-screen"] * a.full_screen))
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print(f"demo: {e}", file=sys.stderr)
+            return 1
     else:
         try:
-            print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
-                               sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")),
-                               full_screen=a.full_screen, update_client=a.update_client,
-                               maps=maps_disk(a.maps))))
+            cfg = config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
+                         sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
+                         maps=maps_disk(a.maps))
+            print(start(cfg) if a.headless else open_window(cfg, *["--full-screen"] * a.full_screen))
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1

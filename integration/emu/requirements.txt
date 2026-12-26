@@ -1,0 +1,4 @@
+PySide6-Essentials==6.12.1
+grpcio>=1.66
+protobuf>=5.28.1,<6
+kuksa-client

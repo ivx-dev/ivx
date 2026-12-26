@@ -1,4 +1,41 @@
-# ivx-emu: the IVX emulator's control service, panel and test library
+# ivx-emu: the IVX emulator's window, control service and test library
+
+## For who tests the car's screen: the emulator's window
+
+    ./demo start          # in integration/emu: the window, the guest in it, the maps' disk of this machine, a simulated car in Cluj-Napoca
+    ./demo stop           # or close the window: the guest ends with it, and what was in it
+
+![The window: the car's screen, and the toolbar with both dials at its side](window.jpg)
+
+The window is there at once and says how far the guest is; `Ready.` comes after one to three minutes, by the machine's load.
+The first time the command makes a Python with what the window needs (`requirements.txt`, some 350 MB, once).
+
+| | |
+|---|---|
+| the car's screen | the mouse is a finger. Click it once and what you type goes there; no button of the toolbar takes the keyboard away. **Ctrl and a drag** is two fingers. Make the window larger and the picture grows with it |
+| power, restart | off and on (its disk is kept; after a second press the power is cut), and again |
+| the two loudspeakers | the volume in the car, which is the left dial turned (in a page that has asked for both dials, the page's) |
+| the loudspeaker struck out | this machine does not play the car's sound; grey when it never does |
+| the camera | a picture of the car's screen, into `~/Pictures/ivx-emu` |
+| ← → | the pane at the left one size smaller or larger, as by two fingers. For nothing while no pane is open |
+| Nina | a sentence to her, typed |
+| ⋯ | the extended controls: Location, the car's data, the steering wheel, VSS, the guest, the trace |
+| **Left**, **Right** | the car's dials: the mouse wheel over one, or a drag round it, turns it; a click presses it. Or its three buttons: back, press, forward |
+| the last lines | whether the car's computer runs, and whether the simulated car stands or drives |
+
+`./demo start --headless` runs a guest without a window; `./demo window` puts the window to it later, and closing that one leaves the
+guest. A guest that was started with QEMU's own window, before 26 December 2026, cannot be taken over.
+
+How it is made: `window.py` (PySide6) is one process with the toolbar, the extended controls and the control service (on a socket
+file in the run directory, on no port). QEMU has no window: `-display egl-headless` leaves it the graphics card, and `rfb.py` takes the
+picture from its VNC server, on a socket file too. QEMU 6.2 gives a picture every 30 ms at most. Measured on 26 December 2026
+(1280x400, a load of 25 to 50 on 32 cores): 33 pictures a second drawn, 59 ms from the end of a click to the changed picture on the
+window (median of 20, 79 the worst).
+
+The icons are Google's Material icons (Apache-2.0, `icons/LICENSE`). Of the Android Emulator only the manner was taken: its toolbar's
+source (`tool-window.cpp`) is GPL-2.0, not Apache-2.0, so no line of it is here.
+
+## The service and its older toolbar
 
 Modelled on the Android Emulator: the guest display is QEMU's own window, with a narrow
 toolbar docked beside it and an extended-controls window behind its "⋯" button (signals
@@ -33,10 +70,11 @@ the toolbar follows the guest's window with `xdotool` (X11).
   console display: one size/refresh for the virtio-gpu and the kernel mode, the same
   numbers as the image's `IVX_DISPLAY_*` (meta-ivx-emu weston-ini-conf).
 - `demo.py`: the image in a window with this machine's speaker and microphone, to show it to a
-  person: `integration/emu/demo start | key | say | crash | status | stop`, a guest of its own, each time a cold start.
+  person: `integration/emu/demo start | window | key | say | crash | status | stop`, a guest of its own, each time a cold start.
   **Agents and scripts:** with nothing set it is the owner's guest, and `stop` deletes what is in it, Nina's key too. Set
   both `IVXEMU_DEMO_RUN` (a run directory of your own) and `IVXEMU_DEMO_PORT` (not 2272) for every call. Without them
   `start` and `stop` refuse unless typed at a terminal or given `--owner`, which is for who acts on the owner's word.
+- `window.py`, `rfb.py`, `keys.py`: the emulator's window, above.
 - `godwit.py`: an emulated Godwit dial (USB HID 303a:4005 over usb-redir).
 - `service.py`: the service; `client.py`: the test library;
   `console.py`: the text console.
