@@ -34,9 +34,9 @@ def test_base_packages(emu):
     assert sh(emu, "getcap /opt/theia/bin/supervisor") .endswith("cap_net_admin,cap_sys_nice=eip")
     assert sh(emu, "systemctl is-active etcd") == "active"
     assert sh(emu, "readlink /opt/theia/current").startswith("releases/runtime-")
-    # Mender's own (directory, single-file, rootfs-image) and ours.
-    assert {"rpm", "theia-release", "theia-swp"} <= \
-        set(sh(emu, "ls /usr/share/mender/modules/v3").split())
+    # Mender's own directory and single-file, and ours. None that lays one package alone, or a whole base: neither has a way back.
+    has = set(sh(emu, "ls /usr/share/mender/modules/v3").split())
+    assert {"ivx-bundle", "theia-release", "theia-swp"} <= has and not {"rpm", "rootfs-image"} & has, has
 
 
 def test_provision_starts_the_base(emu):

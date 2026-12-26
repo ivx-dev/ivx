@@ -176,12 +176,12 @@ and certificate, the server's address and certificate) and removes it. The unit 
 address. `--server` is this machine's address as the unit sees it. Packs stay in `IVXEMU_UNITS` (default `units/`, 0700): the same
 name gives the same pack, so a card written again is the same unit. They hold private keys, as does an image with one in it.
 
-A side package (an rpm, here the AGL launcher without homescreen) goes through the agent:
+The application comes as a bundle (meta-ivx-emu's `ivx-bundle`; `ivx-bundle-list` writes its list, for a whole one or for one
+with only the packages that changed). A single package cannot be sent: it would have no way back.
 
-    mender-artifact write module-image -T rpm --compatible-types ivx-emu \
-        -n ivx-side-launcher-1.0-ivx1 -f launcher-1.0-ivx1.corei7_64.rpm -o launcher.mender
-    .venv/bin/python -m ivxemu.fleet upload launcher.mender
-    .venv/bin/python -m ivxemu.fleet deploy ivx-side-launcher-1.0-ivx1 <device id>
+    mender-artifact write module-image -T ivx-bundle --compatible-types ivx-emu -n NAME -f NAME/bundle -f NAME/ivx-system-ui.rpm ... -o NAME.mender
+    .venv/bin/python -m ivxemu.fleet upload NAME.mender
+    .venv/bin/python -m ivxemu.fleet deploy NAME <device id>
 
 The server is Mender OSS from ground-station's `mender/server/up.sh` at https://localhost
 (docker.mender.io; the guest reaches it at 10.0.2.2); the admin token comes from
