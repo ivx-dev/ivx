@@ -54,6 +54,7 @@ plugins:
   - {id: 24, name: car-manual, prefix: manual, package: system.car_manual}     # ivx-manual-plugin, a repository of its own
   - {id: 25, name: cabin-management, prefix: cabin, package: system.cabin_management}     # "Cabin" on the screen; id 2 is her rules and another thing
   - {id: 26, name: nina-question, prefix: question, package: system.nina_question}     # her question to the person, as a card of the shell; ivx-controller, 25 December 2026
+  - {id: 27, name: google, prefix: google, package: system.google}     # the person's Google account in the car: the sign-in, what is read with it; ivx-hmi plugins/google
   # From 65001 on: plugins that exist in tests only and are never installed.
   - {id: 65001, name: counter, prefix: counter, package: system.counter}  # ivx-hmi tests/plugins/counter
   - {id: 65002, name: test-air, prefix: air, package: system.test_air}  # ivx-hmi tests/plugins/test_air, nina-car testthings/test-air
