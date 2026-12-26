@@ -233,7 +233,8 @@ def start(cfg, vm=None, said=None, fresh=True):
     said = said or (lambda text: print(f"{time.monotonic() - t0:5.0f} s  {text}", flush=True))
     vm = vm or Vm(cfg, lambda *event: None)
     if fresh:
-        (run / software.LAID).unlink(missing_ok=True)       # first: a disk without it is not gone on with
+        for name in (software.LAID, software.LOG):          # first: a disk without the mark is not gone on with
+            (run / name).unlink(missing_ok=True)
     vm.start(fresh=fresh)
     (run / "pid").write_text(str(vm.proc.pid))
     (run / "guest.json").write_text(json.dumps(asdict(cfg)))
@@ -246,7 +247,14 @@ def start(cfg, vm=None, said=None, fresh=True):
         pki.provision(Guest(vm))
         said("it has its identity, Theia starts")
         if cfg.bundle and fresh:
-            software.lay(cfg, ssh(cfg), said)
+            try:
+                software.lay(cfg, ssh(cfg), said)
+            except RuntimeError as e:
+                if not is_empty(cfg):
+                    raise
+                if not (run / software.LOG).exists():           # it failed before the module was asked
+                    (run / software.LOG).write_text(f"{e}\n")
+                return EMPTY.format(software.why_not(run))      # the disk is not marked: the next start lays it on a new one
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
         wait("Home", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'home shown'"), 60 * slow, vm)
         said("Home is on the screen")
@@ -347,6 +355,19 @@ def open_window(cfg, *words):
 def has_laid(cfg):
     got = software.laid(cfg.run_dir)
     return bool(got) and (got["image"], got["bundle"]) == (cfg.image, cfg.bundle)
+
+
+EMPTY = ("The software could not be installed ({}). The car runs empty, without any software of ours. "
+         "Try again: demo stop, then demo start.")
+
+
+def is_empty(cfg):
+    """Whether the guest itself says that nothing of a bundle is in it: its module's state, and rpm. No answer is no."""
+    try:
+        said = sh(cfg, f"cat {software.STATE}; LC_ALL=C rpm -q ivx-system-ui 2>&1")[1].splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "current nothing" in said and "package ivx-system-ui is not installed" in said
 
 
 def settle(cfg):
@@ -462,8 +483,8 @@ def end_guest(run=RUN):
     # Only what start made: a directory that holds anything else stays.
     kept = WINDOWS if window_pid(run) else ()       # its window goes on, and starts a guest again
     if software.laid(run):
-        kept = (*kept, "disk.qcow2", software.LAID, software.LOG)
-    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", software.LAID, software.LOG, *player.FILES, *WINDOWS):
+        kept = (*kept, "disk.qcow2", software.LAID)
+    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", software.LAID, *player.FILES, *WINDOWS):
         if name not in kept:
             (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):

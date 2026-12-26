@@ -516,7 +516,10 @@ class Window(QWidget):
         else:
             self.told("ready", note)
             self.rpc.away(self.car_is)
-            self.pass_by(note or "Ready.")
+            if note.startswith(demo.EMPTY[:20]):
+                self.screen_.say(note)                          # it stays: nothing else is on that screen
+            else:
+                self.pass_by(note or "Ready.")
 
     def car_is(self):
         """What the guest is told of the car. A drive that ended with its guest or its window left "driving": it stands now."""

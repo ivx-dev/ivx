@@ -40,7 +40,8 @@ guest. A guest that was started with QEMU's own window, before 26 December 2026,
 **Which software it is** is said in the first line of `start` and in the window's title. An image is a base without the application, and
 the application is a bundle for it (`software.py`). `start` takes the newest whole bundle, `first-STAMP`, and the base with its stamp, else the newest
 base with its Theia; it is laid by the unit's own update module from a file, with no server, and committed. A disk whose bundle was not laid to its
-end is not gone on with. The bundles up to first-20261226101427 are held back, since the last one's Navigation crashes when its window is made wider: until there is a newer one, the newest whole image starts, as it was built each
+end is not gone on with. When the module takes a bundle out again or refuses it, the guest goes on empty and `start` says why in one line; all the module said is
+in `bundle.log` in the run directory. The bundles up to first-20261226101427 are held back, since the last one's Navigation crashes when its window is made wider: until there is a newer one, the newest whole image starts, as it was built each
 time. A newer bundle than the disk has is said at the start and not laid by itself. The folders are `IVXEMU_IMAGES` and `IVXEMU_BUNDLES`
 (`places.py`). With software that has no wake word (package `nina-wake`) the microphone is off, and `start` says so: Nina would listen to the room all the time.
 

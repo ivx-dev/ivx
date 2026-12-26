@@ -129,6 +129,15 @@ def hears_her_name(image, one=None):
     return WAKE in (one.packages if one else packages(image))
 
 
+def why_not(run):
+    """The module's reason in bundle.log, short: what does not run, or why it was refused."""
+    try:
+        found = re.search(r"(?:does not run|refused): *(.+)", (pathlib.Path(run) / LOG).read_text(errors="replace"))
+    except OSError:
+        found = None
+    return found and found[1].strip(' "')[:80].strip() or f"see {LOG}"
+
+
 # ---- on the guest's disk ---------------------------------------------------------------
 
 def laid(run):

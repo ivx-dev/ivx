@@ -166,6 +166,66 @@ class Software(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "damaged"):
             self.lay()
 
+    # ---- a laying that failed
+    def fails(self, module="ivx-bundle: does not run: ivx-feeds (starts again and again)", state="current nothing\nformer -",
+              rpm="package ivx-system-ui is not installed", answers=True, damaged=False):
+        """demo.start with a module that says no: (what start gave back or raised, what was waited for, whether the guest was ended)."""
+        d = self.bundles / f"first-{NEW}"
+        d = d if d.exists() else self.bundle(NEW)
+        if damaged:
+            (d / f"first-{NEW}.mender").write_bytes(b"cut")
+        cfg = demo.config(self.base(NEW), run=self.run_dir, bundle=d / f"first-{NEW}.mender")
+        cfg.kernel, cfg.ssh_port = "/etc/hostname", 1
+        (self.run_dir / "disk.qcow2").write_text("")
+        (self.run_dir / software.LAID).write_text("of an older disk")
+        waited = []
+
+        def run(command, **k):
+            if "install" in command[-1]:
+                return types.SimpleNamespace(returncode=1, stdout=f'severity=info msg="Update Module output (stderr): {module}" \nInstallation failed\n')
+            return types.SimpleNamespace(returncode=0, stdout="")
+
+        def sh(cfg, script):
+            if not answers:
+                raise demo.subprocess.TimeoutExpired("ssh", 90)
+            return 1, f"{state}\n{rpm}\n"
+        guest = mock.Mock(proc=mock.Mock(pid=2 ** 22 + 1), exec=lambda *a, **k: (0, "", ""))
+        with mock.patch.object(software.subprocess, "run", side_effect=run), mock.patch.object(demo, "sh", sh), \
+                mock.patch.object(demo.pki, "provision"), mock.patch.object(demo, "kvm_problem", return_value=""), \
+                mock.patch.object(demo, "wait", lambda what, *a: waited.append(what)), mock.patch.object(demo, "end_guest") as ended:
+            try:
+                said = demo.start(cfg, guest, lambda text: None, fresh=False)
+            except RuntimeError as e:
+                said = e
+        self.assertEqual(software.laid(self.run_dir), {})
+        self.assertFalse((self.run_dir / software.LAID).exists())       # so the next start makes a new disk
+        self.assertFalse(demo.has_laid(cfg))
+        return said, waited, ended.called
+
+    def test_a_failed_laying_that_left_nothing_goes_on_empty(self):
+        said, waited, ended = self.fails()
+        self.assertEqual((waited, ended), (["ssh"], False))              # not for Home, the radio or Nina
+        self.assertEqual(said, "The software could not be installed (ivx-feeds (starts again and again)). The car runs empty, without any "
+                               "software of ours. Try again: demo stop, then demo start.")
+        self.assertIn("Installation failed", (self.run_dir / software.LOG).read_text())      # all of the module's words
+        demo.stop(self.run_dir)
+        self.assertEqual([f.name for f in self.run_dir.iterdir()], [software.LOG])           # and they outlive the guest
+
+    def test_the_reason_is_the_modules_and_short(self):
+        for module, reason in (("ivx-bundle: refused: it is built for theia 9, this car has 0.3.4", "it is built for theia 9, this car has 0.3.4"),
+                               ("ivx-bundle: does not run:" + " unit" * 40, ("unit " * 16).strip()), ("no space", "see bundle.log")):
+            self.assertIn(f"installed ({reason}). The car", self.fails(module)[0])
+        self.assertIn("installed (see bundle.log)", self.fails(damaged=True)[0])
+        self.assertIn("damaged", (self.run_dir / software.LOG).read_text())
+
+    def test_a_failed_laying_that_left_something_ends_the_guest(self):
+        for left in ({"rpm": "ivx-system-ui-0.1-r0.0.core"}, {"state": f"current first-{NEW}\nformer nothing"}, {"state": ""},
+                     {"rpm": "error: rpmdb: damaged"}, {"answers": False}):
+            said, waited, ended = self.fails(**left)
+            self.assertIsInstance(said, RuntimeError, left)
+            self.assertIn("ivx-feeds", str(said))
+            self.assertEqual((waited, ended), (["ssh"], True))
+
 
 if __name__ == "__main__":
     unittest.main()
