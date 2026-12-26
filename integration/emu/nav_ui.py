@@ -127,6 +127,23 @@ class Nav:
         n.tap(self.g, *xy)
         time.sleep(wait)
 
+    def point(self, xy):
+        """The pointer moved to xy, with no button: nothing is touched."""
+        import socket
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(str(self.g.run / "qmp.sock"))
+        f = s.makefile("rw")
+        f.readline()
+        for c in ({"execute": "qmp_capabilities"},
+                  {"execute": "input-send-event", "arguments": {"events": [
+                      {"type": "abs", "data": {"axis": "x", "value": int(xy[0] * 32767 / 1280)}},
+                      {"type": "abs", "data": {"axis": "y", "value": int(xy[1] * 32767 / 400)}}]}}):
+            f.write(json.dumps(c) + "\n")
+            f.flush()
+            while "return" not in (r := json.loads(f.readline())) and "error" not in r:
+                pass
+        s.close()
+
     def keys(self, text):
         import socket
         s = socket.socket(socket.AF_UNIX)
@@ -144,6 +161,17 @@ class Nav:
             cmd("send-key", {"keys": [{"type": "qcode", "data": ch}]})
             time.sleep(0.08)
         s.close()
+
+    def typed(self, which, grade):
+        """The field holds exactly the letters typed (a tap held too long gives an accented letter: seen 26 December, 'n' gave
+        another letter on the screen's keyboard and results still came). A failed line says counts, not the letters read."""
+        self.point((1275, 395))              # the pointer off the field: over the letters it is read as letters
+        time.sleep(1)
+        got = re.sub(r"[^\w]", "", self.read(self.shot("t"), (190, 12, 190, 40)).lower())
+        same = got == self.word.lower()
+        odd = sum(1 for ch in got if not ch.isascii())
+        self.check(grade, f"the {which} keyboard: the field holds exactly what was typed", same,
+                   f"{len(got)} letters read for {len(self.word)} typed, {odd} not plain")
 
     # --- the test ---
     def run(self, whole=None):
@@ -182,6 +210,7 @@ class Nav:
         if took is not None:
             self.note(f"the screen's keyboard {took:.1f} s after the tap ({self.loads()})")
         self.keys(self.word)
+        self.typed("desk's", 3)
         took, pic, txt = self.until("results", (24, 70, 410, 125), has_km, 30)
         self.keep(pic, "nav-2-desk-keyboard")
         self.check(3, "typed on the desk's keyboard, results come (expected red until ivx-plugin mends it)", took is not None, "no result read in 30 s")
@@ -192,6 +221,7 @@ class Nav:
         # 3. the screen's keyboard
         for ch in self.word:
             self.tap(key_at(ch), 0.15)
+        self.typed("screen's", 2)
         took, pic, txt = self.until("results", (24, 70, 410, 125), has_km, 30)
         self.keep(pic, "nav-3-screen-keyboard")
         self.check(2, "typed on the screen's keyboard, results come", took is not None, "no result read in 30 s")
@@ -312,6 +342,9 @@ def main():
     p.add_argument("--search", required=True, help="the word typed as a destination: a place near the played position (it goes into no record)")
     p.add_argument("--whole", help="the packages of the bundle the guest runs now: build and lay a partial update against it")
     a = p.parse_args()
+    unit = pathlib.Path(os.environ.get("IVX_UNIT_TESTS", ""))
+    if a.whole and not ((unit / "bare.py").is_file() and (unit / "two.py").is_file()):
+        p.error("--whole needs IVX_UNIT_TESTS: meta-ivx-emu's tests/ivx-unit (bare.py, two.py), checked before the guest is touched")
     a.out.mkdir(parents=True, exist_ok=True)
     g = n.Guest(a.port, a.run, a.out)
     nav = Nav(g, a.out, a.search.lower())
