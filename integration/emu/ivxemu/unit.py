@@ -1,13 +1,17 @@
 """ivxemu.unit: a unit's identity, made on this machine before the unit's first start (nobody accepts anything by hand).
 
-    python -m ivxemu.unit make NAME... [--list FILE]     # packs for one unit or for hundreds, known to the Mender server
+    python -m ivxemu.unit make NAME... [--list FILE]     # packs for one unit or for hundreds
     python -m ivxemu.unit make NAME --wifi FOLDER        # and the Wi-Fi of that one board, as its ConnMan kept it
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
+    python -m ivxemu.unit announce NAME --key FILE       # after its first start: the public half of the key that it made itself
 
-A pack is one tar file: the unit's device id (a UUID), its key for Mender's server, its key and certificate for Theia (signed by the
-CA of ivxemu.pki, whose key stays here), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu)
-takes it from the boot partition and removes it. The server is told beforehand (preauthorize) with {"device_id": ...}, as the
-ground station does it, and accepts the unit at its first call.
+A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (signed by the CA of ivxemu.pki, whose key
+stays here), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
+partition and removes it.
+
+The key for Mender's server is NOT in it: the unit makes that one in its security zone at its first start, and it never leaves it. Its
+public half (/security-zone/certs/update.pub) is read from the unit and announced to the server with {"device_id": ...}; the
+server then lets the unit in at its next call. A pack of before that has such a key is made anew without it.
 
 A unit keeps its pack (IVXEMU_UNITS, 0700): the same NAME gives the same pack, so a card written again is the same unit. Two
 cards with one pack that run at once are one unit twice. A pack and an image with one are secrets of this machine. No key is printed.
@@ -44,6 +48,16 @@ def _public(key):
     return pki._openssl("pkey", "-in", str(key), "-pubout").decode()
 
 
+def public_half(text):
+    """The public key in this text as OpenSSL writes it; anything else, and above all a private key, is refused and not repeated."""
+    if "PRIVATE" in text or text.count("-----BEGIN") != 1 or "-----BEGIN PUBLIC KEY-----" not in text:
+        raise ValueError("not one public key (PEM, BEGIN PUBLIC KEY)")
+    try:
+        return pki._openssl("pkey", "-pubin", input=text.encode()).decode()
+    except Exception:
+        raise ValueError("a public key that OpenSSL cannot read") from None
+
+
 def _tar(files):
     """The same bytes for the same files."""
     files = dict(files)
@@ -73,7 +87,6 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             shutil.rmtree(new, ignore_errors=True)
             new.mkdir()
             ident = str(uuid.uuid4())
-            pki._openssl("genpkey", "-algorithm", "ED25519", "-out", str(new / "mender.pem"))
             pki._openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", str(new / "theia.key"))
             csr = pki._openssl("req", "-new", "-key", str(new / "theia.key"), "-subj", f"/O={pki.ORG}/OU=rig/CN={ident}")
             crt = pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir)
@@ -81,7 +94,7 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             (new / "made").write_text(f"{int(time.time())}\n")
             (new / "device-id").write_text(ident + "\n")
             new.rename(d)                                   # whole or not at all
-        files = {n: (d / n).read_bytes() for n in ("device-id", "made", "mender.pem", "theia.key", "theia.crt")}
+        files = {n: (d / n).read_bytes() for n in ("device-id", "made", "theia.key", "theia.crt")}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
         files["theia-ca.crt"] = pki.ensure_ca(pki_dir).read_bytes()
         files["server"] = f"{server} {NAMES}\n".encode()
@@ -121,19 +134,27 @@ def wifi(name, folder, units=UNITS):
     return len(kept)
 
 
-def register(mender, name, units=UNITS):
-    """The server knows the unit's key: told now, or already. Returns the unit's status there."""
-    ident, key = (units / name / "device-id").read_text().strip(), _public(units / name / "mender.pem")
+def register(mender, name, key, units=UNITS, new_key=False):
+    """The server knows the unit's key: told now, or already. key: the public half that the unit made (PEM). Returns the unit's status there.
+
+    new_key: a unit that the server has accepted with another key has made this one: its call with it is accepted, and the server
+    then refuses the former one. Without it such a unit is refused here, for that is also how a stranger with its id would look."""
+    ident, key = (units / name / "device-id").read_text().strip(), public_half(key)
     for dev in mender.find(device_id=ident):
-        for a in dev["auth_sets"]:
-            if a["pubkey"].split() == key.split() and a["status"] in ("accepted", "preauthorized"):
-                return a["status"]
-        raise RuntimeError(f"{name}: the server has this device id with another key, or refused it")
+        mine = next((a for a in dev["auth_sets"] if a["pubkey"].split() == key.split()), None)
+        if mine and mine["status"] in ("accepted", "preauthorized"):
+            return mine["status"]
+        if any(a is not mine and a["status"] in ("accepted", "preauthorized") for a in dev["auth_sets"]) and not new_key:
+            raise RuntimeError(f"{name}: the server has this device id with another key")
+        if mine and mine["status"] == "pending":             # it asked before it was announced: the very same id and key
+            mender.accept(dict(dev, auth_sets=[mine]))
+            return "accepted"
+        raise RuntimeError(f"{name}: the server refused this key" if mine else f"{name}: the unit has not asked the server with this key yet")
     mender._req("POST", "/api/management/v2/devauth/devices", {"identity_data": {"device_id": ident}, "pubkey": key})
     return "preauthorized"
 
 
-def register_gs(name, units=UNITS):
+def register_gs(name, pubkey, units=UNITS):
     """The same through the ground station, which knows the unit by its device id as "controller id". Its key comes from the file
     that IVXEMU_GS_KEY_FILE names (a line GS_API_KEY=...); it is never printed."""
     if not GS_KEY_FILE:
@@ -143,7 +164,7 @@ def register_gs(name, units=UNITS):
     if not key:
         raise RuntimeError("the file of IVXEMU_GS_KEY_FILE has no line GS_API_KEY=...")
     ident = (units / name / "device-id").read_text().strip()
-    body = {"controller_id": ident, "pubkey": _public(units / name / "mender.pem"), "name": name}
+    body = {"controller_id": ident, "pubkey": public_half(pubkey), "name": name}
     r = urllib.request.Request(GS_URL.rstrip("/") + "/api/devices/preauthorize", data=json.dumps(body).encode(), method="POST",
                                headers={"Content-Type": "application/json", "X-GS-Key": key})
     try:
@@ -185,17 +206,29 @@ def into(image, name, out=None, units=UNITS):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m ivxemu.unit", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    m = sub.add_parser("make", help="packs for units, and the server told")
+    m = sub.add_parser("make", help="packs for units")
     m.add_argument("names", nargs="*")
     m.add_argument("--list", type=pathlib.Path, help="a file with a unit's name on each line")
     m.add_argument("--server", default=SERVER, help="the server's address as the unit sees it (or IVXEMU_UNIT_SERVER)")
-    m.add_argument("--by", choices=["mender", "ground-station"], default="mender", help="who tells the server")
     m.add_argument("--wifi", type=pathlib.Path, metavar="FOLDER", help="the networks that ConnMan kept on this one board")
     i = sub.add_parser("image", help="the image for one unit")
     i.add_argument("image", type=pathlib.Path)
     i.add_argument("name")
     i.add_argument("--out", type=pathlib.Path)
+    k = sub.add_parser("announce", help="the server told of the key that the unit made")
+    k.add_argument("name")
+    k.add_argument("--key", required=True, metavar="FILE", help="its public half, /security-zone/certs/update.pub of the unit; - reads it from the input")
+    k.add_argument("--by", choices=["mender", "ground-station"], default="mender", help="who tells the server")
+    k.add_argument("--new-key", action="store_true", help="the server has the unit with another key, which this one replaces (--by mender)")
     a = p.parse_args(argv)
+    if a.cmd == "announce":
+        try:
+            text = sys.stdin.read() if a.key == "-" else pathlib.Path(a.key).read_text()
+            print(a.name, register(fleet.Mender(), a.name, text, new_key=a.new_key) if a.by == "mender" else register_gs(a.name, text))
+        except (ValueError, RuntimeError, OSError) as e:
+            print(a.name, "FAILED:", e, file=sys.stderr)
+            return 1
+        return 0
     if a.cmd == "image":
         print(into(a.image, a.name, a.out))
         print(f"one card at a time: two that run with the pack of {a.name} are one unit twice", file=sys.stderr)
@@ -205,13 +238,13 @@ def main(argv=None):
         p.error("no unit named, or one twice")
     if a.wifi and len(names) != 1:
         p.error("--wifi is of one board")
-    server, bad = fleet.Mender() if a.by == "mender" else None, 0
+    bad = 0
     for n in names:                                         # one that fails does not stop the others; asked again, it goes on
         try:
             if a.wifi:
                 make(n, a.server)
                 wifi(n, a.wifi)
-            print(n, make(n, a.server), register(server, n) if server else register_gs(n), flush=True)
+            print(n, make(n, a.server), flush=True)
         except (ValueError, RuntimeError, OSError) as e:
             bad += 1
             print(n, "FAILED:", e, file=sys.stderr, flush=True)
