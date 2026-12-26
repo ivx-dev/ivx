@@ -16,7 +16,7 @@ EMU = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EMU))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from ivxemu import demo, keys, rfb, vm  # noqa: E402
+from ivxemu import demo, drive, keys, rfb, vm  # noqa: E402
 
 try:
     from PySide6.QtCore import QPoint, QPointF, Qt
@@ -153,6 +153,16 @@ class Guest(unittest.TestCase):
         self.assertIn(f"-vnc unix:{self.run_dir}/screen.sock", line)
         self.assertIn(f"-qmp unix:{self.run_dir}/window-qmp.sock,server,nowait", line)
         self.assertNotIn("-vnc", " ".join(vm.Vm(vm.VmConfig(), None).command_line()))       # CONTROL: the rig's guests
+
+    def test_a_window_that_comes_later_knows_how_the_guest_was_started(self):
+        self.assertEqual(demo.as_started(self.run_dir).image, "")            # one from before that was written
+        cfg = demo.config("/images/x.wic.vmdk", run=self.run_dir, maps="/maps/m.img", sound=True)
+        with mock.patch.object(demo, "wait", side_effect=RuntimeError("seen enough")), mock.patch.object(demo, "kvm_problem", return_value=""), \
+                mock.patch.object(demo.os.path, "exists", return_value=True), mock.patch.object(demo, "end_guest", lambda run: None):
+            with self.assertRaisesRegex(RuntimeError, "seen enough"):
+                cfg.ssh_port = 1
+                demo.start(cfg, mock.Mock(proc=mock.Mock(pid=2 ** 22 + 1)), lambda text: None)
+        self.assertEqual(demo.as_started(self.run_dir), cfg)
 
     def test_another_process_with_the_number_is_not_the_window(self):
         (self.run_dir / "window.pid").write_text(str(os.getpid()))
@@ -297,7 +307,7 @@ class TheWindow(unittest.TestCase):
 
     def test_the_car_stands_in_the_centre_of_cluj_at_first(self):
         wants = self.window.emu.gateway.desired_vss
-        self.assertEqual((wants[window.LAT], wants[window.LON], wants[window.SPEED], wants[window.MOVING]), (46.7694, 23.5899, 0.0, False))
+        self.assertEqual((wants[drive.LAT], wants[drive.LON], wants[drive.SPEED], wants[drive.MOVING]), (46.7694, 23.5899, 0.0, False))
 
     def test_the_databroker_of_a_guest_that_runs_is_found(self):
         self.window.cfg.forwards = {40123: 55555}
@@ -308,7 +318,20 @@ class TheWindow(unittest.TestCase):
     def test_the_extended_controls_are_of_this_process(self):
         QTest.mouseClick(self.window.toolbar.more, Qt.LeftButton)
         self.assertTrue(self.window.ext.isVisible())
-        self.assertTrue(self.window.ext.tabs.tabText(0).startswith("Location"))
+        pages = self.window.ext.pages
+        self.assertEqual((pages.names.item(0).text(), pages.stack.currentWidget()), ("Location", self.window.ext.location))
+        self.assertTrue(pages.open("vss"))
+        self.assertEqual(type(pages.stack.currentWidget()).__name__, "VssPage")
+        self.assertFalse(pages.open("nothing of that name"))
+
+    def test_a_car_that_a_drive_left_driving_stands_when_the_window_has_it(self):
+        told = []
+        with mock.patch.object(demo, "say_car", lambda cfg, state: told.append(state)):
+            for said, then in (("driving", ["parked"]), ("ready", []), ("-", [])):
+                with mock.patch.object(demo, "car_said", lambda cfg: said):
+                    self.window.car_is()
+                self.assertEqual((told, self.window.journey.car), (then, "parked" if then else said))
+                told.clear()
 
 
 if __name__ == "__main__":

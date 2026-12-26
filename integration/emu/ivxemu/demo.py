@@ -169,6 +169,18 @@ def say_car(cfg, state):
         raise RuntimeError(f"the guest was not told that the car is {state}")
 
 
+def sh(cfg, script):
+    """(its code, what it wrote): a script in the guest, given on ssh's input, so that none of its words is on a command line."""
+    r = subprocess.run([*ssh(cfg), "sh -s"], input=script, capture_output=True, text=True, timeout=90)
+    return r.returncode, r.stdout
+
+
+def car_said(cfg):
+    """What the guest is told of the car now: parked, driving, ready, or "-"."""
+    said = sh(cfg, f"sed -n 's/^car //p' {CAR}")[1].split()
+    return said[0] if len(said) == 1 and said[0] in drive.ENDS else "-"
+
+
 class Guest:
     """What pki.provision needs of a guest, over ssh."""
     def __init__(self, vm):
@@ -215,6 +227,7 @@ def start(cfg, vm=None, said=None, fresh=True):
     vm = vm or Vm(cfg, lambda *event: None)
     vm.start(fresh=fresh)
     (run / "pid").write_text(str(vm.proc.pid))
+    (run / "guest.json").write_text(json.dumps(asdict(cfg)))
     try:
         said("the guest starts")
         wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 180 * slow, vm)       # 46 s with the machine at twice its cores
@@ -268,6 +281,15 @@ def window_python(make=True):
     subprocess.run([sys.executable, "-m", "venv", str(own)], check=True)
     subprocess.run([str(own / "bin/python"), "-m", "pip", "install", "-q", "-r", str(emu / "requirements.txt")], check=True)
     return str(own / "bin/python")
+
+
+def as_started(run=RUN):
+    """The configuration that the running guest was started with: a window that is put to it starts it again as it was."""
+    try:
+        fields = json.loads((run / "guest.json").read_text())
+        return VmConfig(**{**fields, "display_size": tuple(fields["display_size"])})
+    except (OSError, ValueError, KeyError, TypeError):
+        return config("")
 
 
 def window_pid(run=RUN):
@@ -386,7 +408,7 @@ def end_guest(run=RUN):
             os.kill(pid, signal.SIGKILL)
     # Only what start made: a directory that holds anything else stays.
     kept = WINDOWS if window_pid(run) else ()       # its window goes on, and starts a guest again
-    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", *player.FILES, *WINDOWS):
+    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", *player.FILES, *WINDOWS):
         if name not in kept:
             (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):
@@ -542,7 +564,7 @@ def main(argv=None):
                 raise RuntimeError("it does not run: demo start")
             if not (RUN / "screen.sock").exists():
                 raise RuntimeError("this guest was started without a screen for our window: start it anew")
-            print(open_window(config(""), "--attach", *["--full-screen"] * a.full_screen))
+            print(open_window(as_started(), "--attach", *["--full-screen"] * a.full_screen))
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1

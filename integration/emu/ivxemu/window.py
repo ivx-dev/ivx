@@ -21,19 +21,19 @@ import threading
 import time
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QToolButton,
                                QVBoxLayout, QWidget)
 
 from . import demo, keys, rfb, service
-from .drive import FIX, HEADING, LAT, LON, MOVING, SPEED
-from .panel import Panel
+from .drive import MOVING
+from .journey import Journey, Navigation, standing
+from .location import LocationPage
+from .panel import INK, Panel, icon
 from .v1 import emulator_pb2 as pb
 from .vm import VmConfig
 
-ICONS = pathlib.Path(__file__).resolve().parent / "icons"
-INK, FACE, BACK, LINE = "#d5dadd", "#394249", "#2b3238", "#56626b"
+FACE, BACK, LINE = "#394249", "#2b3238", "#56626b"
 START = (46.7694, 23.5899)          # where the simulated car stands at first: the centre of Cluj-Napoca
 
 STYLE = f"""
@@ -227,20 +227,6 @@ class Screen(QWidget):
 
 
 # ---- the toolbar ----------------------------------------------------------------------
-
-def icon(name):
-    """One of Google's Material icons (icons/LICENSE), in the toolbar's ink."""
-    svg = (ICONS / f"{name}.svg").read_text()
-    drawn = QIcon()
-    for mode, ink in ((QIcon.Normal, INK), (QIcon.Disabled, "#6d7880")):
-        picture = QPixmap(48, 48)
-        picture.fill(Qt.transparent)
-        p = QPainter(picture)
-        QSvgRenderer(svg.replace("<svg ", f'<svg fill="{ink}" ', 1).encode()).render(p)
-        p.end()
-        drawn.addPixmap(picture, mode)
-    return drawn
-
 
 def tool(name, tip, fn, text="", repeat=False):
     """A button that leaves the keyboard where it is."""
@@ -444,15 +430,17 @@ class Window(QWidget):
         self.server, self.emu = service.serve(f"unix:{self.run / 'control.sock'}", cfg, block=False, console=None)
         self.emu.starter = lambda fresh=False: self.said.wish.emit("fresh" if fresh else "start")
         self.emu.restarter = lambda: self.said.wish.emit("restart")
-        self.emu.gateway.desired_vss.update({LAT: START[0], LON: START[1], HEADING: 0.0, FIX: "THREE_D", SPEED: 0.0, MOVING: False})
+        self.emu.gateway.desired_vss.update(standing(*START))
         self.setWindowTitle(f"IVX emulator - {cfg.name}")
         self.setStyleSheet(f"Window {{ background: black; }}")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        self.ext = Panel(f"unix:{self.run / 'control.sock'}")
+        self.journey = Journey(self.emu.gateway, lambda state: demo.say_car(cfg, state), alive=lambda: self.emu.vm.state in ("running", "paused"))
+        self.ext = Panel(f"unix:{self.run / 'control.sock'}", lambda away: LocationPage(
+            away, self.journey, Navigation(lambda script: demo.sh(cfg, script)), cfg.maps, lambda name: icon(name, "#394249", "#b0b6ba")))
         self.ext.setWindowTitle("IVX emulator - extended controls")
-        self.ext.resize(1040, 700)
+        self.ext.resize(1180, 720)
         self.rpc = self.ext.rpc
         self.screen_, self.toolbar = Screen(cfg.display_size), Toolbar(self)
         lay.addWidget(self.screen_, 1)
@@ -526,7 +514,18 @@ class Window(QWidget):
             self.screen_.say(f"It did not start: {failed}")
         else:
             self.told("ready", note)
+            self.rpc.away(self.car_is)
             self.pass_by(note or "Ready.")
+
+    def car_is(self):
+        """What the guest is told of the car. A drive that ended with its guest or its window left "driving": it stands now."""
+        said = demo.car_said(self.cfg)
+        if self.journey.playing():
+            return
+        if said == "driving":
+            self.journey.say_car("parked")
+        else:
+            self.journey.car = said
 
     def pass_by(self, words, seconds=4):
         self.screen_.say(words)
@@ -625,6 +624,7 @@ class Window(QWidget):
             self.ext.hide()
             self.looks.stop()
             self.ext.timer.stop()
+            self.journey.stop(wait=10)                         # a guest that goes on hears that the car is parked
             self.screen_.close_link()
             if self.toolbar.mute.isChecked() and self.emu.vm.proc:
                 mute_guest(self.emu.vm.proc.pid, False)       # the desk would remember it for the next guest of this name

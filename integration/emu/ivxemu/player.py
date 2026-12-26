@@ -43,7 +43,7 @@ class Player:
         self.first, self.at = first, first
         self.state, self.car = "none", "-"        # none | playing | paused | ended | stopped
         self.why = ""
-        self._stop = self._paused = False
+        self._stop = self._paused = self._paced = False
         self.changed = threading.Condition()
 
     # ---- what others ask, from any thread ---------------------------------------------
@@ -59,6 +59,15 @@ class Player:
     def pause(self, on=True):
         with self.changed:
             self._paused = on
+            self.changed.notify_all()
+
+    def pace(self, rate):
+        """So many times faster, from the next sample on."""
+        if not 0.1 <= rate <= 100 or rate * self.drive.hz > MOST:
+            raise d.Refused(f"the pace is 0.1 to 100, and not more than {MOST} samples a second")
+        with self.changed:
+            self.step = 1 / (rate * self.drive.hz)
+            self._paced = True
             self.changed.notify_all()
 
     def stop(self):
@@ -124,6 +133,8 @@ class Player:
                         self.log(f"{self.state} at sample {self.at}")
                         due = now + self.step
                         self.changed.notify_all()
+                    if self._paced:
+                        self._paced, due = False, min(due, now + self.step)
                     until = min(due if not paused and failing is None else now + AGAIN, said + AGAIN)
                     if until <= now:
                         break

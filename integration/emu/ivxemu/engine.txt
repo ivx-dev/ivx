@@ -1,0 +1,4 @@
+# The route engine of the emulator's Location page (ivxemu/maps.py): Valhalla's own program, of the release that made the maps' tiles. MIT.
+pyvalhalla==3.9.3 \
+    --hash=sha256:ae53672819129a7dbe18c097d5413cb35b289503d9d289816431955c652b1cd8 \
+    --hash=sha256:3b9aea5b8035ca5a5cb3073f8ca36a85402ec6cc6b629e47f3f1e7bc5a4d7873

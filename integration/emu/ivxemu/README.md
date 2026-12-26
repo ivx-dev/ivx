@@ -5,7 +5,7 @@
     ./demo start          # in integration/emu: the window, the guest in it, the maps' disk of this machine, a simulated car in Cluj-Napoca
     ./demo stop           # or close the window: the guest ends with it, and what was in it
 
-![The window: the car's screen, and the toolbar with both dials at its side](window.jpg)
+![The window: the car's screen with its Navigation guiding, the toolbar with both dials at its side, and the extended controls with the drive that is played](window.jpg)
 
 The window is there at once and says how far the guest is; `Ready.` comes after one to three minutes, by the machine's load.
 The first time the command makes a Python with what the window needs (`requirements.txt`, some 350 MB, once).
@@ -19,9 +19,17 @@ The first time the command makes a Python with what the window needs (`requireme
 | the camera | a picture of the car's screen, into `~/Pictures/ivx-emu` |
 | ← → | the pane at the left one size smaller or larger, as by two fingers. For nothing while no pane is open |
 | Nina | a sentence to her, typed |
-| ⋯ | the extended controls: Location, the car's data, the steering wheel, VSS, the guest, the trace |
+| ⋯ | the extended controls, a list of pages: Location (below), the car's data, the steering wheel, the motion sensors, VSS, the guest, the trace |
 | **Left**, **Right** | the car's dials: the mouse wheel over one, or a drag round it, turns it; a click presses it. Or its three buttons: back, press, forward |
 | the last lines | whether the car's computer runs, and whether the simulated car stands or drives |
+
+**A drive: ⋯, Location.** Search for a town, a street or a place, or click on the map: the way from where the car is comes at once.
+Or press "The route that Navigation has now", when a destination was chosen in the car. Then play, pause, stop, x1 to x10 (also on the
+way), and again from the start. With "Navigation in the car guides there" the car's Navigation is given the place at Play, which takes
+some five seconds. The bar at the bottom says what the car is told: DRIVING, and it lets nobody
+type; PARKED, and it does. At the end and after stop it is parked where it came to. "Car there" puts it at the chosen place without a drive;
+the way can be saved as GPX, and a GPX or KML file loaded. Pause holds all signals as they are, the speed too. x10 is ten times
+the way in the same time: `Vehicle.Speed` says what the car would drive, not ten times that.
 
 `./demo start --headless` runs a guest without a window; `./demo window` puts the window to it later, and closing that one leaves the
 guest. A guest that was started with QEMU's own window, before 26 December 2026, cannot be taken over.
@@ -31,6 +39,14 @@ file in the run directory, on no port). QEMU has no window: `-display egl-headle
 picture from its VNC server, on a socket file too. QEMU 6.2 gives a picture every 30 ms at most. Measured on 26 December 2026
 (1280x400, a load of 25 to 50 on 32 cores): 33 pictures a second drawn, 59 ms from the end of a click to the changed picture on the
 window (median of 20, 79 the worst).
+
+The Location page: `maps.py` reads the maps' disk that the guest has too, and only reads it: names, roads and the map are copied once, 0.9 GB,
+to `~/.cache/ivx-emu/maps`. The way is worked out by Valhalla's own program on the same tiles, of the release that made them and that the
+guest's Navigation has (`engine.txt`; 40 MB, fetched at the first route into `~/.local/share/ivxemu`, the only thing it asks of the network).
+`mapview.py` draws the map, `journey.py` plays the drive with `player.py` through the simulated car into the Databroker, two samples a second,
+and tells the guest "driving" and "parked". Navigation has no operation to be given a place: the file of what it goes on with after
+a crash is written and its process killed, as case E17 does. A window that is killed in a drive: the signals end by their term, and the
+next window says "parked". `demo car gpx` is refused while a guest has a window.
 
 The icons are Google's Material icons (Apache-2.0, `icons/LICENSE`). Of the Android Emulator only the manner was taken: its toolbar's
 source (`tool-window.cpp`) is GPL-2.0, not Apache-2.0, so no line of it is here.
@@ -74,7 +90,7 @@ the toolbar follows the guest's window with `xdotool` (X11).
   **Agents and scripts:** with nothing set it is the owner's guest, and `stop` deletes what is in it, Nina's key too. Set
   both `IVXEMU_DEMO_RUN` (a run directory of your own) and `IVXEMU_DEMO_PORT` (not 2272) for every call. Without them
   `start` and `stop` refuse unless typed at a terminal or given `--owner`, which is for who acts on the owner's word.
-- `window.py`, `rfb.py`, `keys.py`: the emulator's window, above.
+- `window.py`, `rfb.py`, `keys.py`: the emulator's window, above; `location.py`, `maps.py`, `mapview.py`, `journey.py`: its Location page.
 - `godwit.py`: an emulated Godwit dial (USB HID 303a:4005 over usb-redir).
 - `service.py`: the service; `client.py`: the test library;
   `console.py`: the text console.

@@ -2,17 +2,19 @@
 
 As in the Android Emulator: a narrow toolbar docked beside the guest's display window
 (power, volume, voice, the two rotary knobs, screenshot, "..." for more), and an
-extended-controls window with a page per subsystem: Car data, Steering wheel, Location &
-motion (all VSS, published through the FlexRay gateway's stand-in into the Databroker), VSS
+extended-controls window with a list of pages: Location, Car data, Steering wheel, Motion
+sensors (all VSS, published through the FlexRay gateway's stand-in into the Databroker), VSS
 (every leaf of the catalog and the HMI's actuator requests, as Android's VHAL properties
-page), CAN mapper (the image's DBC route), Rotary (the Godwit dials), VM, Guest and Trace. Every control is a call to the control service (ivxemu.service) that tests can
-make too. Plain controls and plain readback; no rendering of the dials' faces.
+page), CAN mapper (the image's DBC route), Rotary (the Godwit dials), VM, Guest and Trace.
+Every control is a call to the control service (ivxemu.service) that tests can make too; the
+emulator's window (ivxemu.window) has a Location page of its own. Plain controls and plain readback; no rendering of the dials' faces.
 
     python -m ivxemu.panel [--address 127.0.0.1:50070] [--extended] [--no-dock]
 """
 import argparse
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import threading
@@ -21,12 +23,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 import grpc
 from google.protobuf import empty_pb2
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDial,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QPlainTextEdit,
-                               QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QTableWidget,
-                               QTableWidgetItem, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit,
+                               QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QTableWidget,
+                               QTableWidgetItem, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from . import drive
@@ -68,6 +72,22 @@ class Rpc:
                 self.bridge.done.emit(then, r)
         self.pool.submit(run)
 
+    def away(self, fn, then=None, err=None):
+        """fn in another thread, its result to then on the GUI's; why it failed to err. Nothing of the service."""
+        def run():
+            try:
+                r = fn()
+            except Exception as e:  # noqa: BLE001 - said on the page
+                r, to = str(e) or type(e).__name__, err
+            else:
+                to = then
+            if to:
+                try:
+                    self.bridge.done.emit(to, r)
+                except RuntimeError:             # the window is gone
+                    pass
+        self.pool.submit(run)
+
     def follow_events(self):
         def run():
             while True:
@@ -81,6 +101,24 @@ class Rpc:
                         return
                 threading.Event().wait(1.0)
         threading.Thread(target=run, daemon=True).start()
+
+
+ICONS = pathlib.Path(__file__).resolve().parent / "icons"
+INK = "#d5dadd"
+
+
+def icon(name, ink=INK, off="#6d7880"):
+    """One of Google's Material icons (icons/LICENSE)."""
+    svg = (ICONS / f"{name}.svg").read_text()
+    drawn = QIcon()
+    for mode, colour in ((QIcon.Normal, ink), (QIcon.Disabled, off)):
+        picture = QPixmap(48, 48)
+        picture.fill(Qt.transparent)
+        p = QPainter(picture)
+        QSvgRenderer(svg.replace("<svg ", f'<svg fill="{colour}" ', 1).encode()).render(p)
+        p.end()
+        drawn.addPixmap(picture, mode)
+    return drawn
 
 
 def button(text, fn):
@@ -638,7 +676,8 @@ LAT, LON, HEADING = drive.LAT, drive.LON, drive.HEADING
 
 
 class LocationPage(QWidget):
-    """Android's Location page (a point, or a GPX/KML route played back) and Virtual sensors (the IMU)."""
+    """A point, or a GPX/KML route played back: where the service is another process (python -m ivxemu.panel). The emulator's window
+    has ivxemu/location.py instead."""
 
     def __init__(self, veh):
         super().__init__()
@@ -682,27 +721,9 @@ class LocationPage(QWidget):
         self.pos = QLabel("-")
         r.addWidget(self.pos, 2, 2, 1, 2)
         lay.addWidget(route)
+        lay.addStretch(1)
         self.points, self.timer = [], QTimer(self)
         self.timer.timeout.connect(self.tick)
-
-        imu = QGroupBox("Motion sensors (IMU)")
-        g = QGridLayout(imu)
-        for i, (path, unit) in enumerate([("Vehicle.Acceleration.Longitudinal", "m/s²"),
-                                          ("Vehicle.Acceleration.Lateral", "m/s²"),
-                                          ("Vehicle.Acceleration.Vertical", "m/s²"),
-                                          ("Vehicle.AngularVelocity.Roll", "°/s"),
-                                          ("Vehicle.AngularVelocity.Pitch", "°/s"),
-                                          ("Vehicle.AngularVelocity.Yaw", "°/s")]):
-            w = QDoubleSpinBox()
-            w.setRange(-1000, 1000)
-            w.setDecimals(2)
-            w.setSuffix(" " + unit)
-            w.setKeyboardTracking(False)
-            w.valueChanged.connect(lambda v, p=path: veh.set({p: float(v)}))
-            g.addWidget(QLabel(path.split(".", 1)[1]), i % 3, (i // 3) * 2)
-            g.addWidget(tag(w, veh, path, lambda v, w=w: w.hasFocus() or quiet(w, v)), i % 3, (i // 3) * 2 + 1)
-        lay.addWidget(imu)
-        lay.addStretch(1)
 
     def load(self):
         path, _ = QFileDialog.getOpenFileName(self, "Route", os.path.expanduser("~"), "Routes (*.gpx *.kml)")
@@ -747,6 +768,32 @@ class LocationPage(QWidget):
         self.lat.setValue(lat)
         self.lon.setValue(lon)
         self.pos.setText(f"{line.metres(t):.0f}/{line.m[-1]:.0f} m · {t:.0f}/{line.t[-1]:.0f} s")
+
+
+class MotionPage(QWidget):
+    """Android's Virtual sensors: the IMU."""
+
+    def __init__(self, veh):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        imu = QGroupBox("Motion sensors (IMU)")
+        g = QGridLayout(imu)
+        for i, (path, unit) in enumerate([("Vehicle.Acceleration.Longitudinal", "m/s²"),
+                                          ("Vehicle.Acceleration.Lateral", "m/s²"),
+                                          ("Vehicle.Acceleration.Vertical", "m/s²"),
+                                          ("Vehicle.AngularVelocity.Roll", "°/s"),
+                                          ("Vehicle.AngularVelocity.Pitch", "°/s"),
+                                          ("Vehicle.AngularVelocity.Yaw", "°/s")]):
+            w = QDoubleSpinBox()
+            w.setRange(-1000, 1000)
+            w.setDecimals(2)
+            w.setSuffix(" " + unit)
+            w.setKeyboardTracking(False)
+            w.valueChanged.connect(lambda v, p=path: veh.set({p: float(v)}))
+            g.addWidget(QLabel(path.split(".", 1)[1]), i % 3, (i // 3) * 2)
+            g.addWidget(tag(w, veh, path, lambda v, w=w: w.hasFocus() or quiet(w, v)), i % 3, (i // 3) * 2 + 1)
+        lay.addWidget(imu)
+        lay.addStretch(1)
 
 
 class ValueEditor(QWidget):
@@ -1188,10 +1235,43 @@ class Toolbar(QMainWindow):
             self.move(x, y)
 
 
+class Pages(QWidget):
+    """The pages as Android's extended controls have them: their names in a list at the left, the page beside it."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.names, self.stack = QListWidget(), QStackedWidget()
+        self.names.setFixedWidth(180)
+        self.names.setIconSize(QSize(22, 22))
+        self.names.setStyleSheet("QListWidget { background: #394249; color: #d5dadd; border: none; outline: none; font-size: 13px; }"
+                                 "QListWidget::item { padding: 9px 12px; } QListWidget::item:hover { background: #4a555e; }"
+                                 "QListWidget::item:selected { background: #1f8a70; color: white; }")
+        self.names.currentRowChanged.connect(self.stack.setCurrentIndex)
+        lay.addWidget(self.names)
+        lay.addWidget(self.stack, 1)
+
+    def add(self, name, picture, page):
+        self.stack.addWidget(page)
+        self.names.addItem(QListWidgetItem(icon(picture), name))
+        if self.names.count() == 1:
+            self.names.setCurrentRow(0)
+
+    def open(self, begins):
+        for i in range(self.names.count()):
+            if self.names.item(i).text().lower().startswith(begins.lower()):
+                self.names.setCurrentRow(i)
+                return True
+        return False
+
+
 class Panel(QMainWindow):
     """The extended-controls window."""
 
-    def __init__(self, address):
+    def __init__(self, address, location=None):
+        """location(away): the Location page of who has the car in this process."""
         super().__init__()
         self.setWindowTitle(f"IVX emulator — extended controls ({address})")
         self.bridge = Bridge()
@@ -1201,22 +1281,18 @@ class Panel(QMainWindow):
         self.bridge.link.connect(self.on_link)
         self.veh = VehicleLink(self.rpc)
         self.status_listeners, self.last_status, self.gw_connected = [], None, False
-        tabs = QTabWidget()
         self.vm_page, self.dials = VmPage(self.rpc), DialsPage(self.rpc)
         self.guest, self.trace = GuestPage(self.rpc), TracePage(self.rpc)
-        self.car = CarDataPage(self.veh)
-        tabs.addTab(LocationPage(self.veh), "Location && motion")
-        tabs.addTab(self.car, "Car data")
-        tabs.addTab(SteeringWheelPage(self.veh), "Steering wheel")
-        tabs.addTab(VssPage(self.rpc, self.veh), "VSS")
-        self.can = CanPage(self.rpc)
-        tabs.addTab(self.can, "CAN mapper")
-        tabs.addTab(self.dials, "Rotary")
-        tabs.addTab(self.vm_page, "VM")
-        tabs.addTab(self.guest, "Guest")
-        tabs.addTab(self.trace, "Trace")
-        self.setCentralWidget(tabs)
-        self.tabs = tabs
+        self.car, self.can = CarDataPage(self.veh), CanPage(self.rpc)
+        self.location = location(self.rpc.away) if location else LocationPage(self.veh)
+        self.pages = Pages()
+        for name, picture, page in (("Location", "my_location", self.location), ("Car data", "directions_car", self.car),
+                                    ("Steering wheel", "apps", SteeringWheelPage(self.veh)), ("Motion sensors", "toys", MotionPage(self.veh)),
+                                    ("VSS", "list", VssPage(self.rpc, self.veh)), ("CAN mapper", "settings_ethernet", self.can),
+                                    ("Rotary", "album", self.dials), ("VM", "computer", self.vm_page), ("Guest", "dvr", self.guest),
+                                    ("Trace", "search", self.trace)):
+            self.pages.add(name, picture, page)
+        self.setCentralWidget(self.pages)
         self.statusBar().showMessage("connecting…")
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -1270,9 +1346,7 @@ def main():
         w.ext.resize(1040, 700)
         w.show()
     if a.page:
-        for i in range(ext.tabs.count()):
-            if ext.tabs.tabText(i).replace("&&", "&").lower().startswith(a.page.lower()):
-                ext.tabs.setCurrentIndex(i)
+        ext.pages.open(a.page)
     sys.exit(app.exec())
 
 
