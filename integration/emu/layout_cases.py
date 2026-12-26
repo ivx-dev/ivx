@@ -42,6 +42,9 @@ CARD = {"open": {"climate": (680, 166), "radio": (230, 166)},
 NINA_SMALL = (1243, 34)                 # her minus, with her open
 NINA_OPEN = (1243, 34)                  # her glyph, with her small (calibrate on the built image)
 HOME_TAB = (67, 30)
+# Where a finger holds Climate's driver temperature in its full view, per Nina's size (measured on the built image)
+HOLD = {"open": (150, 230), "small": (200, 230)}
+TEMP = "Vehicle.Cabin.HVAC.Station.Row1.Driver.Temperature"
 
 
 class Fail(Exception):
@@ -282,6 +285,60 @@ class Cases:
         always(b2, {**a2}, c, "fold")
         return c
 
+    def c3w(self, nina):
+        """The radio at 2 (all the width) and a tap on Climate's card (ivx-docs 2b21636): the radio says on_full: fold, so it is
+        folded, not stepped to 1: Climate has all the width and its full view; Climate closed, the radio is back at 2."""
+        self.clean(nina)
+        w = width(nina == "open")
+        radio = self.left_with("put the radio on the left", RADIO, 2)
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
+        c = [("the radio at 2 folded away for Climate's tip (on_full: fold), not stepped to 1", not after.get("left"), f"{after.get('left')}")]
+        middle_is(after, CLIMATE, w, 0, "full", c)
+        c.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
+        b2, a2 = self.act("'close the climate'", lambda: self.word("close the climate"))
+        c.append(("the radio back as it was, at 2", (a2.get("left") or {}).get("app") in RADIO and (a2.get("left") or {}).get("step") == 2,
+                  f"{radio.get('left')} -> {a2.get('left')}"))
+        return c
+
+    def c7(self, nina):
+        """A finger that is down (20.11c): a finger held on Climate's temperature while a word to Nina opens Navigation. No layout
+        line may come before the finger lifts, and the temperature sends nothing new; after the lift the layout follows."""
+        self.clean(nina)
+        self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        v0 = self.g.car_value(TEMP)
+        self.press(HOLD[nina], True)
+        t = self.L.now()
+        try:
+            self.word("show the navigation on the left")
+            time.sleep(4)
+            early = self.L.line(t, wait=1)
+        finally:
+            self.press(HOLD[nina], False)
+        c = [("no layout line while the finger is down", early is None, f"{early}")]
+        late = self.L.line(t, wait=10)
+        c.append(("the layout follows when the finger lifts (navigation on the left)", app((late or {}).get("left")) in NAV, f"{late}"))
+        v1 = self.g.car_value(TEMP)
+        c.append(("the temperature under the finger sent nothing new", v1 == v0, f"{v0} -> {v1}"))
+        return c
+
+    def press(self, xy, down):
+        """A finger put down (or lifted) at xy by the guest's tablet, without the other half of a tap."""
+        import socket
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(str(self.g.run / "qmp.sock"))
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"},
+                    {"execute": "input-send-event", "arguments": {"events": [
+                        {"type": "abs", "data": {"axis": "x", "value": int(xy[0] * 32767 / W)}},
+                        {"type": "abs", "data": {"axis": "y", "value": int(xy[1] * 32767 / 400)}}]}},
+                    {"execute": "input-send-event", "arguments": {"events": [{"type": "btn", "data": {"down": down, "button": "left"}}]}}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while "return" not in (r := json.loads(f.readline())) and "error" not in r:
+                pass
+        s.close()
+
     def c4(self, nina):
         """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
         self.clean(nina)
@@ -344,7 +401,7 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "4", "5", "6"])
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
     a = p.parse_args()
