@@ -182,7 +182,7 @@ def register_gs(name, pubkey, units=UNITS):
 
 
 def into(image, name, out=None, units=UNITS):
-    """A copy of the image with the unit's pack on its first partition. Needs mtools, no root, no mount."""
+    """A copy of the image with the unit's pack on its first partition; then the image alone has the pack (forget). Needs mtools, no root, no mount."""
     image = pathlib.Path(image)
     if image.suffix != ".wic":
         raise ValueError("a .wic file is needed: unpack a compressed one, or qemu-img convert -O raw a .vmdk")
@@ -204,7 +204,14 @@ def into(image, name, out=None, units=UNITS):
     finally:
         os.umask(old)
         new.unlink(missing_ok=True)
+    forget(name, units)
     return out
+
+
+def known(name, units=UNITS):
+    """(its device id, the public half of its Theia key) of a unit whose pack was made here, also when the pack is on its image."""
+    d = units / name
+    return (d / "device-id").read_text().strip(), pki._openssl("x509", "-in", str(d / "theia.crt"), "-noout", "-pubkey").decode()
 
 
 def forget(name, units=UNITS):
@@ -250,8 +257,7 @@ def main(argv=None):
         try:
             if not (UNITS / a.name / PACK).exists():
                 raise RuntimeError("no pack here: it was never made, or it is on its image already")
-            print(into(a.image, a.name, a.out, UNITS))             # it has read the pack back from the image
-            forget(a.name, UNITS)
+            print(into(a.image, a.name, a.out, UNITS))
         except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as e:
             print(a.name, "FAILED:", e, file=sys.stderr)
             return 1

@@ -196,11 +196,12 @@ class Unit(unittest.TestCase):
     @unittest.skipUnless(shutil.which("mformat") and shutil.which("mcopy"), "mtools is not here")
     def test_the_image_of_a_unit(self):
         img = self.base()
-        self.make()
-        before = img.read_bytes()
+        ident, before, pack = self.make(), img.read_bytes(), (self.d / "units/car-1/ivx-unit.tar").read_bytes()
+        public = unit._public(self.d / "units/car-1/theia.key")
         out = unit.into(img, "car-1", units=self.d / "units")
         self.assertEqual(("base-car-1.wic", 0o600, before), (out.name, stat.S_IMODE(out.stat().st_mode), img.read_bytes()))
-        self.assertEqual((self.d / "units/car-1/ivx-unit.tar").read_bytes(),
+        self.assertEqual((ident, public), unit.known("car-1", self.d / "units"))
+        self.assertEqual(pack,
                          subprocess.run(["mtype", "-i", f"{out}@@1048576", "::ivx-unit.tar"], capture_output=True, check=True).stdout)
         self.assertRaises(FileExistsError, unit.into, img, "car-1", units=self.d / "units")
 
