@@ -185,13 +185,17 @@ class Unit(unittest.TestCase):
         for name, server in (("../x", "192.0.2.10"), ("", "192.0.2.10"), ("car-1", ""), ("car-1", "192.0.2.10 evil")):
             self.assertRaises(ValueError, self.make, name, server)
 
-    @unittest.skipUnless(shutil.which("mformat") and shutil.which("mcopy"), "mtools is not here")
-    def test_the_image_of_a_unit(self):
+    def base(self):
         img = self.d / "base.wic"
         with open(img, "wb") as f:
             f.truncate(24 << 20)
         subprocess.run(["/sbin/sfdisk", "-q", str(img)], input="label: gpt\nstart=2048,size=20480,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\nsize=8192\n", text=True, check=True)
         subprocess.run(["mformat", "-i", f"{img}@@1048576", "-T", "20480", "-h", "16", "-s", "63"], check=True)
+        return img
+
+    @unittest.skipUnless(shutil.which("mformat") and shutil.which("mcopy"), "mtools is not here")
+    def test_the_image_of_a_unit(self):
+        img = self.base()
         self.make()
         before = img.read_bytes()
         out = unit.into(img, "car-1", units=self.d / "units")
@@ -199,6 +203,32 @@ class Unit(unittest.TestCase):
         self.assertEqual((self.d / "units/car-1/ivx-unit.tar").read_bytes(),
                          subprocess.run(["mtype", "-i", f"{out}@@1048576", "::ivx-unit.tar"], capture_output=True, check=True).stdout)
         self.assertRaises(FileExistsError, unit.into, img, "car-1", units=self.d / "units")
+
+    @unittest.skipUnless(shutil.which("mformat") and shutil.which("mcopy"), "mtools is not here")
+    def test_the_image_has_the_one_copy_of_its_secrets(self):
+        img, units, out, err = self.base(), self.d / "units", io.StringIO(), io.StringIO()
+        ident = self.make()
+        self.make("car-2")
+        (units / "car-1/mender.pem").write_text("a key of before\n")
+        (units / "car-1/wifi/some").mkdir(parents=True)
+        (units / "car-1/wifi/some/settings").write_text("Passphrase=x\n")
+        pack, other = (units / "car-1/ivx-unit.tar").read_bytes(), sorted(p.name for p in (units / "car-2").iterdir())
+        image = lambda: unit.main(["image", str(img), "car-1"])  # noqa: E731
+        with mock.patch.object(unit, "UNITS", units), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            with mock.patch.object(unit.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "mcopy")):
+                self.assertEqual(1, image())                         # not on the image: nothing is removed
+            self.assertEqual(pack, (units / "car-1/ivx-unit.tar").read_bytes())
+            self.assertTrue((units / "car-1/theia.key").exists())
+            self.assertEqual(0, image())
+            self.assertEqual(pack, subprocess.run(["mtype", "-i", f"{self.d / 'base-car-1.wic'}@@1048576", "::ivx-unit.tar"], capture_output=True, check=True).stdout)
+            self.assertEqual(["device-id", "made", "theia.crt"], sorted(p.name for p in (units / "car-1").rglob("*")))
+            self.assertEqual(other, sorted(p.name for p in (units / "car-2").iterdir()))
+            (self.d / "base-car-1.wic").unlink()
+            self.assertEqual(1, image())                             # and not an image without a pack, or with a new one
+        with self.assertRaisesRegex(RuntimeError, "another name"):
+            self.make()
+        self.assertEqual(ident, (units / "car-1/device-id").read_text().strip())
+        self.assertIn("on its image already", err.getvalue())
 
     def test_the_command_prints_no_key_and_goes_on(self):
         s, out, err, (private, public) = Server(), io.StringIO(), io.StringIO(), a_key()

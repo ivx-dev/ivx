@@ -13,8 +13,10 @@ The key for Mender's server is NOT in it: the unit makes that one in its securit
 public half (/security-zone/certs/update.pub) is read from the unit and announced to the server with {"device_id": ...}; the
 server then lets the unit in at its next call. A pack of before that has such a key is made anew without it.
 
-A unit keeps its pack (IVXEMU_UNITS, 0700): the same NAME gives the same pack, so a card written again is the same unit. Two
-cards with one pack that run at once are one unit twice. A pack and an image with one are secrets of this machine. No key is printed.
+A unit's pack waits here (IVXEMU_UNITS, 0700) until it is on its image, and no longer: `image` reads it back from there and then removes
+the pack and the unit's private key from this machine; its id and certificate stay. The image is then the one copy, a secret until the
+unit has started; delete it here after that. A card to be written anew without it is another unit, with a new NAME. Two cards with
+one pack that run at once are one unit twice. No key is printed.
 """
 import argparse
 import io
@@ -94,6 +96,8 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None):
             (new / "made").write_text(f"{int(time.time())}\n")
             (new / "device-id").write_text(ident + "\n")
             new.rename(d)                                   # whole or not at all
+        if not (d / "theia.key").exists():
+            raise RuntimeError(f"its pack is on its image and its key is no longer here: a new card is a new unit, with another name than {name}")
         files = {n: (d / n).read_bytes() for n in ("device-id", "made", "theia.key", "theia.crt")}
         files.update({str(p.relative_to(d)): p.read_bytes() for p in d.glob("wifi/*/settings")})
         files["theia-ca.crt"] = pki.ensure_ca(pki_dir).read_bytes()
@@ -203,6 +207,19 @@ def into(image, name, out=None, units=UNITS):
     return out
 
 
+def forget(name, units=UNITS):
+    """No copy of the unit's secrets stays here once its image has them: its private keys, the pack and its Wi-Fi's passwords are written
+    over, as far as a disk lets one, and removed. Its id, the time and its certificate stay: `announce` needs the id."""
+    d = units / name
+    for one in sorted(p for p in d.rglob("*") if p.is_file() and p.relative_to(d).as_posix() not in ("device-id", "made", "theia.crt")):
+        with open(one, "r+b") as f:
+            f.write(bytes(one.stat().st_size))
+            f.flush()
+            os.fsync(f.fileno())
+        one.unlink()
+    shutil.rmtree(d / "wifi", ignore_errors=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m ivxemu.unit", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -230,8 +247,16 @@ def main(argv=None):
             return 1
         return 0
     if a.cmd == "image":
-        print(into(a.image, a.name, a.out))
-        print(f"one card at a time: two that run with the pack of {a.name} are one unit twice", file=sys.stderr)
+        try:
+            if not (UNITS / a.name / PACK).exists():
+                raise RuntimeError("no pack here: it was never made, or it is on its image already")
+            print(into(a.image, a.name, a.out, UNITS))             # it has read the pack back from the image
+            forget(a.name, UNITS)
+        except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            print(a.name, "FAILED:", e, file=sys.stderr)
+            return 1
+        print(f"the pack of {a.name} is on this image alone: a secret until the unit has started, then delete it here. "
+              "Two cards of it that run are one unit twice", file=sys.stderr)
         return 0
     names = a.names + ([n.strip() for n in a.list.read_text().splitlines() if n.strip()] if a.list else [])
     if not names or len(set(names)) != len(names):

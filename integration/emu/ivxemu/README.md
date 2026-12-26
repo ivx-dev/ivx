@@ -242,8 +242,9 @@ That is a unit without a pack. A unit that nobody has to accept gets its identit
 The image needs meta-ivx-emu's package `ivx-unit`: its first start takes the pack (device id, Theia's key and
 certificate, the server's address and certificate) and removes it. The key for the server is not in the pack: the unit makes it in its
 security zone (package `ivx-zone`) and it stays there; `announce` tells the server its public half, and the server lets the unit in. The unit is then named by its device id, not its network
-address. `--server` is this machine's address as the unit sees it. Packs stay in `IVXEMU_UNITS` (default `units/`, 0700): the same
-name gives the same pack, so a card written again is the same unit. They hold private keys, as does an image with one in it.
+address. `--server` is this machine's address as the unit sees it. A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until
+`image` has written it and read it back; then the pack and the unit's private key are removed there. The image has the one copy: keep it
+secret until the unit has started, then delete it. A card written anew after that is a new unit, with another name.
 
 The application comes as a bundle (meta-ivx-emu's `ivx-bundle`; `ivx-bundle-list` writes its list, for a whole one or for one
 with only the packages that changed). A single package cannot be sent: it would have no way back.
