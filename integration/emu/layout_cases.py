@@ -41,7 +41,9 @@ TOP = 62                                # the tabs above the middle
 CARD = {"open": {"climate": (680, 166), "radio": (230, 166)},
         "small": {"climate": (956, 166), "radio": (323, 166)}}
 NINA_SMALL = (1243, 34)                 # her minus, with her open
-NINA_OPEN = (1243, 34)                  # her glyph, with her small (calibrate on the built image)
+NINA_OPEN = (1170, 31)                  # her sign, with her small and the left free (beside the clock; 0b84125)
+NINA_SIGN_BESIDE_CLOCK = (1170, 31)
+NINA_SIGN_CORNER = (1247, 31)           # her sign when a left window has all the width
 HOME_TAB = (67, 30)
 # Where a finger holds Climate's driver temperature in its full view, per Nina's size (measured on the built image)
 HOLD = {"open": (150, 230), "small": (200, 230)}
@@ -137,6 +139,7 @@ def middle_is(after, apps, w, x, view, checks, what="Climate"):
 class Cases:
     def __init__(self, g, out, films):
         self.g, self.out, self.films, self.L = g, out, films, Layout(g)
+        self.notes = []
 
     # --- a person's means ---
     def tap(self, xy):
@@ -206,21 +209,31 @@ class Cases:
         return before, self.L.settled(t, what)
 
     # --- the screen to begin from ---
+    def nina_shown(self):
+        """Nina open or small by the guest's own words: the shell writes 'ivx-nina started' when she is opened and 'ivx-nina
+        terminated' when she is made small (her process runs only while she is open; 0b84125). The layout line does not follow
+        her own minus and sign on that build (run 1, 26 December), so this is the witness, and the line is compared with it."""
+        out = self.g.ssh("journalctl -u ivx-system-ui -o cat --no-pager | grep -E '^ivx-system-ui: ivx-nina (started|terminated)' | tail -1")[1]
+        return out.strip().endswith("started")
+
     def clean(self, nina):
-        """Home, nothing on the left, Nina as asked; by the shell's report, not by a picture."""
+        """Home, nothing on the left, Nina as asked. The left by the shell's report; Nina by the screen (see nina_shown), and
+        a line that disagrees with the screen is written down as such."""
         self.word("fold away what is on the left")
         self.tap(HOME_TAB)
         time.sleep(1)
-        now = self.L.line() or {}
-        is_open = (now.get("nina") or {}).get("open")
-        if is_open is None:
+        if self.L.line() is None:
             raise Fail("no layout line to begin from (the report is not on this image yet)")
-        if is_open != (nina == "open"):
-            t = self.L.now()
-            self.tap(NINA_SMALL if is_open else NINA_OPEN)
-            got = self.L.settled(t, "making Nina " + nina)
-            if (got.get("nina") or {}).get("open") != (nina == "open"):
-                raise Fail(f"Nina is not {nina}: {got.get('nina')}")
+        want = nina == "open"
+        if self.nina_shown() != want:
+            left = (self.L.line() or {}).get("left")
+            self.tap(NINA_SMALL if not want else (NINA_SIGN_BESIDE_CLOCK if not left else NINA_SIGN_CORNER))
+            time.sleep(4)
+            if self.nina_shown() != want:
+                raise Fail(f"Nina is not {nina} on the screen after the tap")
+        said = ((self.L.line() or {}).get("nina") or {}).get("open")
+        if said != want:
+            self.notes.append(f"the newest layout line says Nina open={said}, the screen shows her {nina}")
         if self.L.line().get("left"):
             raise Fail(f"the left is not free: {self.L.line().get('left')}")
 
@@ -238,7 +251,7 @@ class Cases:
         """Left free, a tap on Climate's card on Home: the middle, all the width, the full view."""
         self.clean(nina)
         w = width(nina == "open")
-        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
         c = []
         middle_is(after, CLIMATE, w, 0, "full", c)
         c.append(("the left stays free", not after.get("left"), f"{after.get('left')}"))
@@ -251,7 +264,7 @@ class Cases:
         w = width(nina == "open")
         nav = self.left_with("show the navigation on the left", NAV, 1)
         self.tap(HOME_TAB)
-        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
         c = []
         middle_is(after, CLIMATE, w // 2, w // 2, "simple", c)
         c.append(("navigation keeps its place and size", rect(after.get("left")) == rect(nav.get("left")),
@@ -270,7 +283,7 @@ class Cases:
         else:
             self.left_with("put the radio on the left", RADIO, 1)
         self.tap(HOME_TAB)
-        before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
         c = []
         what = "the film" if film else "the radio"
         middle_is(after, CLIMATE, w // 2, w // 2, "simple", c)
@@ -325,7 +338,7 @@ class Cases:
         """A finger that is down (20.11c): a finger held on Climate's temperature while a word to Nina opens Navigation. No layout
         line may come before the finger lifts, and the temperature sends nothing new; after the lift the layout follows."""
         self.clean(nina)
-        self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
+        self.act("'open the climate'", lambda: self.word("open the climate"))
         v0 = self.g.car_value(TEMP)
         self.press(HOLD[nina], True)
         t = self.L.now()
@@ -532,9 +545,14 @@ class Cases:
                   f"{start.get('left')} -> {a2.get('left')}"))
         if nina == "open":
             b3, a3 = self.act("two fingers to the right on Nina", lambda: self.swipe(960, 1240), may_stay=True)
-            c.append(("Nina is small by the hand", (a3.get("nina") or {}).get("open") is False, f"{a3.get('nina')}"))
-            b4, a4 = self.act("two fingers to the left on her sign", lambda: self.swipe(NINA_OPEN[0], NINA_OPEN[0] - 280, NINA_OPEN[1]), may_stay=True)
-            c.append(("Nina is open again by the hand", a4.get("nina") == start.get("nina"), f"{a4.get('nina')}"))
+            time.sleep(2)
+            c.append(("Nina is small by the hand (the screen)", not self.nina_shown(), "her panel still shown"))
+            c.append(("the layout line follows: Nina small", (a3.get("nina") or {}).get("open") is False, f"{a3.get('nina')}"))
+            sign = NINA_SIGN_CORNER if (a3.get("left") or {}).get("step") == 2 else NINA_SIGN_BESIDE_CLOCK
+            b4, a4 = self.act("two fingers to the left on her sign", lambda: self.swipe(sign[0], sign[0] - 280, sign[1]), may_stay=True)
+            time.sleep(2)
+            c.append(("Nina is open again by the hand (the screen)", self.nina_shown(), "her panel not shown"))
+            c.append(("the layout line follows: Nina open again", a4.get("nina") == start.get("nina"), f"{a4.get('nina')}"))
             c.append(("navigation kept its place through Nina's swipes", app(a4.get("left")) in NAV, f"{a4.get('left')}"))
         return c
 
@@ -593,9 +611,12 @@ def main():
             red += bool(bad)
             lines.append(f"## {name}: {'RED' if bad else 'GREEN'}  (picture {pic.name})")
             lines += [f"- {'PASS' if ok else 'FAIL'} {what}" + ("" if ok else f": {seen}") for what, ok, seen in checks]
+            lines += [f"- NOTE {x}" for x in dict.fromkeys(cs.notes)]
+            cs.notes.clear()
             lines.append("")
-            print(lines[-len(checks) - 2], flush=True)
-    lines.append(f"{red} red. Until the placing is on ivx-hmi main and Climate's `view` on its main, red is the expected state, not a fault.")
+            print("\n".join(lines[-len(checks) - 3:]), flush=True)
+            (a.out / "layout.txt").write_text("\n".join(lines) + "\n")      # after each case: a stop keeps what was seen
+    lines.append(f"{red} red.")
     (a.out / "layout.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines[-1:]))
     return 1 if red else 0
