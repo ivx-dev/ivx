@@ -93,6 +93,11 @@ def rect(win):
     return (win or {}).get("rect")
 
 
+def back_s(line):
+    """T, the seconds the way back waits, as the shell says it (top level of the line); None when it does not say."""
+    return (line or {}).get("back_s")
+
+
 def always(before, after, checks, opened):
     """Always true (ivx-controller): nothing overlaps, the width is filled, no opening removes a window or changes Nina."""
     rs = [(k, rect(after.get(k))) for k in ("left", "middle", "nina") if rect(after.get(k))]
@@ -104,6 +109,7 @@ def always(before, after, checks, opened):
     filled = sum(r[2] for k, r in rs)
     checks.append(("the width is filled", filled == W, f"{filled} of {W}: {dict(rs)}"))
     checks.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
+    checks.append(("the line says T (back_s)", isinstance(back_s(after), (int, float)), "no back_s"))
     if app(before.get("left")) and opened != "fold":
         checks.append((f"{app(before['left'])} still on the left", app(after.get("left")) == app(before["left"]), f"{after.get('left')}"))
 
@@ -276,6 +282,8 @@ class Cases:
         before, after = self.act("the tap on Climate's card", lambda: self.tap(CARD[nina]["climate"]))
         c = []
         c.append(("the radio folded away for Climate's tip", not after.get("left"), f"{after.get('left')}"))
+        fo = after.get("folded") or {}
+        c.append(("the line says the radio is folded and goes on (folded: app, active)", fo.get("app") in RADIO and fo.get("active") is True, f"{fo or 'no folded field'}"))
         middle_is(after, CLIMATE, w, 0, "full", c)
         c.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
         b2, a2 = self.act("'close the climate'", lambda: self.word("close the climate"))
@@ -293,6 +301,8 @@ class Cases:
         radio = self.left_with("put the radio on the left", RADIO, 2)
         before, after = self.act("'open the climate'", lambda: self.word("open the climate"))
         c = [("the radio at 2 folded away for Climate's tip (on_full: fold), not stepped to 1", not after.get("left"), f"{after.get('left')}")]
+        fo = after.get("folded") or {}
+        c.append(("the line says the radio is folded and goes on (folded: app, active)", fo.get("app") in RADIO and fo.get("active") is True, f"{fo or 'no folded field'}"))
         middle_is(after, CLIMATE, w, 0, "full", c)
         c.append(("Nina unchanged by the opening", after.get("nina") == before.get("nina"), f"{before.get('nina')} -> {after.get('nina')}"))
         b2, a2 = self.act("'close the climate'", lambda: self.word("close the climate"))
@@ -339,6 +349,24 @@ class Cases:
                 pass
         s.close()
 
+    def c8(self, nina):
+        """A film on the left and Navigation opened (tip 'left'): Navigation takes the left, the film moves to the middle and plays
+        on; it does not begin anew (its starts the same before and after the move). Only with --films."""
+        if not self.films:
+            return None
+        self.clean(nina)
+        w = width(nina == "open")
+        film = self.left_with("play one of your own films on the left", ("videos",), 1)
+        n0 = (film.get("left") or {}).get("starts")
+        before, after = self.act("'show the navigation'", lambda: self.word("show the navigation"))
+        c = [("Navigation takes the left", app(after.get("left")) in NAV, f"{after.get('left')}")]
+        middle_is(after, ("videos",), w // 2, w // 2, None, c, "the film")
+        n1 = (after.get("middle") or {}).get("starts")
+        c.append(("the film did not begin anew (starts the same)", isinstance(n0, int) and n0 == n1, f"{n0} -> {n1}"))
+        always(before, {**after}, c, "fold")
+        self.word("stop the film and close it")
+        return c
+
     def c4(self, nina):
         """Navigation at 2 (all the width), Climate opened by a word: navigation steps to 1, Climate half in the middle."""
         self.clean(nina)
@@ -383,6 +411,7 @@ class Cases:
         self.left_with("show the navigation on the left", NAV, 1)
         before, after = self.act("'play a YouTube film'", lambda: self.word("play a short YouTube film about the sea"))
         middle_is(after, ("youtube", "videos"), w // 2, w // 2, None, c, "the film")
+        c.append(("the line counts the film's starts (starts)", isinstance((after.get("middle") or {}).get("starts"), int), f"{after.get('middle')}"))
         c.append(("navigation stays on the left", app(after.get("left")) in NAV, f"{after.get('left')}"))
         always(before, after, c, "film")
         time.sleep(3)
@@ -401,7 +430,7 @@ def main():
     p.add_argument("run", type=pathlib.Path)
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
-    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7"])
+    p.add_argument("--case", nargs="*", default=["1", "2", "3", "3r", "3w", "4", "5", "6", "7", "8"])
     p.add_argument("--nina", nargs="*", default=["open", "small"])
     p.add_argument("--films", action="store_true", help="load films (only by the owner's word)")
     a = p.parse_args()
