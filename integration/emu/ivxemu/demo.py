@@ -244,7 +244,17 @@ def start(cfg, vm=None, said=None, fresh=True):
         if QUIET in cfg.append and not ok_now(vm, f"! systemctl is-active -q {' '.join(UPDATE_CLIENT)}"):
             vm.exec(f"systemctl stop {' '.join(UPDATE_CLIENT)}; systemctl mask --runtime {' '.join(UPDATE_CLIENT)}")
             said("its update client ran, though masked: stopped now")
-        pki.provision(Guest(vm))
+        if not shell.of_a_fleet(cfg.image):
+            pki.provision(Guest(vm))
+        else:
+            try:
+                shell.certify(run, cfg.ssh_port)
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                said(f"IT STAYS WITHOUT THEIA: {e}")
+                return "The guest runs, and has no Theia and so no application: its fleet's station gave it no certificate. The next start asks again."
+            finally:
+                if left := shell.gone():
+                    said(f"{len(left)} guest(s) whose disk is gone still stand in the fleet's register: python -m ivxemu.shell gone")
         said("it has its identity, Theia starts")
         if cfg.bundle and fresh:
             try:

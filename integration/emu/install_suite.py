@@ -220,7 +220,7 @@ class Suite(guest.Proof):
         b.make("good", "c9", replace={**changed, "ivx-vehicle-domains": {dom: rows + DOMAIN_ROW}})
         self.up_files = {}
         for pkg, path in (("ivx-plugin-feeds", "/usr/share/ivx/plugins/feeds/plugin.yaml"), ("ivx-plugin-web-radio", "/usr/share/ivx/plugins/web-radio/plugin.yaml"),
-                          ("ivx-plugin-climate", "/usr/share/ivx/plugins/hvac/plugin.yaml")):
+                          ("ivx-plugin-hvac", "/usr/share/ivx/plugins/hvac/plugin.yaml")):
             data = subprocess.run(f"rpm2cpio {b.old[pkg]} | cpio -i --quiet --to-stdout .{path}", shell=True, capture_output=True, check=True).stdout
             self.up_files[pkg] = (path, data + b"# a newer build, for the install suite's upgrade\n")
         upgrade = {**changed, "ivx-vehicle-domains": {dom: rows + DOMAIN_ROW}, **{k: {p: d} for k, (p, d) in self.up_files.items()}}

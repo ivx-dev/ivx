@@ -207,7 +207,7 @@ class Vm:
                 os.chmod(c.overlay, 0o600)          # what is in a guest may be a key
                 shutil.rmtree(os.path.join(c.run_dir, "unit"), ignore_errors=True)
             if shell.closed(c.image) and not os.path.exists(os.path.join(c.run_dir, "unit")):
-                shell.give(c.overlay, c.run_dir)    # a disk that never started: the guest lets in this machine's key for guests
+                shell.give(c.overlay, c.run_dir, station=shell.of_a_fleet(c.image))    # a disk that never started: the guest lets in this machine's key for guests
             for p in (c.qmp_path, c.serial_log, c.screen_path, c.window_qmp_path):
                 if os.path.exists(p):
                     os.unlink(p)

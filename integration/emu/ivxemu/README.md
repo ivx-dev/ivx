@@ -249,6 +249,14 @@ stopped. Only a request with the one-use code of the unit's own pack is signed, 
 It keeps the host key of the first answer and refuses another one later; it prints the fingerprint to compare. The unit is
 named by its device id, not its network address. `--server` is this machine's address as the unit sees it.
 
+A guest of an image whose zone makes Theia's key ("identity": "station" in the `.sources.json` beside it) is such a unit too, called
+`guest-` and its run directory. The demo makes its pack with the disk and has it certified after the first start, by the station that
+`IVXEMU_STATION` names; without one the guest runs without Theia, and says why. It then stands in the fleet's register until it is revoked
+there, which a deleted disk does not do:
+
+    .venv/bin/python -m ivxemu.shell gone             # guests in the register that no disk has any more
+    .venv/bin/python -m ivxemu.shell revoked ID...    # they were revoked: off the list
+
 A real ground station serves only units whose certificate its own vault issued. For those this machine is a station of the fleet:
 `IVXEMU_STATION=FOLDER` (its key, its certificate, the fleet's CA) and `IVXEMU_STATION_PAGE=https://...`; `certify` then asks the
 fleet, which enters the unit into its register (`ivxemu/station.py`). Without them it refuses, but for a unit of this machine's own

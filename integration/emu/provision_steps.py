@@ -645,7 +645,7 @@ class Run:
         _, took, dark, _ = self.deploy(A, self.made["b"][0])
         now = S(A, self.server)
         gone = set(self.after8["packages"]) - set(now["packages"])
-        self.check("9: three packages gone (climate, climate-set, navigation), all others the same", gone == set(bare.GONE) and
+        self.check("9: three packages gone (climate, its system part, navigation), all others the same", gone == set(bare.GONE) and
                    all(now["packages"][k] == self.after8["packages"][k] for k in now["packages"]), sorted(gone))
         r0, r1 = set(first["rights"].splitlines()), set(now["rights"].splitlines())
         self.check("9: their rights gone and no other's", bool(r0 - r1) and not r1 - r0 and all(re.match(r"ivx-(climate|navigation)", x) for x in r0 - r1), sorted(x.split()[0] for x in r0 - r1))

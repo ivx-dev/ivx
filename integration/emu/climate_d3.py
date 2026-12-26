@@ -39,7 +39,7 @@ NO_AC = re.compile(r"\b(no|not? (have|fitted|equipped)|doesn'?t have|does not ha
                    r"\b(air[ -]?con(ditioning)?|a/?c)\b|\b(air[ -]?con(ditioning)?|a/?c)\b.{0,40}\b(not (fitted|available|there)|"
                    r"isn'?t (fitted|available|there))", re.I)
 
-READER = "/usr/bin/ivx-hvac-now"         # ivx-hvac-plugin 05570a3, in ivx-plugin-climate: calls Now alone; exit 3, Climate does not answer
+READER = "/usr/bin/ivx-hvac-now"         # ivx-hvac-plugin 05570a3, in ivx-hvac-system: calls Now alone; exit 3, Climate does not answer
 READ_NOW = "what is the climate set to right now? read it, change nothing"
 # name: (her sentence, Climate's zone and field that show it, what it must become)
 SENTENCES = {

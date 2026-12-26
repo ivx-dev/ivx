@@ -202,6 +202,17 @@ class Software(unittest.TestCase):
         self.assertFalse(demo.has_laid(cfg))
         return said, waited, ended.called
 
+    def test_a_guest_of_a_fleet_without_its_certificate(self):
+        """No Theia, no application: it runs, says why, and nothing is laid. Another image's guest is provisioned as before."""
+        for fleet, why in ((True, RuntimeError("no station of a fleet here")), (True, None), (False, None)):
+            with mock.patch.object(demo.shell, "of_a_fleet", return_value=fleet), mock.patch.object(demo.shell, "gone", return_value=[{}] if fleet else []), \
+                    mock.patch.object(demo.shell, "certify", side_effect=why) as certify, mock.patch.object(demo.software, "lay", side_effect=software.lay) as lay:
+                said, waited, ended = self.fails()
+            self.assertEqual((certify.called, lay.called, ended), (fleet, why is None, False))
+            self.assertEqual("has no Theia" in said, why is not None)
+            self.assertEqual(any("IT STAYS WITHOUT THEIA: no station of a fleet here" in x for x in self.told), why is not None)
+            self.assertEqual(any("1 guest(s) whose disk is gone" in x for x in self.told), fleet)
+
     def test_a_failed_laying_that_left_nothing_goes_on_empty(self):
         said, waited, ended = self.fails()
         self.assertEqual((waited, ended), (["ssh"], False))              # not for Home, the radio or Nina

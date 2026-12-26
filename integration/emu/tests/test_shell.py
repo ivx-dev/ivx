@@ -20,7 +20,7 @@ class Shell(unittest.TestCase):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
         self.d = pathlib.Path(t.name)
-        for where, what, value in ((shell, "KEY", self.d / "ssh/id"), (pki, "PKI_DIR", self.d / "pki"), (fleet, "MENDER_CERT", self.d / "none.crt")):
+        for where, what, value in ((shell, "KEY", self.d / "ssh/id"), (shell, "GUESTS", self.d / "home/guests"), (pki, "PKI_DIR", self.d / "pki"), (fleet, "MENDER_CERT", self.d / "none.crt")):
             p = mock.patch.object(where, what, value)
             p.start()
             self.addCleanup(p.stop)
@@ -34,7 +34,7 @@ class Shell(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def image(self, label, login):
+    def image(self, label, login, **more):
         raw = self.d / f"{label}.raw"
         with raw.open("wb") as f:
             f.truncate(24 * MiB)
@@ -46,7 +46,7 @@ class Shell(unittest.TestCase):
         image = self.d / f"{label}.wic.vmdk"
         subprocess.run(["qemu-img", "convert", "-O", "vmdk", str(raw), str(image)], check=True)
         if login:
-            (self.d / f"{label}.sources.json").write_text(json.dumps({"login": login}))
+            (self.d / f"{label}.sources.json").write_text(json.dumps({"login": login, **more}))
         return image, raw
 
     def start(self, image, run, fresh=False):
@@ -77,7 +77,7 @@ class Shell(unittest.TestCase):
                 before = raw.read_bytes()
                 self.assertEqual((before[:2048 * 512], before[18432 * 512:]), (whole[:2048 * 512], whole[18432 * 512:]))     # nothing beside that partition
                 self.assertEqual(was, image.read_bytes())
-                self.assertEqual({"device-id", "made", "theia.crt", "far"}, {p.name for p in (run / "unit/guest").iterdir()} - {"ssh-keys"})   # no secret stays
+                self.assertEqual({"device-id", "made", "theia.crt", "far"}, {p.name for p in (run / f"unit/guest-run-{label}").iterdir()} - {"ssh-keys"})   # no secret stays
                 self.start(image, run)                                      # the same disk again: the same unit
                 self.assertEqual(has["device-id"], self.pack(disk)[0]["device-id"])
                 self.start(image, run, fresh=True)                          # a new disk: a new one, the key for guests stays
@@ -95,3 +95,45 @@ class Shell(unittest.TestCase):
             self.assertFalse((run / "unit").exists())
         self.assertFalse(shell.KEY.exists())
         self.assertEqual(["-S", "none"], shell.alone())
+
+    def test_a_guest_of_a_fleet(self):
+        """Its key is made in its zone: nothing of a key in the pack. It is certified as it is there, and is known here until it is revoked."""
+        image, _ = self.image("gpt", "pack", identity="station")
+        run = self.d / "Claudia's run"
+        has = self.pack(disk := self.start(image, run))[0]
+        self.assertEqual({"device-id", "made", "enrol-code", "ssh-keys", "server", "server.crt", "sums"}, set(has))
+        d, ident = run / "unit/guest-claudia-s-run", has["device-id"].decode().strip()
+        self.assertEqual({"device-id", "made", "enrol-code.sha256"}, {p.name for p in d.iterdir()})
+        asked, answers = [], [RuntimeError("guest-x does not answer"), RuntimeError("guest-x has no request for Theia's key yet"), ("SHA256:x", "active")]
+
+        def certify(name, dest, key, port, units):
+            asked.append((name, dest, key, port, units))
+            got = answers.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            (units / name / "theia.crt").write_text("x")
+            return got
+        with mock.patch.object(unit, "certify", certify), mock.patch.object(shell.time, "sleep"):
+            self.assertEqual(ident, shell.certify(run, 2299))
+            self.assertEqual([("guest-claudia-s-run", "root@127.0.0.1", shell.KEY, 2299, run / "unit")] * 3, asked)
+            self.assertEqual([ident], [g["id"] for g in shell.noted()])
+            answers += [("SHA256:x", "active")]
+            shell.certify(run, 2299)                                        # the next start: the same guest, once in the list
+            self.assertEqual([ident], [g["id"] for g in shell.noted()])
+            self.assertEqual([], shell.gone())
+            self.start(image, run, fresh=True)                              # its disk is another now
+            self.assertEqual([ident], [g["id"] for g in shell.gone()])
+            answers += [RuntimeError("the ground station gave no certificate: timed out")]
+            with self.assertRaisesRegex(RuntimeError, "gave no certificate"):
+                shell.certify(run, 2299)
+        self.assertEqual(2, len(shell.noted()))                             # the lost answer's too: it may be in the register
+        new = (d / "device-id").read_text().strip()
+        with mock.patch("sys.stderr"):
+            self.assertEqual(1, shell.main(["revoked", new]))               # it lives: not taken off the list
+        self.assertEqual(0, shell.main(["revoked", ident]))
+        self.assertEqual([new], [g["id"] for g in shell.noted()])
+        disk.unlink()                                                       # deleted by hand
+        self.assertEqual([new], [g["id"] for g in shell.gone()])
+        shutil.rmtree(run)
+        self.assertEqual([new], [g["id"] for g in shell.gone()])
+

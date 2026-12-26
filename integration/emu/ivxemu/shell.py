@@ -1,18 +1,33 @@
 """How this machine's programs enter a guest by SSH.
 
 An image that is closed (login "pack" in the .sources.json beside it) lets in who has a key that the unit's own pack brought, and nobody
-else. A guest of such an image gets a pack with its fresh disk: an identity of this machine's own CA, which no fleet knows, and the public
-half of a key that is for guests alone and is kept here (IVXEMU_SSH_KEY, made at the first need). Another guest is entered as before.
+else. A guest of such an image gets a pack with its fresh disk: an identity, and the public half of a key that is for guests alone and is
+kept here (IVXEMU_SSH_KEY, made at the first need). Another guest is entered as before.
+
+What the identity is, the image says too. Older ones: a certificate of this machine's own CA, which no fleet knows. One whose security zone
+makes Theia's key itself ("identity": "station") knows its fleet's CA alone: its guest is a unit of that fleet, like a board. After its first
+start this machine's station (IVXEMU_STATION, see ivxemu.station) has its key certified; without one it stays without Theia, and says why.
+
+Such a unit stands in the fleet's register until it is revoked, and a deleted disk does not do that. So each is written down here
+(IVXEMU_GUESTS), and those whose disk is gone are named:
+
+    python -m ivxemu.shell gone                 # the guests in the fleet's register that no disk has any more: to be revoked there
+    python -m ivxemu.shell revoked ID...        # that was done
 """
 import json
+import os
 import pathlib
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 
 from . import fleet, pki
 from .places import place
 
+GUESTS = place("IVXEMU_GUESTS", "guests")
 KEY = place("IVXEMU_SSH_KEY", "ssh", "id_ed25519")
 HOST = "10.0.2.2"                       # this machine as a guest sees it: where the image's own name for the update server leads as well
 IMAGES = (".wic.vmdk", ".wic")
@@ -28,15 +43,25 @@ def alone():
     return ["-S", "none", *login()]
 
 
-def closed(image):
-    """Whether this image lets in nobody without a pack's key: said by the list that its build left beside it."""
+def said(image, what):
+    """What the list says that the image's build left beside it."""
     for end in IMAGES:
         if str(image).endswith(end):
             try:
-                return json.loads(pathlib.Path(str(image).removesuffix(end) + ".sources.json").read_text()).get("login") == "pack"
+                return json.loads(pathlib.Path(str(image).removesuffix(end) + ".sources.json").read_text()).get(what)
             except FileNotFoundError:
-                return False
-    return False
+                return None
+    return None
+
+
+def closed(image):
+    """Whether this image lets in nobody without a pack's key."""
+    return said(image, "login") == "pack"
+
+
+def of_a_fleet(image):
+    """Whether its guests are units of a fleet, certified by a station of it."""
+    return said(image, "identity") == "station"
 
 
 def public():
@@ -75,13 +100,87 @@ def lay(disk, pack, name):
             raise RuntimeError(f"the unit's pack is not on the disk: {said.strip()[:200]}")
 
 
-def give(disk, folder):
-    """A new unit for this fresh disk, in the guest's run directory; its secrets then are on that disk alone."""
+def called(folder):
+    """The unit's name, one for each run directory: guest-DIRECTORY."""
+    own = re.sub("[^a-z0-9]+", "-", pathlib.Path(folder).resolve().name.lower()).strip("-")
+    return f"guest-{own}"[:40].rstrip("-")
+
+
+def give(disk, folder, station=False):
+    """A new unit for this fresh disk, in the guest's run directory; its secrets then are on that disk alone. station: see of_a_fleet."""
     from . import unit                  # it knows the packs, and nothing of guests
-    units, name = pathlib.Path(folder) / "unit", "guest"
+    units, name = pathlib.Path(folder) / "unit", called(folder)
     shutil.rmtree(units / name, ignore_errors=True)
     crt = fleet.MENDER_CERT if fleet.MENDER_CERT.exists() else pki.PKI_DIR / "ca.crt"       # no update server here: nothing it would trust
-    pki.ensure_ca()
-    unit.make(name, HOST, units, server_crt=crt, local_ca=True, far=True, ssh=[public()])     # far: nobody enrols a guest
+    if crt.parent == pki.PKI_DIR:
+        pki.ensure_ca()
+    if station:
+        unit.make(name, HOST, units, server_crt=crt, ssh=[public()])
+    else:
+        unit.make(name, HOST, units, server_crt=crt, local_ca=True, far=True, ssh=[public()])     # far: nobody enrols a guest
     lay(disk, units / name / unit.PACK, unit.PACK)
     unit.forget(name, units)
+
+
+def certify(folder, port, seconds=60):
+    """Theia's certificate for a guest of a fleet, which has started. Asked again, at each start, the same one is laid and the fleet is not
+    asked twice. It raises why there is none: the guest then runs without Theia."""
+    from . import unit
+    units = pathlib.Path(folder) / "unit"
+    name, until = called(folder), time.monotonic() + seconds
+    d = units / name
+    ident, had = (d / "device-id").read_text().strip(), (d / "theia.crt").exists()
+    if not had:
+        note(ident, name, folder)               # before the fleet is asked: an answer that is lost leaves the unit in its register too
+    while True:
+        try:
+            unit.certify(name, "root@127.0.0.1", KEY, port, units)
+            return ident
+        except RuntimeError as e:
+            if not re.search("no request for Theia's key yet|does not answer$", str(e)) or time.monotonic() > until:
+                raise
+        time.sleep(1)
+
+
+def noted():
+    return [json.loads(line) for line in GUESTS.read_text().splitlines()] if GUESTS.exists() else []
+
+
+def note(ident, name, folder):
+    if all(g["id"] != ident for g in noted()):
+        GUESTS.parent.mkdir(parents=True, exist_ok=True)
+        with GUESTS.open("a") as f:
+            f.write(json.dumps({"id": ident, "name": name, "folder": str(pathlib.Path(folder).resolve()), "time": int(time.time())}) + "\n")
+
+
+def gone():
+    """The guests that were certified, or asked for it, and that no disk has any more."""
+    def lives(g):
+        try:
+            return (pathlib.Path(g["folder"], "unit", g["name"], "device-id").read_text().strip() == g["id"]
+                    and pathlib.Path(g["folder"], "disk.qcow2").exists())
+        except FileNotFoundError:
+            return False
+    return [g for g in noted() if not lives(g)]
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["gone"]:
+        for g in gone():
+            print(g["id"], g["name"], time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(g["time"])), g["folder"])
+        return 0
+    if argv[:1] == ["revoked"] and argv[1:]:
+        if strange := set(argv[1:]) - {g["id"] for g in gone()}:
+            print("not a guest whose disk is gone:", *sorted(strange), file=sys.stderr)
+            return 1
+        new = GUESTS.with_name(GUESTS.name + ".new")
+        new.write_text("".join(json.dumps(g) + "\n" for g in noted() if g["id"] not in argv[1:]))
+        os.replace(new, GUESTS)
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
