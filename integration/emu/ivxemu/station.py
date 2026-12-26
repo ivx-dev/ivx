@@ -93,7 +93,7 @@ class Station:
                     raise RuntimeError("it is for another unit")
                 pki._openssl("verify", "-CAfile", str(self.ca), str(f))
             except RuntimeError as e:
-                raise RuntimeError(f"the ground station's certificate is not taken: {e}; {self.orphan(ident)}") from None
+                raise RuntimeError(f"the ground station's certificate is not taken: {' '.join(str(e).split())}; {self.orphan(ident)}") from None
 
     @staticmethod
     def orphan(ident):
