@@ -17,7 +17,8 @@ known (absent, never false): then that case is NOT SEEN, never passed.
                 and every climate signal of the car (temperatures, fans of both sides, air direction, recirculation,
                 defrosters, the air conditioning itself; the Databroker, read with the emulator's token) is as it was.
     direction, recirculation, front, rear, power, automatic, sync, maxdefrost
-                one sentence each; after it, Climate's Now shows the change.
+                one sentence each: she calls Climate's own tool for it (hvac_air_flow, hvac_recirculation, ...) and the
+                car takes it; after it, Climate's Now shows the change.
 """
 import argparse, json, pathlib, re, sys, time
 
@@ -48,6 +49,10 @@ SENTENCES = {
     "sync": ("make the passenger side the same as mine", "cabin", "sync", lambda v: v is True),
     "maxdefrost": ("clear the windscreen as fast as you can", "cabin", "max_defrost", lambda v: v is True),
 }
+# Nina's tool for each (ivx-hmi eff1f62, plugins/hvac/nina/tools.yaml); hvac_now alone reads
+TOOL = {"direction": "hvac_air_flow", "recirculation": "hvac_recirculation", "front": "hvac_front_defroster",
+        "rear": "hvac_rear_defroster", "power": "hvac_power", "automatic": "hvac_automatic", "sync": "hvac_sync",
+        "maxdefrost": "hvac_max_defrost"}
 ORDER = ["ac", "direction", "recirculation", "front", "rear", "power", "automatic", "sync", "maxdefrost"]
 
 
@@ -101,7 +106,11 @@ def parse_now(text):
 def judge_sentence(name, said, calls, before, after):
     """before, after: parse_now of Climate's Now around her sentence (None: not read)."""
     words, zone, field, want = SENTENCES[name]
-    rows = [("she answered", bool(said.strip()), said[:240] or "nothing")]
+    tool = TOOL[name]
+    took = [(t, o) for t, _, o, _ in calls if t == tool]
+    rows = [("she answered", bool(said.strip()), said[:240] or "nothing"),
+            (f"she called Climate's {tool} and the car took it", any(o in DONE for _, o in took),
+             str([(t, o) for t, _, o, _ in calls]) or "no call")]
     what = f"Climate shows it ({zone} {field})"
     if after is None:
         rows.append((what, None, "Climate's Now was not read after the sentence (no hvac_now answer as JSON): NOT SEEN"))

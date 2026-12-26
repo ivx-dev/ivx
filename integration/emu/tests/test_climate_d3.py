@@ -63,25 +63,27 @@ class Sentences(unittest.TestCase):
     def test_recirculation_shown(self):
         before = C.parse_now(NOW)
         after = dict(before) | {("cabin", "recirculation"): True}
-        rows = C.judge_sentence("recirculation", "Recirculation is on.", [], before, after)
+        rows = C.judge_sentence("recirculation", "Recirculation is on.", [call("hvac_recirculation", "ok")], before, after)
         self.assertTrue(all(ok for _, ok, _ in rows), rows)
+        rows = C.judge_sentence("recirculation", "Recirculation is on.", [call("hvac_fan", "ok")], before, after)
+        self.assertIn(False, [ok for _, ok, _ in rows])         # Climate shows it, but not by its own tool
 
     def test_feet_need_the_floor(self):
         before = C.parse_now(NOW)
         rows = C.judge_sentence("direction", "Done.", [], before, dict(before))
         self.assertIn(False, [ok for _, ok, _ in rows])
         after = dict(before) | {("driver", "air_flow"): "HvacAirFlow_HVAC_TO_FLOOR"}
-        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("direction", "Done.", [], before, after)))
+        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("direction", "Done.", [call("hvac_air_flow", "ok")], before, after)))
 
     def test_power_off_is_false_not_absent(self):
         before = C.parse_now(NOW)
         after = dict(before) | {("cabin", "power"): False}
-        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("power", "It's off.", [], before, after)))
+        self.assertTrue(all(ok for _, ok, _ in C.judge_sentence("power", "It's off.", [call("hvac_power", "ok")], before, after)))
 
     def test_absent_or_unread_is_not_seen_not_passed(self):
         before = C.parse_now(NOW)
         for after in (dict(before), None):
-            rows = C.judge_sentence("maxdefrost", "Clearing it.", [], before, after)
+            rows = C.judge_sentence("maxdefrost", "Clearing it.", [call("hvac_max_defrost", "ok")], before, after)
             self.assertIn(None, [ok for _, ok, _ in rows])
             self.assertNotIn(False, [ok for _, ok, _ in rows])
 
