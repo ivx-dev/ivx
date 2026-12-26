@@ -157,3 +157,40 @@ class Capture(unittest.TestCase):
         self.assertEqual(S.probe_names_line("PASS SP-07 x\nPASS SP-08 no name is looked up but the listed hosts', one of them by its *.\n")[0], "PASS")
         self.assertEqual(S.probe_names_line("NOT SHOWN SP-08 which names are looked up: port 53 is not this test's")[0], "NOT SHOWN")
         self.assertEqual(S.probe_names_line("PASS SP-05")[0], None)
+
+
+class RuleSeen(unittest.TestCase):
+    HOSTS = {"i.ytimg.com", "*.googlevideo.com"}
+
+    def test_built_in_and_not_overridden_passes(self):
+        v, why = S.rule_seen({"1": "/usr/libexec/QtWebEngineProcess --type=zygote"}, "/usr/bin/ivx-system-ui", 0, self.HOSTS)
+        self.assertEqual(v, "PASS")
+
+    def test_not_built_in_fails(self):
+        self.assertEqual(S.rule_seen({"1": "QtWebEngineProcess --type=zygote"}, "", 0, self.HOSTS)[0], "FAIL")
+
+    def test_somebody_elses_rule_or_the_warning_fails(self):
+        wide = {"1": 'QtWebEngineProcess --host-resolver-rules="MAP * 10.0.0.1"'}
+        self.assertEqual(S.rule_seen(wide, "/usr/bin/ivx-system-ui", 0, self.HOSTS)[0], "FAIL")
+        self.assertEqual(S.rule_seen({"1": "QtWebEngineProcess"}, "/usr/bin/ivx-system-ui", 2, self.HOSTS)[0], "FAIL")
+
+    def test_the_same_rule_on_a_command_line_is_fine(self):
+        same = {"1": 'QtWebEngineProcess --host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE i.ytimg.com"'}
+        self.assertEqual(S.rule_seen(same, "/usr/bin/ivx-system-ui", 0, self.HOSTS)[0], "PASS")
+
+
+class ProcCmdline(unittest.TestCase):
+    def test_the_rule_as_one_argument_with_spaces(self):
+        """/proc gives the arguments NUL-separated; the rules are one argument with spaces (pi4-nuc-3, 78b6c76, its utility process)."""
+        raw = "/usr/libexec/QtWebEngineProcess\0--type=utility\0--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE i.ytimg.com,EXCLUDE *.googlevideo.com\0--lang=en\0"
+        rules = S.engine_rules(raw.replace("\0", "\n"))
+        self.assertEqual(rules, ["MAP * ~NOTFOUND", "EXCLUDE i.ytimg.com", "EXCLUDE *.googlevideo.com"])
+        self.assertEqual(S.judge_rules(rules, {"i.ytimg.com", "*.googlevideo.com"}), [])
+
+
+class InlineHosts(unittest.TestCase):
+    def test_inline_lists_are_read(self):
+        """weather and web-radio write hosts: [a, b] (pi4-nuc-3, 78b6c76)."""
+        got = S.plugin_hosts(["name: weather\nhosts: [api.met.no]\n",
+                              "name: web-radio\nhosts: [ice2.somafm.com, \"stream.radioparadise.com\", de1.api.radio-browser.info]\nsystem:\n"])
+        self.assertEqual(got, {"api.met.no", "ice2.somafm.com", "stream.radioparadise.com", "de1.api.radio-browser.info"})

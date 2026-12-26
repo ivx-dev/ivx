@@ -14,7 +14,8 @@ arguments and environment, the guest's listening sockets and the shell's journal
     (c) no listening TCP port held by IVI Core, the persona view or a WebEngine process;
     (d) every web card opened once, and IVI Core's log shows no page reaching another plugin's address;
     (i) with --points ... i (revisor's ruling, 26 Dec): the pages' engine looks up no name but the plugins' hosts. Rows: the rule
-        on every engine command line (MAP * ~NOTFOUND, EXCLUDE only listed hosts); who sent each DNS question (a runtime nft
+        (built into IVI Core, which gives it through QTWEBENGINE_CHROMIUM_FLAGS in its own process; no other rule on an engine
+        process's command line, no override warning); who sent each DNS question (a runtime nft
         table on the unit logs every port-53 packet with its uid, deleted after); the names, from a capture of the guest's
         network on the host (qemu filter-dump added through RUN/qmp.sock and removed after; it stays in DIR, never published),
         whose control is a name asked as root that must appear; the names joined to their senders by time; and the rule's
@@ -112,16 +113,20 @@ def to_other_plugin(refused):
 
 # ---- (i), IVX-SEC-001 §7 (revisor 26 Dec): the pages' engine looks up no name but the plugins' hosts (ivx-hmi cc430e9: the
 # engine gets --host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE <host>..." built from the plugins' manifests).
-RULES = re.compile(r'--host-resolver-rules=(?:"([^"]*)"|(\S+))')
+RULES = re.compile(r'--host-resolver-rules=(?:"([^"\n]*)"|([^\n]+))')   # one argument of /proc's cmdline, NUL read as a newline
 CONTROL_ZONE = "example.invalid"
 
 
 def plugin_hosts(manifests):
-    """The hosts every plugin's manifest lists (plugin.yaml 'hosts:' block), as one set."""
+    """The hosts every plugin's manifest lists (plugin.yaml 'hosts:', as a block list or inline [a, b]), as one set."""
     hosts = set()
     for text in manifests:
         inside = False
         for line in text.splitlines():
+            flow = re.match(r"^hosts:\s*\[([^\]]*)\]", line)
+            if flow:
+                hosts |= {h.strip().strip("\"'").lower() for h in flow.group(1).split(",") if h.strip()}
+                continue
             if re.match(r"^hosts:\s*(#.*)?$", line):
                 inside = True
                 continue
@@ -135,7 +140,8 @@ def plugin_hosts(manifests):
 
 
 def engine_rules(cmdline):
-    """The host resolver rules on one engine process's command line, or None when it has none."""
+    """The host resolver rules on one engine process's command line (its arguments one per line, as /proc gives them with the
+    NULs made newlines: the rules are one argument with spaces in it), or None when it has none."""
     m = RULES.search(cmdline)
     if not m:
         return None
@@ -153,6 +159,27 @@ def judge_rules(rules, hosts):
         elif not r.startswith(("EXCLUDE ", "MAP * ~NOTFOUND")):
             wrong.append(f"another rule: {r}")
     return wrong
+
+
+OVERRIDE_WARNING = "the pages' engine has names of somebody's"     # ivx-hmi cc430e9, ivi-core/web/WebPages.cpp
+
+
+def rule_seen(cmdlines, built_in, warnings, hosts):
+    """Row 1 of (i). IVI Core gives the engine its rule through QTWEBENGINE_CHROMIUM_FLAGS, set in its own process (qputenv),
+    which Chromium's in-process network service reads: it is on no process's command line, and /proc's environ shows only
+    the starting one. What can be seen: the rule built into IVI Core, no engine process with a rule of somebody else's on its
+    command line, and no warning from IVI Core that one was given. (verdict, why)."""
+    other = {p: judge_rules(engine_rules(c), hosts) for p, c in cmdlines.items() if engine_rules(c) is not None}
+    other = {p: w for p, w in other.items() if w}
+    if other or warnings:
+        return "FAIL", (f"a rule of somebody else's: {json.dumps(other)[:300]}" if other else "") + \
+            (f" IVI Core warned {warnings} times: '{OVERRIDE_WARNING}'" if warnings else "")
+    if not built_in:
+        return "FAIL", "IVI Core does not carry the rule ('MAP * ~NOTFOUND' is in none of its files): every name may be looked up"
+    same = sum(1 for c in cmdlines.values() if engine_rules(c) is not None)
+    return "PASS", (f"the rule is built into IVI Core ({built_in}); {same} of the {len(cmdlines)} engine processes carry it on their "
+                    f"command line (a utility process), none another; no '{OVERRIDE_WARNING}' in IVI Core's log. That it holds is the "
+                    f"names' rows")
 
 
 def dns_questions(pcap):
@@ -388,6 +415,17 @@ class Run:
         self.sh(f"nslookup {self.i_calib} >/dev/null 2>&1; true")      # asked as root, at a moment both clocks see
         self.i_t1 = float(self.sh("date +%s.%N").strip())
 
+    def i_rule_row(self):
+        eng = self.engine_pids()
+        what = "the pages' engine is given the rule: names map to not-found but the plugins' hosts"
+        if not eng:
+            return "NOT SEEN", what, "no WebEngine process"
+        cmd = {p: self.sh(f"cat /proc/{p}/cmdline | tr '\\0' '\\n'") for p in eng}
+        built = self.sh(f"grep -l 'MAP \\* ~NOTFOUND' {SHELL} /usr/lib/libivx*.so* /usr/lib/libIvx*.so* 2>/dev/null | head -1").strip()
+        warned = int(self.sh(f"journalctl -u {UNIT} -o cat --no-pager | grep -cF \"{OVERRIDE_WARNING}\" ; true").strip() or 0)
+        verdict, why = rule_seen(cmd, built, warned, self.i_hosts)
+        return verdict, what, why
+
     def i_end(self):
         t2 = float(self.sh("date +%s.%N").strip())
         time.sleep(2)
@@ -398,14 +436,7 @@ class Run:
                 self.i_capture.close()
         k = self.sh(f"journalctl -k -o short-unix --no-pager --since @{int(self.i_t0)} | grep -F '{NFT_PREFIX}' ; true")
         self.sh("nft delete table inet sect09a 2>/dev/null; true")
-        eng = self.engine_pids()
-        if not eng:
-            self.row("i", "NOT SEEN", "every engine process maps names to not-found but the plugins' hosts", "no WebEngine process")
-        else:
-            bad = {p: judge_rules(engine_rules(self.sh(f"cat /proc/{p}/cmdline | tr '\\0' ' '")), self.i_hosts) for p in eng}
-            bad = {p: w for p, w in bad.items() if w}
-            self.row("i", "FAIL" if bad else "PASS", f"every engine process maps names to not-found but the plugins' hosts ({len(eng)} seen)",
-                     json.dumps(bad)[:400] if bad else f"MAP * ~NOTFOUND, and every EXCLUDE is one of the {len(self.i_hosts)} listed hosts")
+        self.row("i", *self.i_rule_row())
         uid = int(self.i_engine_uid)
         senders = dns_senders(k)
         during = [x for x in senders if self.i_t1 <= x[0] <= t2]
