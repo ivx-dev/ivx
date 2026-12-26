@@ -15,6 +15,7 @@ message CarPlugin {
     string why [max_size:200]           // when it is not "ready", a sentence, if there is one
     bool process                        // it has one of its own, which can be restarted
     bool settings                       // it has a card of settings on the page
+    bool removable                      // a person may remove it; else it belongs to the car, and is only updated
 }
 message CarPluginsNow { }
 message CarPlugins {
@@ -27,13 +28,48 @@ message CarPluginConfigure {            // the settings page goes to its card
     string name [max_size:48]
 }
 message CarPluginAnswer {
-    PluginReason reason                 // PLUGIN_OK: it was asked. What came of it is in the next CarPlugins
+    PluginReason reason                 // PLUGIN_OK: it was asked. What came of it is in the next CarPlugins, or CarMarket.last
+    string said [max_size:200]          // PLUGIN_REFUSED: why, a sentence
 }
+
+// The marketplace (IVX-HMI §19.1): what can be installed in this car, by its signed listing. One change at a time, and only while parked;
+// an update is CarPluginInstall of what is there. The System UI starts anew with a new plugin, so what came of it is kept for a while.
+message CarOffer {
+    string name [max_size:48]
+    string category [max_size:48]
+    string about [max_size:200]
+    string version [max_size:24]        // the newest that fits this car
+}
+message CarMarketNow { }
+message CarMarketDid {
+    string what [max_size:12]           // "install", "remove", "refresh"; empty: nothing
+    string name [max_size:48]
+    bool done                           // of the last: else refused, or gone back
+    string said [max_size:200]          // of the last: a sentence for the person
+}
+message CarMarket {
+    bool there                          // this car has one
+    bool valid                          // its listing is not out of date; else nothing can be installed from it
+    CarMarketDid doing                  // at work now
+    CarMarketDid last                   // what came of the last, for two minutes
+    repeated CarOffer offers [max_count:32]
+}
+message CarPluginInstall {
+    string name [max_size:48]
+}
+message CarPluginRemove {
+    string name [max_size:48]
+}
+message CarMarketRefresh { }            // the listing is fetched again
 
 interface clientServer CarPluginList {
     operation Now(in request: CarPluginsNow) returns CarPlugins   // reads
     operation Restart(in request: CarPluginRestart) returns CarPluginAnswer
     operation Configure(in request: CarPluginConfigure) returns CarPluginAnswer
+    operation Market(in request: CarMarketNow) returns CarMarket  // reads
+    operation Install(in request: CarPluginInstall) returns CarPluginAnswer
+    operation Remove(in request: CarPluginRemove) returns CarPluginAnswer
+    operation Refresh(in request: CarMarketRefresh) returns CarPluginAnswer
 }
 
 node atomic CorePort {
