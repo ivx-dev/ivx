@@ -10,9 +10,13 @@ signs the unit's request. The fleet's CA and its keys stay there.
 
     IVXEMU_STATION_FLEET=NAME           the fleet, when its CA is from before fleets had names; else the CA's own name says it
 
+The unit's key for the update server is entered into the same register afterwards (update_key): the ground station lets a unit in at the
+update server only with the key that stands there.
+
 A run is a secret for its hour: it is not printed and not written to a file.
 """
 import base64
+import hashlib
 import json
 import os
 import pathlib
@@ -66,20 +70,34 @@ class Station:
     def certificate(self, ident, key):
         """The certificate for the unit's key (a file), CN = its device id, checked: this key's, this unit's, of this fleet's CA."""
         csr = pki._openssl("req", "-new", "-key", str(key), "-subj", f"/CN={ident}").decode()
-        tls = ssl.create_default_context(cafile=str(self.ca))
-        tls.load_cert_chain(str(self.crt), str(self.key))
-        ask = urllib.request.Request(self.page + "/api/pki/board-certificate", method="POST", headers={"Content-Type": "application/json"},
-                                     data=json.dumps({"device_id": ident, "csr_pem": csr, "run": self.run(ident)}).encode())
-        try:
-            with urllib.request.urlopen(ask, context=tls, timeout=60) as r:
-                got = json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(f"the ground station refused the certificate ({e.code}): {e.read().decode(errors='replace')[:300]}") from None
-        except (OSError, ValueError) as e:               # a URLError too; and TLS that the page ends after the handshake
-            raise RuntimeError(f"the ground station gave no certificate: {getattr(e, 'reason', e)}; {self.orphan(ident)}") from None
+        got = self.ask("board-certificate", "certificate", ident, csr_pem=csr, lost="; " + self.orphan(ident))
         crt = str(got.get("cert_pem") or "").encode() if isinstance(got, dict) else b""
         self.check(crt, ident, key)
         return crt
+
+    def ask(self, door, what, ident, lost="", **more):
+        """The page's answer at one of its doors for a station, with a run of its own for this one unit."""
+        tls = ssl.create_default_context(cafile=str(self.ca))
+        tls.load_cert_chain(str(self.crt), str(self.key))
+        ask = urllib.request.Request(f"{self.page}/api/pki/{door}", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"device_id": ident, "run": self.run(ident), **more}).encode())
+        try:
+            with urllib.request.urlopen(ask, context=tls, timeout=60) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"the ground station refused the {what} ({e.code}): {e.read().decode(errors='replace')[:300]}") from None
+        except (OSError, ValueError) as e:               # a URLError too; and TLS that the page ends after the handshake
+            raise RuntimeError(f"the ground station gave no {what}: {getattr(e, 'reason', e)}{lost}") from None
+
+    def update_key(self, ident, public):
+        """The unit's own key for the update server (its public half, PEM) into the fleet's register, beside its certificate, which must
+        stand there already. Once: another key later comes only with a new certificate. Returns (its SHA-256 as the register has it, whether it
+        is new there)."""
+        mine = hashlib.sha256(pki._openssl("pkey", "-pubin", "-outform", "DER", input=public.encode())).hexdigest()
+        got = self.ask("update-key", "answer about the update key", ident, pubkey_pem=public)
+        if not isinstance(got, dict) or (got.get("unit"), got.get("fleet"), got.get("update_key_sha256")) != (ident, self.fleet, mine) or not isinstance(got.get("entered"), bool):
+            raise RuntimeError(f"the ground station's answer is not about this unit and this key: look at {ident} in the register")
+        return mine, got["entered"]
 
     def check(self, crt, ident, key):
         with tempfile.TemporaryDirectory() as t:

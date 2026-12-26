@@ -1,5 +1,6 @@
 """ivxemu.station: a unit's certificate from its fleet. A stand-in for the ground station checks the run and the request as the real one does."""
 import base64
+import hashlib
 import http.server
 import json
 import os
@@ -32,7 +33,7 @@ class Fleet:
     """A CA with the name of a fleet's, and its page."""
     def __init__(self, d, name, named=True):
         d.mkdir()
-        self.d, self.name, self.ca, self.register, self.answer = d, name, d / "ca.crt", [], None
+        self.d, self.name, self.ca, self.register, self.answer, self.keys = d, name, d / "ca.crt", [], None, {}
         openssl("req", "-x509", "-new", "-key", key(d / "ca.key"), "-days", 2, "-subj", f"/O=perotheia fleet/CN=" + f"perotheia fleet CA {name if named else ''}".strip(),
                 "-addext", "basicConstraints=critical,CA:TRUE", "-out", self.ca)
 
@@ -49,8 +50,9 @@ class Fleet:
         (d / "ca.crt").write_bytes(self.ca.read_bytes())
         return d
 
-    def asked(self, body):
+    def asked(self, body, door="board-certificate"):
         """(code, answer) as the vault gives them"""
+        more = {"board-certificate": "csr_pem", "update-key": "pubkey_pem"}[door]
         text, sig, crt = (base64.urlsafe_b64decode(x + "=" * (-len(x) % 4)) for x in body["run"].split("."))
         (self.d / "s.der").write_bytes(crt)
         (self.d / "s.sig").write_bytes(sig)
@@ -59,8 +61,17 @@ class Fleet:
         (self.d / "s.pub").write_bytes(openssl("x509", "-in", self.d / "s.crt", "-noout", "-pubkey"))
         openssl("dgst", "-sha256", "-verify", self.d / "s.pub", "-signature", self.d / "s.sig", input=text)
         run, ident = json.loads(text), body["device_id"]
-        assert set(run) == {"purpose", "fleet", "time", "nonce", "units", "worker"} and set(body) == {"device_id", "csr_pem", "run"}
+        assert set(run) == {"purpose", "fleet", "time", "nonce", "units", "worker"} and set(body) == {"device_id", more, "run"}
         assert (run["purpose"], run["fleet"], run["units"]) == ("provision-run", self.name, [ident]) and abs(run["time"] - time.time()) < 60, run
+        if door == "update-key":
+            sha = hashlib.sha256(openssl("pkey", "-pubin", "-outform", "DER", input=body["pubkey_pem"].encode())).hexdigest()
+            if ident not in self.register:
+                return 409, {"detail": "no such active unit"}
+            if self.keys.get(ident, sha) != sha:
+                return 409, {"detail": "changes only by its renewal"}
+            new = self.keys.setdefault(ident, None) is None
+            self.keys[ident] = sha
+            return 200, {"unit": ident, "fleet": self.name, "update_key_sha256": sha, "entered": new, "station": "packs"}
         assert b"CN = " + ident.encode() in openssl("req", "-noout", "-verify", "-subject", input=body["csr_pem"].encode())
         self.register.append(ident)
         return 200, {"ca_pem": self.ca.read_text(), "cert_pem": self.sign(body["csr_pem"].encode(), f"/O=perotheia fleet/OU=rig/CN={ident}", f"URI:theia:rig:{ident}").decode()}
@@ -74,9 +85,9 @@ class Fleet:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 try:
-                    code, got = me.answer(body) if me.answer else me.asked(body)
-                    assert self.path == "/api/pki/board-certificate"
-                except (AssertionError, subprocess.CalledProcessError) as e:
+                    assert self.path.startswith("/api/pki/")
+                    code, got = me.answer(body) if me.answer else me.asked(body, self.path.removeprefix("/api/pki/"))
+                except (AssertionError, KeyError, subprocess.CalledProcessError) as e:
                     code, got = 422, {"detail": str(e)}
                 out = json.dumps(got).encode()
                 self.send_response(code)
@@ -132,6 +143,30 @@ class Stations(unittest.TestCase):
         with tarfile.open(self.d / "units/car-1/ivx-unit.tar") as t:
             self.assertEqual(got["theia-ca.crt"], t.extractfile("theia-ca.crt").read())
         self.assertEqual(1, len(self.fleet.register))
+
+    def test_its_update_key_into_the_register(self):
+        by, units = station.Station(self.at, self.page), self.d / "units"
+        a, b = (openssl("pkey", "-in", key(self.d / k), "-pubout").decode() for k in "ab")
+        ident = self.make("car-1", by)
+        sha = hashlib.sha256(openssl("pkey", "-pubin", "-outform", "DER", input=a.encode())).hexdigest()
+        self.assertEqual(f"update key {sha} entered", unit.register_station("car-1", a, units, by))
+        self.assertEqual(f"update key {sha} was there already", unit.register_station("car-1", a, units, by))
+        with self.assertRaisesRegex(RuntimeError, "409.*only by its renewal"):       # CONTROL: another key does not take its place
+            unit.register_station("car-1", b, units, by)
+        self.assertEqual({ident: sha}, self.fleet.keys)
+        with self.assertRaises(ValueError) as e:                                      # CONTROL: a private key goes nowhere
+            unit.register_station("car-1", (self.d / "a").read_text(), units, by)
+        self.assertNotIn("PRIVATE", str(e.exception))
+        self.make("car-2", None, local_ca=True)                                      # CONTROL: a unit that the fleet does not know
+        with self.assertRaisesRegex(RuntimeError, "409.*no such"):
+            unit.register_station("car-2", b, units, by)
+        good = {"unit": ident, "fleet": "main", "update_key_sha256": sha, "entered": True}
+        for wrong in ({"unit": "x"}, {"fleet": "other"}, {"update_key_sha256": "0" * 64}, {"entered": "yes"}):
+            self.fleet.answer = lambda _, w=wrong: (200, {**good, **w})
+            with self.assertRaisesRegex(RuntimeError, "not about this unit"):
+                unit.register_station("car-1", a, units, by)
+        with self.assertRaisesRegex(RuntimeError, "no station"):
+            unit.register_station("car-1", a, units)
 
     def test_control_without_the_station_the_fleet_does_not_know_it(self):
         self.refused("no station of a fleet", None)                  # not unasked

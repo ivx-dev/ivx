@@ -4,6 +4,7 @@
     python -m ivxemu.unit make NAME --wifi FOLDER        # and the Wi-Fi of that one board, as its ConnMan kept it
     python -m ivxemu.unit image IMAGE.wic NAME [--out F] # a copy of the image for that unit: write it to the card, nothing else
     python -m ivxemu.unit announce NAME --key FILE       # after its first start: the public half of the key that it made itself
+    python -m ivxemu.unit announce NAME --key FILE --by station    # the same into the register of a real fleet, which lets it in by that
 
 A pack is one tar file: the unit's device id (a UUID), its key and certificate for Theia (from the fleet's ground station that
 IVXEMU_STATION names, see ivxemu.station; with --local-ca from the CA of ivxemu.pki, whose key stays here: no real fleet knows such a unit), the server's address and certificate. The image's first start (ivx-unit in meta-ivx-emu) takes it from the boot
@@ -207,6 +208,15 @@ def register_gs(name, pubkey, units=UNITS):
     return got["status"]
 
 
+def register_station(name, pubkey, units=UNITS, by=None):
+    """Into the fleet's register, by the station that asked for the unit's certificate."""
+    by = by or station.here()
+    if not by:
+        raise RuntimeError("no station of a fleet here (IVXEMU_STATION)")
+    sha, new = by.update_key((units / name / "device-id").read_text().strip(), public_half(pubkey))
+    return f"update key {sha} {'entered' if new else 'was there already'}"
+
+
 def into(image, name, out=None, units=UNITS):
     """A copy of the image with the unit's pack on its first partition; then the image alone has the pack (forget). Needs mtools, no root, no mount."""
     image = pathlib.Path(image)
@@ -275,13 +285,15 @@ def main(argv=None):
     k = sub.add_parser("announce", help="the server told of the key that the unit made")
     k.add_argument("name")
     k.add_argument("--key", required=True, metavar="FILE", help="its public half, /security-zone/certs/update.pub of the unit; - reads it from the input")
-    k.add_argument("--by", choices=["mender", "ground-station"], default="mender", help="who tells the server")
+    k.add_argument("--by", choices=["mender", "ground-station", "station"], default="mender",
+                   help="who tells the server; station: into the fleet's register, by this station of the fleet")
     k.add_argument("--new-key", action="store_true", help="the server has the unit with another key, which this one replaces (--by mender)")
     a = p.parse_args(argv)
     if a.cmd == "announce":
         try:
             text = sys.stdin.read() if a.key == "-" else pathlib.Path(a.key).read_text()
-            print(a.name, register(fleet.Mender(), a.name, text, new_key=a.new_key) if a.by == "mender" else register_gs(a.name, text))
+            print(a.name, register(fleet.Mender(), a.name, text, new_key=a.new_key) if a.by == "mender" else
+                  register_station(a.name, text, UNITS) if a.by == "station" else register_gs(a.name, text))
         except (ValueError, RuntimeError, OSError) as e:
             print(a.name, "FAILED:", e, file=sys.stderr)
             return 1
