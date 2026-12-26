@@ -64,6 +64,14 @@ UPDATE_CLIENT = ("mender-authd.service", "mender-updated.service")
 QUIET = " " + " ".join(f"systemd.mask={u}" for u in UPDATE_CLIENT)
 
 
+def maps_disk(named=""):
+    """The disk with the navigation's maps: the one named, or what this machine keeps for every start; "": it has none."""
+    if named:
+        return str(pathlib.Path(named).resolve(strict=True))
+    kept = pathlib.Path(os.environ.get("IVX_MAPS") or pathlib.Path.home() / ".local/share/ivxemu/maps") / "ivx-maps.img"
+    return str(kept.resolve()) if kept.exists() else ""
+
+
 def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, full_screen=False, update_client=False, maps=""):
     # A window that scales keeps the size it had at boot (640 wide) and squeezes the picture into it; one that does not
     # follows the guest's picture, 1:1. Only a full screen scales.
@@ -349,7 +357,9 @@ def main(argv=None):
     s.add_argument("--tcg", action="store_true")
     s.add_argument("--update-client", action="store_true",
                    help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
-    s.add_argument("--maps", default="", metavar="FILE", help="the disk with the navigation's maps (its label is ivx-maps), read only")
+    s.add_argument("--maps", default="", metavar="FILE",
+                   help="the disk with the navigation's maps (its label is ivx-maps), read only; without it ivx-maps.img of the folder "
+                        "IVX_MAPS or ~/.local/share/ivxemu/maps, when there is one")
     sub.add_parser("key")
     sub.add_parser("crash")
     knob = sub.add_parser("dial")
@@ -434,7 +444,7 @@ def main(argv=None):
             print(start(config(a.image, headless=a.headless, tcg=a.tcg, mic=a.mic or owners() and not a.no_mic,
                                sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")),
                                full_screen=a.full_screen, update_client=a.update_client,
-                               maps=pathlib.Path(a.maps).resolve(strict=True) if a.maps else "")))
+                               maps=maps_disk(a.maps))))
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             print(f"demo: {e}", file=sys.stderr)
             return 1

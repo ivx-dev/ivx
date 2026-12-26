@@ -129,7 +129,8 @@ some 25 times too quiet until the next boot (ivx-hmi `audio/README.md`, softMute
 **The maps.** `--maps DIR` (or `IVX_MAPS`) names a folder of this machine, never one of this repository, with three files:
 `ivx-maps.img`, the raw disk with the navigation's maps (its label is `ivx-maps`), which every guest of the run gets as a
 second disk that it cannot write; `drive.gpx`, a drive on those maps, longer than two minutes; and `places`, the plugin's own
-file with one kept place that the drive's start can reach. `./demo start --maps FILE` gives a guest of the demo the disk alone.
+file with one kept place that the drive's start can reach. `./demo start` gives its guest the disk alone:
+`--maps FILE`, or else `ivx-maps.img` in the folder `IVX_MAPS` or `~/.local/share/ivxemu/maps`, when there is one.
 
 **The factory step.** The emulator image carries no device identity, and Theia's supervisor waits for one
 (`ConditionPathExists=/etc/theia/pki/device.crt`): on the image as built the supervisor never starts, no plugin's
