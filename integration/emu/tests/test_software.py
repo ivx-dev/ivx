@@ -221,6 +221,7 @@ class Software(unittest.TestCase):
     def test_a_second_try_is_advised_only_when_it_can_help(self):
         for module, faulty in (("refused: the packages do not go together", True), ("does not run: a.service (starts again and again)", True),
                                ("does not run:" + " long-name.service" * 9 + " b.service (starts again and again)", True),      # past the cut
+                               ("does not run: ivx-feeds (keeps falling)", True), ("does not run: ivx-feeds", False),     # a group of Theia's
                                ("does not run: a.service (not up after 300 s)", False), ("refused: 5 KiB are free, 9 are wanted", False), ("?", False)):
             said = self.fails("ivx-bundle: " + module)[0]
             self.assertEqual((demo.TELL in said, demo.AGAIN in said), (faulty, not faulty), said)

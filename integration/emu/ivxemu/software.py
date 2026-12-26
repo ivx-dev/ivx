@@ -129,7 +129,7 @@ def hears_her_name(image, one=None):
     return WAKE in (one.packages if one else packages(image))
 
 
-FAULTY = ("the packages do not go together", "starts again and again")      # the module's words for what no second try mends
+FAULTY = ("the packages do not go together", "starts again and again", "keeps falling")      # the module's words for what no second try mends
 
 
 def why_not(run):
