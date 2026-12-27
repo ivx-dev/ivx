@@ -47,12 +47,19 @@ message CarMarketDid {
     bool done                           // of the last: else refused, or gone back
     string said [max_size:200]          // of the last: a sentence for the person
 }
+// DEVELOPMENT DOOR: a second marketplace typed in Settings, for fast test releases; removed before any car goes to a person (owner, 27 Dec 2026; ivx-hmi market/README.md).
+message CarMarketSecond {
+    string server [max_size:200]        // its address; empty: none. 200, so that ivx-plugind's request of one line holds it
+    uint64 number                       // of its listing; 0: none taken yet
+    bool valid                          // its listing is not out of date
+}
 message CarMarket {
     bool there                          // this car has one
-    bool valid                          // its listing is not out of date; else nothing can be installed from it
+    bool valid                          // a listing of it is not out of date; else nothing can be installed from it
     CarMarketDid doing                  // at work now
     CarMarketDid last                   // what came of the last, for two minutes
     repeated CarOffer offers [max_count:32]
+    CarMarketSecond source              // the development door's; its offers are among the others
 }
 message CarPluginInstall {
     string name [max_size:48]
@@ -61,6 +68,9 @@ message CarPluginRemove {
     string name [max_size:48]
 }
 message CarMarketRefresh { }            // the listing is fetched again
+message CarMarketSource {               // DEVELOPMENT DOOR: the second marketplace's address; empty: it goes (ivx-hmi market/README.md)
+    string server [max_size:200]
+}
 
 interface clientServer CarPluginList {
     operation Now(in request: CarPluginsNow) returns CarPlugins   // reads
@@ -70,6 +80,7 @@ interface clientServer CarPluginList {
     operation Install(in request: CarPluginInstall) returns CarPluginAnswer
     operation Remove(in request: CarPluginRemove) returns CarPluginAnswer
     operation Refresh(in request: CarMarketRefresh) returns CarPluginAnswer
+    operation Source(in request: CarMarketSource) returns CarPluginAnswer   // DEVELOPMENT DOOR: to be removed with it
 }
 
 node atomic CorePort {
