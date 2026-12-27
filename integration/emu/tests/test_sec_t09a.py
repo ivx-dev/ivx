@@ -33,6 +33,49 @@ class Flags(unittest.TestCase):
                          ["QTWEBENGINE_CHROMIUM_FLAGS (--disable-web-security)"])
 
 
+    def test_the_sandbox_turned_off_in_every_way(self):
+        for f in ("--no-sandbox", "--disable-namespace-sandbox", "--disable-seccomp-filter-sandbox", "--no-zygote", "--single-process"):
+            self.assertEqual(S.bad_flags(f"QtWebEngineProcess\x00{f}\x00--type=renderer"), [f])
+            self.assertEqual(S.bad_env(f"QTWEBENGINE_CHROMIUM_FLAGS=--lang=en {f}"), [f"QTWEBENGINE_CHROMIUM_FLAGS ({f})"])
+        self.assertEqual(S.bad_env("A=1\x00QTWEBENGINE_DISABLE_SANDBOX=1\x00"), ["QTWEBENGINE_DISABLE_SANDBOX"])
+        self.assertEqual(S.bad_flags("QtWebEngineProcess --disable-setuid-sandbox"), [])     # Qt's own
+
+
+class Sandbox(unittest.TestCase):
+    IN, OUT = "Name:\tx\nSeccomp:\t2\nSeccomp_filters:\t1\n", "Name:\tx\nSeccomp:\t0\nSeccomp_filters:\t0\n"
+    A, B = "user:[4026531837]", "user:[4026532201]"
+
+    def test_isolated(self):
+        self.assertEqual(S.unisolated(self.IN, self.B, self.A), [])
+
+    def test_each_half_missing_is_told(self):
+        self.assertEqual(S.unisolated(self.OUT, self.B, self.A), ["no seccomp filter (Seccomp: 0)"])
+        self.assertEqual(S.unisolated(self.IN, self.A, self.A), ["the shell's own user namespace"])
+
+    def test_what_cannot_be_read_is_not_isolated(self):
+        self.assertEqual(len(S.unisolated("", "", self.A)), 2)
+
+    def guest(self, renderer, shell):
+        """Point (b)'s look at a guest of one shell (pid 1) and one renderer (pid 2)."""
+        r = S.Run(None, None)
+        ns, st = {"1": shell[0], "2": renderer[0]}, {"1": shell[1], "2": renderer[1]}
+
+        def sh(cmd):
+            pid = cmd.split("/proc/")[1].split("/")[0]
+            return ns[pid] if "/ns/user" in cmd else st[pid] if cmd.endswith("/status") else "QtWebEngineProcess\n--type=renderer\n"
+        r.sh = sh
+        r.sandbox("1", ["2"])
+        return r.rows[0][1]
+
+    def test_the_row(self):
+        shell = (self.A, self.OUT)
+        self.assertEqual(self.guest((self.B, self.IN), shell), "PASS")
+        self.assertEqual(self.guest((self.A, self.IN), shell), "FAIL")
+        self.assertEqual(self.guest((self.B, self.OUT), shell), "FAIL")
+        self.assertEqual(self.guest((self.B, self.IN), (self.A, self.IN)), "NOT SEEN")     # its control cannot fail: it proves nothing
+        self.assertEqual(self.guest((self.B, self.IN), ("", self.OUT)), "NOT SEEN")
+
+
 class Ports(unittest.TestCase):
     def test_only_listening_sockets_with_their_port(self):
         self.assertEqual(S.listening_inodes(TCP), {"4711": 0xB3C3})

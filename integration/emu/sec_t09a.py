@@ -10,7 +10,8 @@ arguments and environment, the guest's listening sockets and the shell's journal
 
     (a) exactly one persona view process, the image's own program, started by the System UI's unit;
     (b) no WebEngine process with a remote-debugging port, --no-sandbox or --disable-web-security among its arguments, and
-        none of them in IVI Core's environment (QTWEBENGINE_REMOTE_DEBUGGING, QTWEBENGINE_CHROMIUM_FLAGS);
+        none of them in IVI Core's environment (QTWEBENGINE_REMOTE_DEBUGGING, QTWEBENGINE_CHROMIUM_FLAGS); nothing in either that
+        turns the engine's sandbox off, and every page's renderer seen in it (seccomp filter, a user namespace of its own);
     (c) no listening TCP port held by IVI Core, the persona view or a WebEngine process;
     (d) every web card opened once, and IVI Core's log shows no page reaching another plugin's address;
     (i) with --points ... i (revisor's ruling, 26 Dec): the pages' engine looks up no name but the plugins' hosts. Rows: the rule
@@ -37,8 +38,9 @@ PERSONA = "/usr/bin/nina-car"
 PERSONA_PKG = "ivx-nina-view"
 ENGINE = "QtWebEngineProcess"
 BAD_FLAGS = ("--remote-debugging-port", "--remote-debugging-pipe", "--remote-debugging-address", "--no-sandbox",
-             "--disable-web-security")
-BAD_ENV = ("QTWEBENGINE_REMOTE_DEBUGGING", "QTWEBENGINE_CHROMIUM_FLAGS")
+             "--disable-web-security", "--disable-namespace-sandbox", "--disable-seccomp-filter-sandbox", "--no-zygote", "--single-process")
+# not --disable-setuid-sandbox: Qt gives it itself, and the sandbox is then the kernel's namespaces, which `isolated` looks at
+BAD_ENV = ("QTWEBENGINE_REMOTE_DEBUGGING", "QTWEBENGINE_DISABLE_SANDBOX", "QTWEBENGINE_CHROMIUM_FLAGS")
 NINA_SIGN = ((1170, 31), (1247, 31))    # beside the clock, and in the corner when a left window has all the width
 # The web cards of §7 (Live's cards and Settings' page), each with a word that opens it and the names the shell gives it
 # The radio's words ask for the screen: since ivx-hmi 5998c73 "open the radio" starts a station (radio_play) and opens no card
@@ -59,15 +61,27 @@ def bad_flags(cmdline):
 
 def bad_env(environ):
     """The forbidden variables in one process's environment (NUL-separated), with what is wrong in each: the debugging
-    variable at all, the flags variable when it carries a forbidden switch."""
+    variable and the one that turns the sandbox off at all (Qt asks only whether it is set), the flags variable when it carries a forbidden switch."""
     found = []
     for kv in [x for x in re.split(r"\x00|\n", environ) if "=" in x]:
         k, _, v = kv.partition("=")
-        if k == "QTWEBENGINE_REMOTE_DEBUGGING":
+        if k in ("QTWEBENGINE_REMOTE_DEBUGGING", "QTWEBENGINE_DISABLE_SANDBOX"):
             found.append(k)
         elif k == "QTWEBENGINE_CHROMIUM_FLAGS" and bad_flags(v):
             found.append(f"{k} ({' '.join(bad_flags(v))})")
     return found
+
+
+def unisolated(status, ns, shell_ns):
+    """What a page's renderer lacks of its sandbox: status is its /proc/PID/status, ns and shell_ns the links of its and of the
+    shell's /proc/PID/ns/user. A value that could not be read is no isolation."""
+    m = re.search(r"^Seccomp:\s*(\d+)", status, re.M)
+    lacks = [] if m and m[1] == "2" else [f"no seccomp filter (Seccomp: {m[1] if m else 'not read'})"]
+    if not all(re.fullmatch(r"user:\[\d+\]", x) for x in (ns, shell_ns)):
+        lacks.append("its user namespace or the shell's could not be read")
+    elif ns == shell_ns:
+        lacks.append("the shell's own user namespace")
+    return lacks
 
 
 def listening_inodes(proc_net):
@@ -351,6 +365,25 @@ class Run:
         bad = {p: f for p, f in found.items() if f}
         self.row("b", "FAIL" if bad else "PASS", f"no WebEngine process has a debugging port or a switch off ({len(eng)} seen)",
                  json.dumps(bad) if bad else "none")
+        if shell:
+            self.sandbox(shell[0], eng)
+
+    def sandbox(self, shell, eng):
+        """Every page's renderer is in the engine's sandbox, seen on the process and not in its arguments. The renderers alone: the
+        engine's other processes and the shell itself are not in it."""
+        what = "every page's renderer is isolated (seccomp filter, a user namespace not the shell's)"
+        ns = {p: self.sh(f"readlink /proc/{p}/ns/user").strip() for p in [shell, *eng]}
+        status = {p: self.sh(f"cat /proc/{p}/status") for p in [shell, *eng]}
+        # the control: the shell is not isolated, and the same look must say so of it
+        control = unisolated(status[shell], ns[shell], ns[shell])
+        if len(control) != 2 or "could not" in control[1]:
+            return self.row("b", "NOT SEEN", what, f"the control failed: of the shell itself, which has no sandbox, this look says {control or 'isolated'}")
+        pages = [p for p in eng if "--type=renderer" in self.sh(f"cat /proc/{p}/cmdline | tr '\\0' '\\n'").split("\n")]
+        if not pages:
+            return self.row("b", "NOT SEEN", what, "no renderer is running (a web card must be open)")
+        lacks = {p: x for p in pages if (x := unisolated(status[p], ns[p], ns[shell]))}
+        self.row("b", "FAIL" if lacks else "PASS", f"{what} ({len(pages)} seen)",
+                 json.dumps(lacks) if lacks else f"all; the control, the shell itself: {', '.join(control)}")
 
     def c(self):
         who = {"IVI Core": self.pids(SHELL), "the persona view": self.pids(PERSONA), "WebEngine": self.engine_pids()}
