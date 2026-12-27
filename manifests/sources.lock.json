@@ -36,7 +36,7 @@
   },
   "theia": {
     "remote": "https://github.com/perotheia/theia.git",
-    "sha": "ba1a7d51a944ae339a98c186e2f9ada8f47b1422",
+    "sha": "d5e810489e9dac1770aed31bf6030e0a8c8591d0",
     "role": "middleware-reference"
   },
   "artheia": {
