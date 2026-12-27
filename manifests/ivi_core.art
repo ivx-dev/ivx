@@ -27,13 +27,19 @@ message CarPluginRestart {
 message CarPluginConfigure {            // the settings page goes to its card
     string name [max_size:48]
 }
+// One plugin while the System UI runs (IVX-HMI-LIVE): the installer (`ivx-plugins`) says that it was laid, that another version of it
+// lies there now, or that it goes. Only what root has installed is read; nothing is installed or taken away by this.
+message CarPluginLive {
+    string what [max_size:12]           // "add", "replace", "remove"
+    string name [max_size:48]
+}
 message CarPluginAnswer {
     PluginReason reason                 // PLUGIN_OK: it was asked. What came of it is in the next CarPlugins, or CarMarket.last
     string said [max_size:200]          // PLUGIN_REFUSED: why, a sentence
 }
 
 // The marketplace (IVX-HMI §19.1): what can be installed in this car, by its signed listing. One change at a time, and only while parked;
-// an update is CarPluginInstall of what is there. The System UI starts anew with a new plugin, so what came of it is kept for a while.
+// an update is CarPluginInstall of what is there. What came of it is kept for a while.
 message CarOffer {
     string name [max_size:48]
     string category [max_size:48]
@@ -76,6 +82,7 @@ interface clientServer CarPluginList {
     operation Now(in request: CarPluginsNow) returns CarPlugins   // reads
     operation Restart(in request: CarPluginRestart) returns CarPluginAnswer
     operation Configure(in request: CarPluginConfigure) returns CarPluginAnswer
+    operation Live(in request: CarPluginLive) returns CarPluginAnswer   // answered when the plugin can be shown, or is gone
     operation Market(in request: CarMarketNow) returns CarMarket  // reads
     operation Install(in request: CarPluginInstall) returns CarPluginAnswer
     operation Remove(in request: CarPluginRemove) returns CarPluginAnswer
