@@ -49,7 +49,7 @@ class Guest:
 
     def __init__(self, clock, **broken):
         self.clock, self.on, self.presses, self.t_on = clock, False, [], None
-        self.hers = {"nina-car-core.service": "active", "nina-car.service": "active"}
+        self.hers, self.tree = "481", True      # her process, and her file in the supervisor's tree
         self.ui_restarts, self.commands = 0, []
         self.b = dict(radio=True, home=True, mpd=True, net=True, plays=True, stops=True, noisy=False, focus=True,
                       comes_back=False, ui_falls=False, process=True, starts_again=True, pointer=True, home_picture=True,
@@ -62,7 +62,7 @@ class Guest:
     def ssh(self, rec, cmd, timeout=60.0, stdin=None, binary_out=False):
         self.commands.append(cmd)
         b = self.b
-        if cmd.startswith("ls -d "):
+        if cmd.startswith("ls -d ") and E11.TREE not in cmd:
             return 0, (cmd.split()[2] + "\n") if b["radio"] else "", ""
         if "grep '^ivx-system-ui:'" in cmd:
             shown = "ivx-system-ui: background on Virtual-1 (1280x400)\nivx-system-ui: home shown\n"
@@ -86,26 +86,19 @@ class Guest:
         if "grep '^aud.focus '" in cmd:
             n = len(self.presses) if b["focus"] else 0
             return 0, "".join(f"aud.focus rev={i + 1} lease={i + 1} stream=41 granted\n" for i in range(n)), ""
-        if cmd.startswith("systemctl list-units"):
-            return 0, "".join(f"{n} loaded {s} running her\n" for n, s in self.hers.items()), ""
-        if cmd.startswith("systemctl list-unit-files"):
-            return 0, "".join(f"{n} enabled enabled\n" for n in self.hers), ""
-        if cmd.startswith("systemctl is-active"):
-            names = cmd.split()[2:]
-            if b["comes_back"] and self.hers.get(names[0]) == "inactive":
-                self.hers[names[0]] = "active"          # something started her again
-            return 0, "".join(self.hers.get(n, "unknown") + "\n" for n in names), ""
-        if cmd.startswith("systemctl stop"):
-            self.away = True
-            for n in cmd.split()[2:]:
-                self.hers[n] = "inactive"
+        if cmd.startswith("ls -d " + E11.TREE):
+            return 0, E11.TREE + "\n" if self.tree else "", ""
+        if cmd == "pgrep -x " + E11.HERS:
+            if b["comes_back"] and not self.tree:
+                self.hers = "512"                       # something started her again
+            return 0, self.hers + "\n" if self.hers else "", ""
+        if cmd == f"mv {E11.TREE} {E11.AWAY} && {E11.READ}":
+            self.away, self.tree, self.hers = True, False, ""
             if b["ui_falls"]:
                 self.ui_restarts += 1
             return 0, "", ""
-        if cmd.startswith("systemctl start"):
-            self.away = b["window_stuck"]
-            for n in cmd.split()[2:]:
-                self.hers[n] = "active" if b["starts_again"] else "failed"
+        if cmd == f"mv {E11.AWAY} {E11.TREE} && {E11.READ}":
+            self.away, self.tree, self.hers = b["window_stuck"], True, "530" if b["starts_again"] else ""
             return 0, "", ""
         raise AssertionError("a command the stand-in does not know: " + cmd)
 
@@ -323,7 +316,7 @@ class FactoryStep(unittest.TestCase):
         out, guest = run(E11, kind="board", identity=False, supervisor=False)
         self.assertEqual((out.status, guest.factory_steps), (cases.BLOCKED, 0))
         self.assertIn("only to its own VM", out.reason)
-        self.assertEqual([c for c in guest.commands if c.startswith("systemctl stop")], [])
+        self.assertEqual([c for c in guest.commands if c.startswith(f"mv {E11.TREE} ")], [])
 
     def test_fail_when_ivi_core_does_not_know_the_plugin(self):
         out, guest = run(E10, known=False)
@@ -361,16 +354,16 @@ class E11Test(unittest.TestCase):
     def test_pass_and_she_is_back(self):
         out, guest = run(E11)
         self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
-        self.assertEqual(set(guest.hers.values()), {"active"})
-        stop = [i for i, c in enumerate(guest.commands) if c.startswith("systemctl stop")]
-        start = [i for i, c in enumerate(guest.commands) if c.startswith("systemctl start")]
+        self.assertTrue(guest.hers and guest.tree)
+        stop = [i for i, c in enumerate(guest.commands) if c.startswith(f"mv {E11.TREE} ")]
+        start = [i for i, c in enumerate(guest.commands) if c.startswith(f"mv {E11.AWAY} ")]
         self.assertTrue(len(stop) == 1 and len(start) == 1 and stop[0] < start[0])
         self.assertEqual(len(guest.presses), 2)
 
     def test_fail_when_something_starts_her_again(self):
         out, _ = run(E11, comes_back=True)
         self.assertEqual(out.status, cases.FAIL)
-        self.assertIn(f"her units stay stopped for {E11.STAYS} s", failed(out))
+        self.assertIn(f"she stays stopped for {E11.STAYS} s", failed(out))
 
     def test_fail_when_the_system_ui_falls_with_her(self):
         out, _ = run(E11, ui_falls=True)
@@ -383,7 +376,7 @@ class E11Test(unittest.TestCase):
     def test_fail_when_her_window_does_not_find_her_again(self):
         out, guest = run(E11, window_stuck=True)
         self.assertEqual((out.status, failed(out)), (cases.FAIL, [f"her window has her again within {E11.FOUND} s"]))
-        self.assertEqual(guest.hers["nina-car-core.service"], "active")
+        self.assertTrue(guest.hers and guest.tree)
 
     def test_fail_when_home_is_not_the_picture(self):
         out, _ = run(E11, home_picture=False)
@@ -392,7 +385,7 @@ class E11Test(unittest.TestCase):
     def test_fail_when_the_radio_is_not_heard_without_her(self):
         out, guest = run(E11, plays=False)
         self.assertEqual(out.status, cases.FAIL)
-        self.assertEqual(set(guest.hers.values()), {"active"})          # started again all the same
+        self.assertTrue(guest.hers and guest.tree)          # started again all the same
 
     def test_fail_when_she_does_not_come_back(self):
         out, _ = run(E11, starts_again=False)
@@ -401,7 +394,13 @@ class E11Test(unittest.TestCase):
     def test_not_run_keeps_her_started_again(self):
         out, guest = run(E11, kept=None)
         self.assertEqual(out.status, cases.NOT_RUN)
-        self.assertEqual(set(guest.hers.values()), {"active"})
+        self.assertTrue(guest.hers and guest.tree)
+
+    def test_fail_when_she_runs_outside_the_supervisors_tree(self):
+        with mock.patch.object(Guest, "__init__", (lambda f: lambda g, *a, **k: (f(g, *a, **k), setattr(g, "tree", False))[0])(Guest.__init__)):
+            out, guest = run(E11)
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["she runs as a child of the supervisor"]))
+        self.assertTrue(guest.hers)
 
     def test_an_image_without_her(self):
         clock = Clock()
@@ -409,10 +408,10 @@ class E11Test(unittest.TestCase):
                 mock.patch("time.sleep", clock.sleep), mock.patch("time.monotonic", clock.monotonic), \
                 mock.patch.object(places, "where", lambda image, key: (640, 200)):
             guest = Guest(clock)
-            guest.hers = {}
+            guest.hers, guest.tree = "", False
             out = E11.run(cases.Context(target=guest, rec=Rec(d), artifacts={}, boot=1, case_id="E11"))
         self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
-        self.assertFalse([c for c in guest.commands if c.startswith(("systemctl stop", "systemctl start"))])
+        self.assertFalse([c for c in guest.commands if c.startswith("mv ")])
 
 
 if __name__ == "__main__":
