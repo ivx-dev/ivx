@@ -1,9 +1,11 @@
 """ivxemu.shell: a guest of a closed image gets a pack with this machine's key for guests; another guest gets nothing."""
 import io
 import json
+import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -64,6 +66,13 @@ class Shell(unittest.TestCase):
             return None, raw.read_bytes()
         with tarfile.open(fileobj=io.BytesIO(got.stdout)) as t:
             return {m.name: t.extractfile(m).read() for m in t.getmembers()}, raw.read_bytes()
+
+    def test_the_update_server_is_this_machine_unless_another_is_named(self):
+        for named, want in ((None, "10.0.2.2"), ("", "10.0.2.2"), ("192.0.2.7", "192.0.2.7")):
+            env = {k: v for k, v in os.environ.items() if k != "IVXEMU_UNIT_SERVER"} | ({} if named is None else {"IVXEMU_UNIT_SERVER": named})
+            got = subprocess.run([sys.executable, "-c", "from ivxemu import shell; print(shell.SERVER)"], env=env, cwd=pathlib.Path(__file__).resolve().parents[1],
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(got, want)
 
     def test_a_closed_image(self):
         for label in ("gpt", "dos"):

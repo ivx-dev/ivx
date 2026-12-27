@@ -260,6 +260,34 @@ class Software(unittest.TestCase):
                 with mock.patch.object(demo, name, return_value=note), contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(demo.main(["start", *words]), code)
 
+    def test_a_base_starts_empty_only_when_that_is_said(self):
+        base, _ = self.base(NEW), self.bundle(NEW)              # a bundle that is for it lies there
+
+        def headless(*words):
+            out = io.StringIO()
+            with mock.patch.object(demo, "start", return_value="") as started, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                code = demo.main(["start", "--image", *words])
+            return code, started.call_args
+        code, call = headless(base, "--empty", "--fresh", "--update-client", "--headless")
+        self.assertEqual((code, call.args[0].image, call.args[0].bundle, call.kwargs), (0, base, "", {"fresh": True, "empty": True}))
+        self.assertNotIn(demo.QUIET, call.args[0].append)
+        code, call = headless(base, "--fresh", "--headless")
+        self.assertEqual((code, pathlib.Path(call.args[0].bundle).stem, call.kwargs["empty"]), (0, f"first-{NEW}", False))
+        for words in ((self.whole, "--fresh", "--headless"), (base, "--headless"), (base, "--fresh"), ("", "--fresh", "--headless"),
+                      (base, "--fresh", "--headless", "--bundle", str(self.bundles / f"first-{NEW}"))):
+            with mock.patch.object(demo, "open_window", return_value=""):
+                self.assertEqual(headless(*words, "--empty"), (1, None), words)
+
+    def test_an_empty_start_waits_for_no_screen_and_lays_nothing(self):
+        for empty, waits in ((True, ["ssh"]), (False, ["ssh", "Home", "radio"])):
+            cfg = demo.config(self.whole, run=self.run_dir)
+            cfg.kernel, cfg.ssh_port, waited = "/etc/hostname", 1, []
+            guest = mock.Mock(proc=mock.Mock(pid=2 ** 22 + 1), exec=lambda c, **k: (int("nina-car-try" in c), "", ""))
+            with mock.patch.object(demo.pki, "provision"), mock.patch.object(demo, "kvm_problem", return_value=""), mock.patch.object(software, "lay") as lay, \
+                    mock.patch.object(demo.shell, "of_a_fleet", return_value=False), mock.patch.object(demo, "wait", lambda what, *a: waited.append(what)):
+                self.assertEqual(demo.start(cfg, guest, lambda text: None, empty=empty), "")
+            self.assertEqual((waited, lay.called), (waits, False))
+
     def test_a_failed_laying_that_left_something_ends_the_guest(self):
         for left in ({"rpm": "ivx-system-ui-0.1-r0.0.core"}, {"state": f"current first-{NEW}\nformer nothing"}, {"state": ""},
                      {"rpm": "error: rpmdb: damaged"}, {"answers": False}):

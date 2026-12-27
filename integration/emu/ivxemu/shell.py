@@ -30,6 +30,7 @@ from .places import place
 GUESTS = place("IVXEMU_GUESTS", "guests")
 KEY = place("IVXEMU_SSH_KEY", "ssh", "id_ed25519")
 HOST = "10.0.2.2"                       # this machine as a guest sees it: where the image's own name for the update server leads as well
+SERVER = os.environ.get("IVXEMU_UNIT_SERVER") or HOST    # another update server for a new guest; its certificate: IVXEMU_MENDER_CERT
 IMAGES = (".wic.vmdk", ".wic")
 
 
@@ -115,9 +116,9 @@ def give(disk, folder, station=False):
     if crt.parent == pki.PKI_DIR:
         pki.ensure_ca()
     if station:
-        unit.make(name, HOST, units, server_crt=crt, ssh=[public()])
+        unit.make(name, SERVER, units, server_crt=crt, ssh=[public()])
     else:
-        unit.make(name, HOST, units, server_crt=crt, local_ca=True, far=True, ssh=[public()])     # far: nobody enrols a guest
+        unit.make(name, SERVER, units, server_crt=crt, local_ca=True, far=True, ssh=[public()])     # far: nobody enrols a guest
     lay(disk, units / name / unit.PACK, unit.PACK)
     unit.forget(name, units)
 

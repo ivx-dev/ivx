@@ -213,9 +213,10 @@ def wait(what, true, seconds, vm):
         time.sleep(0.5)
 
 
-def start(cfg, vm=None, said=None, fresh=True):
+def start(cfg, vm=None, said=None, fresh=True, empty=False):
     """The guest as a person is to find it. vm: the one that its window made for it; said: who hears how far it is; not fresh: with the
-    disk it had, as a car that is switched on again. With a bundle: a disk that has not just this one, whole, is made anew."""
+    disk it had, as a car that is switched on again. With a bundle: a disk that has not just this one, whole, is made anew.
+    empty: a base with nothing laid on it, which gets its first bundle from its update server."""
     run = pathlib.Path(cfg.run_dir)
     fresh = fresh or bool(cfg.bundle) and not has_laid(cfg)
     if running(run):
@@ -256,6 +257,9 @@ def start(cfg, vm=None, said=None, fresh=True):
                 if left := shell.gone():
                     said(f"{len(left)} guest(s) whose disk is gone still stand in the fleet's register: python -m ivxemu.shell gone")
         said("it has its identity, Theia starts")
+        if empty:
+            said("Ready, and empty: its first bundle is for its update server to send.")
+            return ""
         if cfg.bundle and fresh:
             try:
                 software.lay(cfg, ssh(cfg), said)
@@ -413,6 +417,10 @@ def wanted(a):
         if newest and newest.name > got["name"]:
             said.append(f"There is a newer one: {newest.name}. --fresh takes it")
         return got["image"], got["bundle"], got["wake"], said
+    if a.empty:
+        if not (named and software.is_bare(named) and a.fresh and a.headless) or a.bundle:
+            raise ValueError("--empty goes with --image BASE (-bare-), --fresh and --headless, and with no --bundle")
+        return os.path.abspath(named), "", False, [f"Its software: none, the base {os.path.basename(named)} alone"]
     image, one = software.choose(named, a.bundle)
     image = os.path.abspath(image)
     if one is None:
@@ -560,6 +568,8 @@ def main(argv=None):
     s.add_argument("--fresh", action="store_true", help="a new disk, with the newest software: what was in the old one goes, Nina's key too")
     s.add_argument("--bundle", default="", metavar="FILE", help="this software (FILE.mender, or its folder) and not the newest")
     s.add_argument("--image", default="", help="this image: a whole one, or the base for the bundle")
+    s.add_argument("--empty", action="store_true",
+                   help="the base of --image with nothing laid on it: its first bundle is to come from its update server (--update-client). stop removes its disk")
     s.add_argument("--full-screen", action="store_true")
     hears = s.add_mutually_exclusive_group()
     hears.add_argument("--mic", action="store_true", help="a guest that is not the owner's gets the microphone too, or one without the wake word")
@@ -680,7 +690,7 @@ def main(argv=None):
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
                          maps=maps_disk(a.maps))
             fresh = a.fresh or not bundle
-            note = start(cfg, fresh=fresh) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)
+            note = start(cfg, fresh=fresh, empty=a.empty) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)
             print(note)
             if note.startswith(EMPTY[:20]):
                 return RUNS_EMPTY
