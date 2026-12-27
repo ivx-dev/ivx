@@ -2,8 +2,8 @@
   "source": {
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "main",
-    "commit": "b416f290d68e76bae447b1c65573aa84542ea6f4",
-    "packaging": "b416f290d68e76bae447b1c65573aa84542ea6f4",
+    "commit": "ba1a7d51a944ae339a98c186e2f9ada8f47b1422",
+    "packaging": "ba1a7d51a944ae339a98c186e2f9ada8f47b1422",
     "state": "Theia's main, which has target/agl in it (2026-12-26)"
   },
   "origin": {
@@ -15,7 +15,7 @@
     "manifest/machines.json": "f9ee541295539144aa96895bb927c246e6c4de9b550185165345fd22fc6a97ac",
     "manifest/master/application.json": "06823b67602853f2d729dbda53ea760dc7bea0212a428e787b654a6eef8657f5",
     "manifest/master/config/com.json": "d21cf4c7785063bb413fd406ff8dae65250d706c579f99ff1b7dc8ba313596d4",
-    "manifest/master/config/config-defaults.json": "bca6c53911cdbd65d410d02f440314f3b157bf3092679e3ba23c3e9a25eb758a",
+    "manifest/master/config/config-defaults.json": "69354f643eac5107d2c0edbc0070b0f15bfa9666296a543ffb09f114e9157d31",
     "manifest/master/config/crypto.json": "e9925fed7a3d325361ddb6428ff9b530f1ea76984848e0008245f98dfc8418e6",
     "manifest/master/config/diag.json": "c99094e71f8f531a645898e7681c49a26c0faf7960c8efa78bfe57c2c41bc9bf",
     "manifest/master/config/executor.json": "9be932693e8beaee6dc0f69c404c240180dad0f411a7cf66f82f78747895c647",
@@ -30,8 +30,8 @@
     "manifest/master/config/shwa.json": "468ae0ea0fbdbecd726170955132b904eb6d3bb2d7248e9f3f6f9f82ac557c49",
     "manifest/master/config/sm.json": "df2cb1050355aa1020fb5eaec946f601e4675cce24922e5e6f00f2c02149dda2",
     "manifest/master/config/tsync.json": "44dd6e0fe45bd28ecafac5173be347312225531325f729f35059fe249c0f9c8b",
-    "manifest/master/config/ucm.json": "ecd603ecc0192e8ec50905a0dba8a8727b105154bb27702360459035476094a3",
-    "manifest/master/execution.json": "66ac4387afa04b73a65b8126da4e373aed7c63dac7090e166620312a48e935d3",
+    "manifest/master/config/ucm.json": "95a7e9e1ff9d27e1b68a0ae12c9f849b0c16478b9cfdd8aec78637122cedc5e6",
+    "manifest/master/execution.json": "a22aae57486b1e4aa76478803b142a6319f36b68d3d1695cecb272f8a6a264e2",
     "manifest/master/executor.json": "9be932693e8beaee6dc0f69c404c240180dad0f411a7cf66f82f78747895c647",
     "manifest/master/machine.json": "a23b7c913b98e0808dd6c985b69f2fc428cba92595426121f62a00b5712bf0be",
     "manifest/master/service.json": "844c28124889f360fd781efd2a2d950a8c1780c687521da2a68994dd4628ca96",
@@ -39,6 +39,6 @@
     "ota/modules/theia-swp": "236016c778d49049fbc07b37eff00dd55306a49c13ad055a47a9f54b262aa8aa",
     "ota/theia-run.sh": "6b5cfb9e6226cee98dfbb433df47ff18d7697e4fb9b14afb08d3ce3ee17715fd",
     "rpm/theia-runtime-0.3.4-1.x86_64.rpm": "501ab31a058fe1e8220adc9f1882fb0285f87a45fde1dd828836189d99d72070",
-    "rpm/theia-services-0.3.4-1.x86_64.rpm": "0a9400dae8a4ec4e2503c3d70bf57b9ce60f0971b0fd8f30fcd2324410c3dd09"
+    "rpm/theia-services-0.3.4-1.x86_64.rpm": "03a816d5db096aace8a044f246e6e1809a4db365e8b1ceed0346343efc345d61"
   }
 }
