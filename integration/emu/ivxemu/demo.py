@@ -156,7 +156,7 @@ def give_key(cfg, key):
         raise RuntimeError("that is not a key: nothing was changed")
     d = os.path.dirname(KEY)
     subprocess.run([*ssh(cfg), f"umask 077; mkdir -p {d} && cat > {KEY} && chown -R nina:nina {d} && "
-                               "systemctl restart nina-car-core"], input=key.strip().encode() + b"\n", check=True)
+                               "/opt/theia/bin/theia-tree restart nina_core"], input=key.strip().encode() + b"\n", check=True)
 
 
 def car_command(state):
@@ -288,7 +288,7 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
                 wait("Nina's microphone", lambda: ok(f"{ASK} -do 'mic on'"), 30 * slow, vm)
             if not core_stays(vm, 60 * slow):
                 said("NINA'S CORE DOES NOT RUN in this image: her window is there, and nobody answers in it. "
-                     "Why: journalctl -b -u nina-car-core")
+                     "Why: journalctl -b _COMM=nina-car-core")
                 said("Ready, without Nina.")
                 return ""
             said("Nina is there, and has her key" if ok(f"test -s {KEY}") else
@@ -434,9 +434,8 @@ def wanted(a):
 def core_stays(vm, seconds, stays=6):
     """Whether her core runs and is still the same process a while later: one that ends at every start is `active` in between."""
     def process():
-        code, out = vm.exec("systemctl show -p ActiveState -p MainPID nina-car-core", timeout=30)[:2]
-        said = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
-        return said.get("MainPID", "0") if code == 0 and said.get("ActiveState") == "active" else "0"
+        code, out = vm.exec("pgrep -o -x nina-car-core", timeout=30)[:2]
+        return out.strip() if code == 0 and out.strip().isdigit() else "0"
     until = time.monotonic() + seconds
     while True:
         one = process()

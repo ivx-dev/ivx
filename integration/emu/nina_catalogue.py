@@ -215,7 +215,7 @@ def case(cid, what, fn):
 
 def s01(g):
     _, failed = g.ssh("systemctl --failed --no-legend | wc -l")
-    _, errs = g.ssh("journalctl -b -u ivx-system-ui -u nina-car-core -p err -o cat --no-pager | grep -v -i -E 'no route to host' | wc -l")
+    _, errs = g.ssh("journalctl -b _SYSTEMD_UNIT=ivx-system-ui.service + _COMM=nina-car-core -p err -o cat --no-pager | grep -v -i -E 'no route to host' | wc -l")
     pic = g.shot("NC-S01")
     ok = failed.strip() == "0" and errs.strip() == "0"
     return ("PASS" if ok else "FAIL"), [f"failed units: {failed.strip()}; error lines of the shell and her core (no-route aside): {errs.strip()}"], pic

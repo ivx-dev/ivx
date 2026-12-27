@@ -255,17 +255,16 @@ class Demo(unittest.TestCase):
         self.assertNotIn("-audiodev pa", silent)
 
     def test_her_core_is_there_only_if_it_stays_the_same_process(self):
-        def stays(*seen):       # what systemd says, one after the other, and the last for good
+        def stays(*seen):       # what pgrep says, one after the other, and the last for good
             seen, clock = list(seen), iter(range(1000))
             say = lambda *_, **__: (0, seen.pop(0) if len(seen) > 1 else seen[0], "")
             with mock.patch.object(demo.time, "sleep"), mock.patch.object(demo.time, "monotonic", side_effect=lambda: next(clock)):
                 return demo.core_stays(mock.Mock(exec=say), 20)
-        runs, starts = "ActiveState=active\nMainPID=%d\n", "ActiveState=activating\nMainPID=%d\n"
+        runs, none = "%d\n", ""
         self.assertTrue(stays(runs % 7))
-        self.assertTrue(stays(starts % 0, runs % 7, runs % 8, runs % 8))        # slow, and begun anew once
-        self.assertFalse(stays(starts % 0))
+        self.assertTrue(stays(none, runs % 7, runs % 8, runs % 8))        # slow, and begun anew once
+        self.assertFalse(stays(none))
         self.assertFalse(stays(*(runs % n for n in range(1, 99))))              # ends at every start: 20261225134756
-        self.assertFalse(stays("ActiveState=failed\nMainPID=0\n"))
 
     def test_stop_says_which_guest_it_ends(self):
         name = b"/images/ivx-x.wic.vmdk"

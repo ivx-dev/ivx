@@ -28,7 +28,7 @@ ACTS = [("AUD-T24", "PipeWire restarted", "systemctl restart pipewire.service"),
         ("AUD-T26", "the audio service killed", f"kill -KILL $(systemctl show -p MainPID --value {AUDIO})")]
 UNITS = ["pipewire.service", "wireplumber@policy.service", "wireplumber@audio.service", AUDIO, "mpd.service",
          radio.UI]
-HERS = "nina-car-core.service"
+HERS = "nina-car-core"              # her process
 SETTLE = 20                         # s: the units and the audio service's clients back
 BACK = 30                           # s: the radio heard again by itself, from the units back
 ENOUGH = 2.0                        # s of sound that count as heard again
@@ -64,7 +64,7 @@ def run(ctx):
     if not all(c["pass"] for c in checks):
         return Outcome.of(checks)
     t = ctx.target
-    hers = t.ssh(ctx.rec, f"systemctl is-active {HERS}", timeout=20)[1].strip() == "active"
+    hers = t.ssh(ctx.rec, f"pgrep -x {HERS}", timeout=20)[1].strip() != ""
     why, more = radio.play(ctx)
     checks += more
     if why:

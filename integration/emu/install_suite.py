@@ -186,7 +186,7 @@ class Suite(guest.Proof):
     def prepare(self, theia_state):
         g = self.g
         g.on(fresh=True)
-        g.must("rm -f /var/lib/nina/.config/fsttm/gemini.key; systemctl restart nina-car-core")
+        g.must("rm -f /var/lib/nina/.config/fsttm/gemini.key; /opt/theia/bin/theia-tree restart nina_core")
         g.pki.provision(g, pki_dir=g.run / "pki")
         own = g.must(f"sed -n 's/^current //p' {AT}/state")
         assert own and own != "-", "the image lays no bundle of its own: nothing can be installed"

@@ -323,8 +323,8 @@ class Run:
         wrong = {k: (v, has.get(k)) for k, v in self.listed.items() if has.get(k) != v}
         self.check(f"{label}: every package of {self.name} in its version", not wrong, wrong or f"{len(self.listed)} packages")
         self.check(f"{label}: the current bundle is {self.name}", u.bundle() == self.name, u.bundle())
-        en = u.ssh("systemctl is-enabled nina-car-core; systemctl is-active nina-car-core")[1].split()
-        self.check(f"{label}: nina-car-core enabled and active (the module passes over a unit that is not enabled)", en == ["enabled", "active"], en)
+        en = u.ssh("for p in $(pgrep -x nina-car-core); do stat -c %U /proc/$p; done")[1].split()
+        self.check(f"{label}: Nina's core runs once, as nina", en == ["nina"], en)
         who = u.ssh("echo $(id -u nina):$(id -g nina); stat -c '%U:%G' /var/lib/nina")[1].split()   # no getent in the image
         self.check(f"{label}: user nina is 911:911 and /var/lib/nina is hers", who == ["911:911", "nina:nina"], who)
         files, taken = groups(u)

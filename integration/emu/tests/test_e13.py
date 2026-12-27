@@ -41,8 +41,8 @@ class Sound(T.Guest):
             return 0, "".join(("inactive" if u == self.down else "active") + "\n" for u in E13.UNITS), ""
         if cmd.startswith("systemctl --failed"):
             return 0, (f"{self.failed} loaded failed failed x\n" if self.failed else ""), ""
-        if cmd == "systemctl is-active " + E13.HERS:
-            return 0, "active\n", ""
+        if cmd == "pgrep -x " + E13.HERS:
+            return 0, "481\n", ""
         if cmd.startswith(f"journalctl -u {E13.AUDIO} --since"):
             return 0, "".join(x + "\n" for x in self.log), ""
         if cmd.startswith("journalctl -b") and "aud.focus" in cmd:      # radio.focus: a turn at each press

@@ -4,16 +4,15 @@ Her window is nina-qt's (ivx-hmi), started by the System UI as the compositor's 
 nina-car-core. The lines this case was first written for (`ivx.persona/1 ready <appId> nopos`, `applied …`) were the
 old view's and are printed by nothing in the image any more: what is judged is what the car shows.
 
-PASS: her core's unit runs and keeps its process, her agent's node says it is up, the System UI started her window
+PASS: her core runs, a child of Theia's supervisor with her own user, and keeps its process, her agent's node says it is up, the System UI started her window
 and the compositor activated it, its process runs, and on the emulator the picture has her window drawn and it does
-not say "Her core is not there". The guest is taken as built: her core answers her window without Theia's supervisor.
+not say "Her core is not there". The guest is taken as built: her core answers her window by itself.
 
 BLOCKED while the image holds neither her core nor her window, from a checked absence. Not judged: that she hears or
 speaks (no key is asked for here), what her window says of her state (here, asleep), her picture itself."""
 import time
 
 from cases import Outcome, check, her_window
-from cases import units as U
 from cases.absence import look
 
 ID, TITLE = "E06", "Nina's core runs and her window is on the display with her in it (UI-P08)"
@@ -21,25 +20,22 @@ TARGETS = {"vm", "board"}
 NEEDS = []
 SOUND, SCREEN = False, True
 
-CORE, UI, HERS = "nina-car-core.service", "ivx-system-ui.service", "nina*.service"
+CORE, UI, TREE = "nina-car-core", "ivx-system-ui.service", "/usr/lib/theia/tree.d/nina.json"
 APP, WINDOW = "ivx-nina", "nina-car"        # the compositor's name for her window, and its process
 READY, STAY, DRAWN = 30, 5, 20              # s: her window started; her core keeps its process; her window drawn
 
 
 def run(ctx):
     ssh = lambda cmd: ctx.target.ssh(ctx.rec, cmd, timeout=20)[1].strip()       # noqa: E731
-    seen = look(ctx, binaries=["nina-car-core", "nina-car"], unit_patterns=[HERS],
-                paths=["/usr/lib/qt6/qml/Nina", "/usr/lib/qml/Nina"])
+    seen = look(ctx, binaries=["nina-car-core", "nina-car"], unit_patterns=["nina*.service"],
+                paths=[TREE, "/usr/lib/qt6/qml/Nina", "/usr/lib/qml/Nina"])
     detail = f"looked for {', '.join(seen['looked_for'])}"
     if not seen["found"]:
         return Outcome.of([check("Nina's core and view in image", False, "none: " + detail)],
                           blocked=f"nina-car-core and nina-car not in the image ({detail})")
     checks = [check("Nina's core and view in image", True, ", ".join(seen["found"]))]
-    units, files = U.read(ctx, [HERS])
-    if CORE not in U.family(units, files, HERS):
-        return Outcome.of(checks + [check("her core's unit", False, f"no {CORE} among "
-                                          f"{', '.join(U.family(units, files, HERS)) or 'no unit of hers'}")])
-    state = lambda: ssh(f"systemctl show -p ActiveState,MainPID,NRestarts {CORE}")             # noqa: E731
+    # Her processes, one line each: the pid and the user.
+    state = lambda: ssh(f"for p in $(pgrep -x {CORE}); do echo $p $(stat -c %U /proc/$p); done")        # noqa: E731
     ui = f"journalctl -b --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value {UI})"
     end, started = time.monotonic() + READY, ""
     while True:
@@ -50,10 +46,11 @@ def run(ctx):
     before = state()
     time.sleep(STAY)
     after = state()
-    checks.append(check("her core's unit runs and was not restarted", before == after and "ActiveState=active" in after
-                        and "NRestarts=0" in after, " ".join(after.split())))
-    own = f"journalctl -b --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value {CORE})"
-    up = ssh(f"{own} | grep -F '[#nina_agent] up'")
+    checks.append(check("her core runs as nina and keeps its process", before == after and len(after.splitlines()) == 1 and after.endswith(" nina"),
+                        "; ".join(after.splitlines()) or f"no process {CORE}"))
+    # Each start says it once: more than one is a start again.
+    up = ssh(f"journalctl -b --no-pager -o cat _COMM={CORE} | grep -F '[#nina_agent] up'")
+    checks.append(check("her core was not started again", len(up.splitlines()) < 2, f"{len(up.splitlines())} starts"))
     checks.append(check("her agent's node is up", bool(up), up.splitlines()[0][:120] if up
                         else "no '[#nina_agent] up' among her core's own lines"))
     checks.append(check("the System UI started her window", "started" in started,

@@ -49,7 +49,7 @@ class Guest:
     def __init__(self, clock, **broken):
         self.clock, self.pictures = clock, 0
         self.b = dict(image=True, unit=True, restarts=False, agent=True, started=True, activated=True, process=True,
-                      drawn_after=0.0, absent=False, screen=True, size=(1280, 400), restarted_before=False)
+                      drawn_after=0.0, absent=False, screen=True, size=(1280, 400), restarted_before=False, user="nina")
         self.b.update(broken)
         self.t0 = clock.now
 
@@ -57,19 +57,17 @@ class Guest:
         b = self.b
         if cmd.startswith("command -v "):
             return 0, ("/usr/bin/" + cmd.split()[2] + "\n") if b["image"] else "", ""
-        if cmd.startswith("systemctl list-unit-files"):
-            return 0, "nina-car-core.service enabled enabled\n" if b["image"] and b["unit"] else "", ""
-        if cmd.startswith("systemctl list-units"):
-            return 0, "nina-car-core.service loaded active running her core\n" if b["image"] and b["unit"] else "", ""
+        if cmd.startswith("systemctl list-unit"):
+            return 0, "", ""
         if cmd.startswith("ls -d "):
             return 0, "", ""
-        if cmd.startswith("systemctl show -p ActiveState,MainPID,NRestarts " + E06.CORE):
+        if "pgrep -x nina-car-core" in cmd:
             n = 1 if b["restarts"] and self.clock.now > self.t0 + 2 else 0
-            return 0, f"ActiveState=active\nMainPID={481 + 100 * n}\nNRestarts={n + b['restarted_before']}\n", ""
+            return 0, f"{481 + 100 * n} {b['user']}\n" if b["unit"] else "", ""
         if "grep '^ivx-system-ui: ivx-nina '" in cmd:
             return 0, "ivx-system-ui: ivx-nina started\n" if b["started"] else "", ""
         if "grep -F '[#nina_agent] up'" in cmd:
-            return 0, "[INFO ] [#nina_agent] up tipc=0xD0495305:0\n" if b["agent"] else "", ""
+            return 0, "[INFO ] [#nina_agent] up tipc=0xD0495305:0\n" * (1 + b["restarted_before"]) if b["agent"] else "", ""
         if "Activation completed for app_id ivx-nina," in cmd:
             done = "[23:26:45.014] Activation completed for app_id ivx-nina, role POPUP, output Virtual-1\n"
             return 0, done if b["activated"] else "", ""
@@ -140,24 +138,28 @@ class E06Test(unittest.TestCase):
     def test_pass(self):
         out, guest = run()
         self.assertEqual((out.status, failed(out)), (cases.PASS, []), out.reason)
-        self.assertEqual(len(out.checks), 8)
+        self.assertEqual(len(out.checks), 9)
 
     def test_blocked_without_her_in_the_image(self):
         out, guest = run(image=False)
         self.assertEqual(out.status, cases.BLOCKED)
         self.assertIn("looked for", out.reason)
 
-    def test_fail_without_her_cores_unit(self):
+    def test_fail_without_her_core(self):
         out, guest = run(unit=False)
-        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core's unit"]))
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core runs as nina and keeps its process"]))
+
+    def test_fail_when_her_core_is_another_users(self):
+        out, guest = run(user="theia")
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core runs as nina and keeps its process"]))
 
     def test_fail_when_her_core_is_restarted(self):
         out, guest = run(restarts=True)
-        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core's unit runs and was not restarted"]))
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core runs as nina and keeps its process"]))
 
     def test_fail_when_her_core_was_restarted_before_the_case_looked(self):
         out, guest = run(restarted_before=True)
-        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core's unit runs and was not restarted"]))
+        self.assertEqual((out.status, failed(out)), (cases.FAIL, ["her core was not started again"]))
 
     def test_fail_when_her_agent_is_not_up(self):
         out, guest = run(agent=False)
@@ -196,7 +198,7 @@ class E06Test(unittest.TestCase):
 
     def test_a_board_is_judged_without_a_picture(self):
         out, guest = run(kind="board", screen=False)
-        self.assertEqual((out.status, len(out.checks)), (cases.PASS, 6), out.reason)
+        self.assertEqual((out.status, len(out.checks)), (cases.PASS, 7), out.reason)
 
 
 if __name__ == "__main__":
