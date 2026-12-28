@@ -70,6 +70,8 @@ def manifest(name, yaml):
             pass
         elif m := re.fullmatch(r"    ([A-Za-z0-9@._-]+\.(service|socket|path|timer)): *(#.*)?", line):
             where = m[1]
+            if not re.fullmatch(rf"ivx-{re.escape(name)}([-@][a-z0-9@._-]*)?\.(service|socket)", where):
+                return f"{name}: plugin.yaml: system.units: {where} is not a unit of {name}'s own (ivx-{name}.service, ivx-{name}-*, ivx-{name}@*)"
         elif where != "units" and (m := re.fullmatch(r"      address_families: \[([a-z, ]*)\] *(#.*)?", line)):
             these = [f for f in re.split(r"[ ,]+", m[1]) if f]
             if wrong := [f for f in these if f not in ("netlink", "bluetooth")]:
@@ -289,7 +291,7 @@ def main(argv):
     if len(argv) == 2 and argv[0] == "--cases":
         n, wrong = cases(argv[1])
         print("\n".join(wrong) or f"check_bundle_units: {n} cases as ivx-hmi's table says")
-        return 1 if wrong or n < 27 else 0
+        return 1 if wrong or n < 31 else 0
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
