@@ -26,12 +26,12 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "b29c043bbee1eee031357440146cc7b39f152b38",
+    "sha": "e4a5f166f737378f75c0650aa68c41658678b001",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
     "remote": "https://github.com/ivx-dev/meta-ivx-bsp.git",
-    "sha": "3f38ebe3d51fb054c5eafb2bbb5b5a6afcfceafc",
+    "sha": "9ec91098dc07049af1fcdcebe0bf126a144e8240",
     "role": "board-layer"
   },
   "theia": {
