@@ -2,6 +2,8 @@
 """Before the fleet key signs a bundle: a plugin's systemd units open no more address families than its plugin.yaml lets them.
 
     scripts/check_bundle_units BUNDLE          a .mender this tool's signing takes, or a bundle's folder (its list `bundle`, its *.rpm)
+    scripts/check_bundle_units --store FOLDER BUNDLE
+                                               the same; FOLDER/*/ivx-plugin-NAME.rpm are packages of earlier bundles (below)
     scripts/check_bundle_units --cases FILE    ivx-hmi's plugins/unit_cases.json, through this code (check_host.py runs it)
 
 Exit 0: nothing found, and every package it brings was read. 1: what was found or could not be read, a line each. 2: usage.
@@ -20,8 +22,10 @@ Not checked: a unit with no Exec*= line (a .path, a .timer), and one whose every
 Exec*= line through a shell that names /usr/libexec/ivx/ (what the shell starts is not to be read here), a unit of a plugin in two
 places, a drop-in of it (NAME.service.d/) anywhere in the bundle (it could set the line again) but the one that ivx-hmi's generator
 writes for its log (ivx-log.conf beside the unit, in the unit's own package, those four lines alone and with a limit), and a package of
-a plugin whose plugin.yaml the bundle does not bring. Host only, never on the device. It writes nothing but its own temporary folder.
+a plugin whose plugin.yaml the bundle does not bring. With --store, the plugin.yaml of a plugin that the list names and the bundle
+does not bring (the car's already) is read from the package file of the very SHA-256 in that list, and of no other. Host only, never on the device. It writes nothing but its own temporary folder.
 """
+import hashlib
 import io
 import json
 import os
@@ -121,11 +125,12 @@ def its_log(package, path, data, units):
                for its, unit, name in units)
 
 
-def check(packages, seen=None, listed=()):
+def check(packages, seen=None, listed=(), known=None):
     """packages: {package: {path without the leading /: bytes}}, what the bundle brings; listed: the names of all its list names.
     What is wrong, a sentence each; `seen` gets the plugins' units. A plugin is a name whose plugin.yaml the bundle brings, or
     whose ivx-plugin-NAME the list names and the bundle does not bring (the car's already): /usr/libexec/ivx/ holds the System UI's
-    own programs too, and ivx-plugin-tool is a tool."""
+    own programs too, and ivx-plugin-tool is a tool. known: {name: plugin.yaml} of plugins the list names and the bundle does not
+    bring (from_store): their units are judged by it; what the bundle brings itself comes before."""
     out, yamls, owner, units = [], {}, {}, {}
     for package, files in packages.items():
         if m := PACKAGE.fullmatch(package):
@@ -137,6 +142,7 @@ def check(packages, seen=None, listed=()):
                 yamls[m[1]] = data.decode(errors="replace")
             if m := UNIT.match(path):
                 units.setdefault(m[2], []).append((package, path, data))
+    judge = {**(known or {}), **yamls}
     plugins = set(yamls) | {m[1] for p in listed if (m := re.fullmatch(r"ivx-plugin-([a-z][a-z0-9-]*)", p)) and p not in packages}
     plugin_units, logs = {}, []
     for unit, places in sorted(units.items()):
@@ -153,10 +159,10 @@ def check(packages, seen=None, listed=()):
                 continue
             name = names.pop()
             logs.append((package, path, name))
-            if name not in yamls:
+            if name not in judge:
                 out.append(f"{name}: {unit} ({package}) is a plugin's unit, and the bundle brings no plugin.yaml of {name} to judge it by")
                 continue
-            said = manifest(name, yamls[name])
+            said = manifest(name, judge[name])
             if isinstance(said, str):
                 out.append(said)
                 continue
@@ -257,6 +263,8 @@ def bundle_packages(where):
         if not (folder / "bundle").is_file():
             raise Unread(f"{where}: no list `bundle` in it")
         listed = [line.split() for line in (folder / "bundle").read_text().splitlines() if line.strip()]
+        # package NAME VERSION-RELEASE SHA256 FILE
+        sums = {words[1]: words[3] if len(words) == 5 else "" for words in listed if len(words) >= 3 and words[0] in ("package", "config")}
         rpms = [(words[1], words[-1]) for words in listed if len(words) >= 3 and words[0] in ("package", "config")]
         if not rpms:
             raise Unread(f"{where}: its list names no package")
@@ -279,7 +287,24 @@ def bundle_packages(where):
                 brought.append(f"usr/share/ivx/plugins/{name[len('ivx-plugin-'):]}/plugin.yaml: not in it")
             return packages, "a marketplace plugin: " + read, [
                 f"{name}: a marketplace plugin brings its plugin.yaml and no systemd unit: /{p}" for p in brought], [name]
-        return packages, read, [], [name for name, _ in rpms]
+        return packages, read, [], sums
+
+
+def from_store(rpms, packages, store):
+    """{name: plugin.yaml} of the plugins that the list names and the bundle does not bring, each read from the package file below
+    `store` that has the very SHA-256 the list gives it: that package is on the car once the bundle is, and no other."""
+    out = {}
+    for package, digest in rpms:
+        m = re.fullmatch(r"ivx-plugin-([a-z][a-z0-9-]*)", package)
+        if not m or package in packages or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        for file in sorted(pathlib.Path(store).glob(f"*/{package}.rpm")):
+            if hashlib.sha256(file.read_bytes()).hexdigest() == digest:
+                path = f"usr/share/ivx/plugins/{m[1]}/plugin.yaml"
+                if data := rpm_files(file, lambda p: p == path, package).get(path):
+                    out[m[1]] = data.decode(errors="replace")
+                break
+    return out
 
 
 def cases(file):
@@ -302,6 +327,9 @@ def main(argv):
         n, wrong = cases(argv[1])
         print("\n".join(wrong) or f"check_bundle_units: {n} cases as ivx-hmi's table says")
         return 1 if wrong or n < 31 else 0
+    store = None
+    if len(argv) == 3 and argv[0] == "--store":
+        store, argv = argv[1], argv[2:]
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
@@ -312,11 +340,14 @@ def main(argv):
     seen = {}
     try:
         packages, read, wrong, listed = bundle_packages(argv[0])
-        wrong = wrong + check(packages, seen, listed)
+        known = from_store(listed.items(), packages, store) if store and isinstance(listed, dict) else {}
+        wrong = wrong + check(packages, seen, listed, known)
     except (Unread, OSError, KeyError, ValueError, tarfile.TarError, UnicodeDecodeError) as e:
         print(f"check_bundle_units: not read, so not a pass: {e or type(e).__name__}")
         return 1
     print(f"check_bundle_units: {read}")
+    if known:
+        print(f"check_bundle_units: plugin.yaml of what is not brought, by the list's sums: {', '.join(sorted(known))}")
     print("\n".join(wrong) or f"check_bundle_units: {len(seen)} units of plugins, none wider than its plugin.yaml lets it be, and no drop-in but its log's: "
           + (", ".join(sorted(seen)) or "none in it"))
     return 1 if wrong else 0

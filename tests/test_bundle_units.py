@@ -239,6 +239,30 @@ class Bundle(unittest.TestCase):
             broken.write_bytes(b"not a tar")
             self.assertEqual(self.run_on(broken)[0], 1)
 
+    def test_what_is_not_brought_is_judged_by_the_lists_sum(self):
+        """ivx-phone-system alone changed: the phone's plugin.yaml is read from the store, from the package that the list names."""
+        with tempfile.TemporaryDirectory() as t:
+            tmp = pathlib.Path(t)
+            store, all_ = tmp / "store", phone()
+            for name, yaml in (("a-other", b"name: phone\nid: 28\nversion: 0.1.0\n"), ("b-right", PHONE_YAML)):
+                (store / name).mkdir(parents=True)
+                shutil.copy(rpm(tmp / name, "ivx-plugin-phone", {**all_["ivx-plugin-phone"], "usr/share/ivx/plugins/phone/plugin.yaml": yaml}),
+                            store / name / "ivx-plugin-phone.rpm")
+            digest = {n: hashlib.sha256((store / n / "ivx-plugin-phone.rpm").read_bytes()).hexdigest() for n in ("a-other", "b-right")}
+            for name, digest_, args, code, said in (
+                    ("no-store", digest["b-right"], [], 1, "brings no plugin.yaml of phone"),
+                    ("right", digest["b-right"], ["--store", str(store)], 0, "by the list's sums: phone"),
+                    ("the-lists-is-narrower", digest["a-other"], ["--store", str(store)], 1, "is wider than plugin.yaml"),
+                    ("none-has-the-sum", "0" * 64, ["--store", str(store)], 1, "brings no plugin.yaml of phone")):
+                folder = self.folder(tmp, name, {"ivx-phone-system": all_["ivx-phone-system"]}, listed=["ivx-phone-system", "ivx-plugin-phone"])
+                text = (folder / "bundle").read_text().replace(f"ivx-plugin-phone 0.2.0-r0 {'0' * 64}", f"ivx-plugin-phone 0.2.0-r0 {digest_}")
+                (folder / "bundle").write_text(text)
+                for where in (folder, mender(tmp / f"{name}.mender", "ivx-bundle", folder)):
+                    with self.subTest(name, where=where.name):
+                        r = subprocess.run([str(ROOT / "scripts/check_bundle_units"), *args, str(where)], capture_output=True, text=True)
+                        self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                        self.assertIn(said, r.stdout)
+
     def test_marketplace(self):
         with tempfile.TemporaryDirectory() as t:
             tmp = pathlib.Path(t)
