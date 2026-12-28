@@ -434,7 +434,7 @@ def wanted(a):
 def core_stays(vm, seconds, stays=6):
     """Whether her core runs and is still the same process a while later: one that ends at every start is `active` in between."""
     def process():
-        code, out = vm.exec("pgrep -o -x nina-car-core", timeout=30)[:2]
+        code, out = vm.exec("pgrep -o -f '^/usr/bin/nina-car-core( |$)'", timeout=30)[:2]
         return out.strip() if code == 0 and out.strip().isdigit() else "0"
     until = time.monotonic() + seconds
     while True:

@@ -29,7 +29,7 @@ FOUND = 20                          # s: her window has her again (6 s after a m
 
 def running(ctx):
     """Her processes' numbers, "" when she is not there."""
-    return " ".join(ctx.target.ssh(ctx.rec, f"pgrep -x {HERS}", timeout=20)[1].split())
+    return " ".join(ctx.target.ssh(ctx.rec, f"pgrep -f '^/usr/bin/{HERS}( |$)'", timeout=20)[1].split())
 
 
 def run(ctx):

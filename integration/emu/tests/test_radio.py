@@ -69,7 +69,7 @@ class Guest:
             return 0, shown if b["home"] else "", ""
         if cmd.startswith("pgrep -f") and "mpd(" in cmd:
             return 0, "640\n" if b["mpd"] else "", ""
-        if cmd.startswith("pgrep -f"):
+        if cmd.startswith("pgrep -f") and E11.HERS not in cmd:
             return 0, "812\n" if b["process"] and b["supervisor"] else "", ""
         if cmd == "systemctl is-active " + base.SUPERVISOR:
             return (0, "active\n", "") if b["supervisor"] else (3, "inactive\n", "")
@@ -88,7 +88,7 @@ class Guest:
             return 0, "".join(f"aud.focus rev={i + 1} lease={i + 1} stream=41 granted\n" for i in range(n)), ""
         if cmd.startswith("ls -d " + E11.TREE):
             return 0, E11.TREE + "\n" if self.tree else "", ""
-        if cmd == "pgrep -x " + E11.HERS:
+        if cmd == f"pgrep -f '^/usr/bin/{E11.HERS}( |$)'":
             if b["comes_back"] and not self.tree:
                 self.hers = "512"                       # something started her again
             return 0, self.hers + "\n" if self.hers else "", ""

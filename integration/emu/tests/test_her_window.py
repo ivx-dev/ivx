@@ -57,17 +57,19 @@ class Guest:
         b = self.b
         if cmd.startswith("command -v "):
             return 0, ("/usr/bin/" + cmd.split()[2] + "\n") if b["image"] else "", ""
+        if "/restarting all of sup=nina$/" in cmd:
+            return 0, f"{int(b['agent']) + b['restarted_before']}\n", ""
         if cmd.startswith("systemctl list-unit"):
             return 0, "", ""
         if cmd.startswith("ls -d "):
             return 0, "", ""
-        if "pgrep -x nina-car-core" in cmd:
+        if "pgrep -f '^/usr/bin/nina-car-core( |$)'" in cmd:
             n = 1 if b["restarts"] and self.clock.now > self.t0 + 2 else 0
             return 0, f"{481 + 100 * n} {b['user']}\n" if b["unit"] else "", ""
         if "grep '^ivx-system-ui: ivx-nina '" in cmd:
             return 0, "ivx-system-ui: ivx-nina started\n" if b["started"] else "", ""
         if "grep -F '[#nina_agent] up'" in cmd:
-            return 0, "[INFO ] [#nina_agent] up tipc=0xD0495305:0\n" * (1 + b["restarted_before"]) if b["agent"] else "", ""
+            return 0, "[INFO ] [#nina_agent] up tipc=0xD0495305:0\n" if b["agent"] else "", ""
         if "Activation completed for app_id ivx-nina," in cmd:
             done = "[23:26:45.014] Activation completed for app_id ivx-nina, role POPUP, output Virtual-1\n"
             return 0, done if b["activated"] else "", ""

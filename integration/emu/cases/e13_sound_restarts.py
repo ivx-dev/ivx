@@ -64,7 +64,7 @@ def run(ctx):
     if not all(c["pass"] for c in checks):
         return Outcome.of(checks)
     t = ctx.target
-    hers = t.ssh(ctx.rec, f"pgrep -x {HERS}", timeout=20)[1].strip() != ""
+    hers = t.ssh(ctx.rec, f"pgrep -f '^/usr/bin/{HERS}( |$)'", timeout=20)[1].strip() != ""
     why, more = radio.play(ctx)
     checks += more
     if why:

@@ -35,7 +35,7 @@ def run(ctx):
                           blocked=f"nina-car-core and nina-car not in the image ({detail})")
     checks = [check("Nina's core and view in image", True, ", ".join(seen["found"]))]
     # Her processes, one line each: the pid and the user.
-    state = lambda: ssh(f"for p in $(pgrep -x {CORE}); do echo $p $(stat -c %U /proc/$p); done")        # noqa: E731
+    state = lambda: ssh(f"for p in $(pgrep -f '^/usr/bin/{CORE}( |$)'); do echo $p $(stat -c %U /proc/$p); done")        # noqa: E731
     ui = f"journalctl -b --no-pager -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value {UI})"
     end, started = time.monotonic() + READY, ""
     while True:
@@ -48,9 +48,11 @@ def run(ctx):
     after = state()
     checks.append(check("her core runs as nina and keeps its process", before == after and len(after.splitlines()) == 1 and after.endswith(" nina"),
                         "; ".join(after.splitlines()) or f"no process {CORE}"))
-    # Each start says it once: more than one is a start again.
+    # Each start says it once. An install starts every group anew, which is no fault: counted from the last of those on.
+    starts = ssh(f"journalctl -b --no-pager -o cat _COMM={CORE} + _COMM=supervisor | "
+                 "awk '/restarting all of sup=nina$/ {n = 0} /#nina_agent. up/ {n++} END {print n + 0}'")
+    checks.append(check("her core was not started again", starts in ("0", "1"), f"{starts} starts since the supervisor started her group"))
     up = ssh(f"journalctl -b --no-pager -o cat _COMM={CORE} | grep -F '[#nina_agent] up'")
-    checks.append(check("her core was not started again", len(up.splitlines()) < 2, f"{len(up.splitlines())} starts"))
     checks.append(check("her agent's node is up", bool(up), up.splitlines()[0][:120] if up
                         else "no '[#nina_agent] up' among her core's own lines"))
     checks.append(check("the System UI started her window", "started" in started,
