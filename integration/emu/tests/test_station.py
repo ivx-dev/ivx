@@ -301,6 +301,19 @@ class Certified(Stations):
         self.assertTrue(laid.exists())
         self.assertEqual([self.ident], self.fleet.register)
 
+    def test_started_again_with_its_certificate(self):
+        """The unit removes its request once its certificate is good (ivx-zone): at the next start there is nothing to ask."""
+        self.request()
+        host, _ = self.certify()
+        (self.zone / "device.csr").unlink()
+        self.assertEqual(host, self.certify()[0])
+        self.assertEqual(([self.ident], ["device.crt"]), (self.fleet.register, [p.name for p in self.zone.iterdir()]))
+        laid = self.zone / "device.crt"
+        for other in (b"another certificate\n", None):               # CONTROL: neither with one that is not ours, nor with none
+            laid.write_bytes(other) if other else laid.unlink()
+            with self.assertRaisesRegex(RuntimeError, "no request for Theia's key yet"):
+                self.certify()
+
     def test_control_a_shared_connection_is_not_used(self):
         """This machine's SSH settings may share connections: then one that is open serves whoever comes, with any key."""
         real, shared, tools = shutil.which("ssh"), self.d / "shared", self.d / "tools"

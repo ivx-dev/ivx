@@ -218,8 +218,15 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
         if r.returncode == 255:
             raise RuntimeError(f"{name} does not let in with this key, or answers with another host key than at first" if hosts.exists() else f"{name} does not answer")
         return r
+
+    def answers():
+        said = subprocess.run(["ssh-keygen", "-lf", str(hosts)], capture_output=True, text=True, check=True).stdout.split()
+        return said[1], on("systemctl is-active theia-supervisor").stdout.decode(errors="replace").strip()[:20] or "not known"
     got = on(f"head -c 5000 {zone}/device.csr")
     if got.returncode or not got.stdout:
+        # a unit that found its certificate good has removed the request: started again, it has nothing to ask for
+        if (d / "theia.crt").exists() and on(f"head -c 20000 {zone}/device.crt").stdout == (d / "theia.crt").read_bytes():
+            return answers()
         raise RuntimeError(f"{name} has no request for Theia's key yet")
     public = station.request(got.stdout, ident)
     crt, kept = d / "theia.crt", d / "enrol-code.sha256"
@@ -239,8 +246,7 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
     if on(f"umask 022; f={zone}/device.crt; cat > $f.new && echo '{hashlib.sha256(text).hexdigest()}  '$f.new | sha256sum -c - >/dev/null 2>&1 && "
           "chmod 0644 $f.new && mv -f $f.new $f && sync", text).returncode:
         raise RuntimeError(f"{name} did not take its certificate; ask again, the fleet is not asked twice")
-    said = subprocess.run(["ssh-keygen", "-lf", str(hosts)], capture_output=True, text=True, check=True).stdout.split()
-    return said[1], on("systemctl is-active theia-supervisor").stdout.decode(errors="replace").strip()[:20] or "not known"
+    return answers()
 
 
 def register(mender, name, key, units=UNITS, new_key=False):
