@@ -32,15 +32,19 @@ def time_zone(link="/etc/localtime"):
 
 def rtc_base(text=None):
     """The guest's hardware clock at its start, for a test of a cold start without a clock (a Pi has none): IVXEMU_RTC_BASE,
-    an ISO date or date and time in UTC ("2026-01-01", "2026-01-01T06:00:00"). "": QEMU's own, this machine's time. Anything
+    an ISO date or date and time in UTC ("2026-01-01", "2026-01-01T06:00:00"), or with its offset, then turned into UTC
+    ("2026-01-01T06:00:00+02:00" is 04:00). "": QEMU's own, this machine's time. Anything
     else is refused, so that a test never runs believing it set a clock it did not."""
     text = os.environ.get("IVXEMU_RTC_BASE", "") if text is None else text
     if not text:
         return ""
     try:
-        return datetime.datetime.fromisoformat(text).replace(tzinfo=None).isoformat(timespec="seconds")
+        at = datetime.datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text)  # 3.10 knows no Z
     except ValueError:
         raise SystemExit(f"ivxemu: IVXEMU_RTC_BASE {text!r} is not an ISO date") from None
+    if at.tzinfo is not None:
+        at = at.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return at.isoformat(timespec="seconds")
 
 
 @dataclass

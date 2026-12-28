@@ -108,6 +108,10 @@ class Demo(unittest.TestCase):
         self.assertNotIn("-rtc", vm.Vm(vm.VmConfig(rtc=""), None).command_line())
         with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": "2026-01-01"}):
             self.assertEqual(vm.VmConfig().rtc, "2026-01-01T00:00:00")
+        # an offset is turned into UTC, not dropped (revisor's nit on be44fd3)
+        self.assertEqual(vm.rtc_base("2026-01-01T06:00:00+02:00"), "2026-01-01T04:00:00")
+        self.assertEqual(vm.rtc_base("2026-01-01T01:00:00+02:00"), "2025-12-31T23:00:00")
+        self.assertEqual(vm.rtc_base("2026-01-01T06:00:00Z"), "2026-01-01T06:00:00")
         with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": ""}):
             self.assertEqual(vm.VmConfig().rtc, "")
         with mock.patch.dict(os.environ, {}, clear=False):
