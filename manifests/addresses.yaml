@@ -90,3 +90,4 @@ vehicle:
   - {domain: Vehicle.Body.Trunk, owner: cabin-management, alone: sets}
   - {domain: Vehicle.Body.Hood, owner: cabin-management, alone: sets}
   - {domain: Vehicle.CurrentLocation, owner: navigation, alone: reads}      # the exact place; no other node gets it, and no log
+  - {domain: Vehicle.Cabin.Infotainment.HMI.DayNightMode, owner: nina-car-daynight, alone: provides}      # one path, one package, no plugin; from the area's cell, never the exact place
