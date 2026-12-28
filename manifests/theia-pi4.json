@@ -2,9 +2,9 @@
   "source": {
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "main",
-    "commit": "3fafa99ac88e6da6a84e5d286db645929f511829",
-    "packaging": "3fafa99ac88e6da6a84e5d286db645929f511829",
-    "state": "Theia's main (2026-12-28), packages 0.3.7. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
+    "commit": "9154dc65f32aa070889733f30d97909149d8addd",
+    "packaging": "9154dc65f32aa070889733f30d97909149d8addd",
+    "state": "Theia's main (2026-12-28), packages 0.3.8. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
   },
   "origin": {
     "rpm": "bazel build --config=agl //packaging/theia:rpms, against the Raspberry Pi 4 image's SDK (aarch64)",
@@ -18,7 +18,7 @@
     "manifest/master/config/config-defaults.json": "5335d7befa4b5f18bd86089a6c6b70a0e638863c32482dd4f9509dc2984c14de",
     "manifest/master/config/crypto.json": "e9925fed7a3d325361ddb6428ff9b530f1ea76984848e0008245f98dfc8418e6",
     "manifest/master/config/diag.json": "c99094e71f8f531a645898e7681c49a26c0faf7960c8efa78bfe57c2c41bc9bf",
-    "manifest/master/config/executor.json": "9be932693e8beaee6dc0f69c404c240180dad0f411a7cf66f82f78747895c647",
+    "manifest/master/config/executor.json": "3d33d6372e2ed9c010b27012360893cfb2b3f609f3281c9cbbfcd4fa2e1d728f",
     "manifest/master/config/fw.json": "0508da3f2a3f291e5b9929f051b3e8626c797acfb1db941c4c7e917278f423cc",
     "manifest/master/config/idsm.json": "2d6cb4794cfb77affcd0a5c58bc014fe8d7dd7052d57ceeef5e1e19f29c8fad7",
     "manifest/master/config/log.json": "29d4fe74e5da3e55c3eefd53b8f466209744b3b44f877c7af37925d967a1154a",
@@ -32,13 +32,13 @@
     "manifest/master/config/tsync.json": "44dd6e0fe45bd28ecafac5173be347312225531325f729f35059fe249c0f9c8b",
     "manifest/master/config/ucm.json": "95a7e9e1ff9d27e1b68a0ae12c9f849b0c16478b9cfdd8aec78637122cedc5e6",
     "manifest/master/execution.json": "556c7850fcb559a0661b7086e7932a81eb6e50102fdf44806b8e4c6a9d8191e2",
-    "manifest/master/executor.json": "9be932693e8beaee6dc0f69c404c240180dad0f411a7cf66f82f78747895c647",
+    "manifest/master/executor.json": "3d33d6372e2ed9c010b27012360893cfb2b3f609f3281c9cbbfcd4fa2e1d728f",
     "manifest/master/machine.json": "a23b7c913b98e0808dd6c985b69f2fc428cba92595426121f62a00b5712bf0be",
     "manifest/master/service.json": "844c28124889f360fd781efd2a2d950a8c1780c687521da2a68994dd4628ca96",
     "ota/modules/theia-release": "0af97d12ace7cc9dfb2d13c88509303584dc44e1978f1ca8d6670085c24e5c6c",
     "ota/modules/theia-swp": "236016c778d49049fbc07b37eff00dd55306a49c13ad055a47a9f54b262aa8aa",
     "ota/theia-run.sh": "6b5cfb9e6226cee98dfbb433df47ff18d7697e4fb9b14afb08d3ce3ee17715fd",
-    "rpm/theia-runtime-0.3.7-1.aarch64.rpm": "9080477f01d8c8800914d628bcda6b5f1c4a11c679c94f6b6a757cf2ff92cc60",
-    "rpm/theia-services-0.3.7-1.aarch64.rpm": "efde7313b89bebe6a1632bdb3669bcbe84def36c070ca6487ae152ebc7a995ac"
+    "rpm/theia-runtime-0.3.8-1.aarch64.rpm": "f744ecb8d954a3ca9544b2a959cfeaf2ad1fe230682059e0919e8b53a40801ea",
+    "rpm/theia-services-0.3.8-1.aarch64.rpm": "f2b404f47ee95ac2dbc0d66b50132edcd86a0715ae4da34343999e79d4ffdf77"
   }
 }
