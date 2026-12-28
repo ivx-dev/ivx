@@ -166,7 +166,7 @@ def car_command(state):
 
 def ask_command(words):
     """A sentence to Nina, in the guest."""
-    return f"{ASK} -ask {shlex.quote(words)}"
+    return f"{ASK} -wait 60s -ask {shlex.quote(words)}"      # its own 20 s are short when she first looks for her voice in vain
 
 
 def say_car(cfg, state):
