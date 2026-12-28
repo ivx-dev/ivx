@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -115,12 +116,13 @@ class Packages(unittest.TestCase):
 def rpm(tmp, name, files):
     """A real package of these files, by rpmbuild."""
     stage = tmp / f"stage-{name}"
+    stage.mkdir(parents=True, exist_ok=True)
     for path, data in files.items():
         (stage / path).parent.mkdir(parents=True, exist_ok=True)
         (stage / path).write_bytes(data)
     spec = tmp / f"{name}.spec"
     spec.write_text(f"Name: {name}\nVersion: 0.2.0\nRelease: r0\nSummary: x\nLicense: Apache-2.0\nBuildArch: noarch\n"
-                    f"AutoReqProv: no\n%description\nx\n%install\ncp -a {stage}/. %{{buildroot}}/\n%files\n/usr\n")
+                    f"AutoReqProv: no\n%description\nx\n%install\nmkdir -p %{{buildroot}}\ncp -a {stage}/. %{{buildroot}}/\n%files\n" + ("/usr\n" if files else ""))
     top = tmp / f"top-{name}"
     subprocess.run(["rpmbuild", "-bb", "--quiet", "--define", f"_topdir {top}", str(spec)], check=True, capture_output=True)
     return next((top / "RPMS").rglob("*.rpm"))
@@ -209,6 +211,13 @@ class Bundle(unittest.TestCase):
                     got, out = self.run_on(where)
                     self.assertEqual(got, 1, out)
                     self.assertIn(said, out)
+            # Empty on purpose (Yocto's sub-packages of Qt): taken; an empty plugin's package: refused.
+            empty_ok = self.folder(tmp, "empty-ok", {**google(), "qtsvg-qmlplugins": {}})
+            got, out = self.run_on(empty_ok)
+            self.assertEqual((got, "read 2" in out), (0, True), out)
+            empty_plugin = self.folder(tmp, "empty-plugin", {**google(), "ivx-plugin-gone": {}})
+            got, out = self.run_on(empty_plugin)
+            self.assertEqual((got, "ivx-plugin-gone lists no file" in out), (1, True), out)
             broken = tmp / "broken.mender"
             broken.write_bytes(b"not a tar")
             self.assertEqual(self.run_on(broken)[0], 1)
@@ -232,6 +241,16 @@ class Bundle(unittest.TestCase):
                 with self.subTest(plugin=name):
                     got, out = self.run_on(mender(tmp / f"p-{name.replace(' ', '-')}.mender", "ivx-plugin", folder))
                     self.assertEqual(got, code, out)
+
+
+@unittest.skipUnless(os.environ.get("IVX_WHOLE_BUNDLE"), "IVX_WHOLE_BUNDLE names no whole bundle (a folder or .mender) to read")
+class Whole(unittest.TestCase):
+    """A real whole bundle is read to its end: every package, the empty ones of Yocto's too. What it then finds is its own matter."""
+
+    def test_read_whole(self):
+        r = subprocess.run([str(ROOT / "scripts/check_bundle_units"), os.environ["IVX_WHOLE_BUNDLE"]], capture_output=True, text=True)
+        self.assertNotIn("not read", r.stdout, r.stdout)
+        self.assertRegex(r.stdout, r"read [0-9]+, not brought 0")
 
 
 if __name__ == "__main__":

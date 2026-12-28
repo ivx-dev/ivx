@@ -170,7 +170,7 @@ class Unread(Exception):
     """What could not be read: never a pass."""
 
 
-def rpm_files(rpm, wanted):
+def rpm_files(rpm, wanted, package=""):
     """The files of one package whose paths `wanted` takes, read from its payload by rpm2cpio and cpio; Unread when any of it fails."""
     def run(*command, **more):
         r = subprocess.run(command, capture_output=True, **more)
@@ -181,7 +181,14 @@ def rpm_files(rpm, wanted):
     run("rpm", "-K", "--nosignature", str(rpm), text=True)  # its digests: a package cut short or changed is not read as one
     listed = run("rpm", "-qp", "--qf", "[%{FILEMODES:perms} %{FILENAMES}\n]", str(rpm), text=True)
     if not listed.strip():
-        raise Unread(f"{rpm.name}: rpm lists no file in it, and a package of this tool's has some")
+        # Empty on purpose (Yocto makes such sub-packages of Qt's): good when its digests held, its header has no file and its
+        # payload has none either. A plugin's package that is empty has lost what it was for.
+        if re.fullmatch(r"ivx-plugin-[a-z][a-z0-9-]*|ivx-[a-z][a-z0-9-]*-system(-set)?", package):
+            raise Unread(f"{rpm.name}: {package} lists no file in it, and a plugin's package has some")
+        names = run("cpio", "-it", "--quiet", input=run("rpm2cpio", str(rpm))).decode(errors="replace").split()
+        if names:
+            raise Unread(f"{rpm.name}: its header lists no file and its payload has {len(names)}, as {names[0]}")
+        return {}
     kinds = {}
     for line in listed.splitlines():
         perms, _, path = line.partition(" ")
@@ -248,7 +255,7 @@ def bundle_packages(where):
         there = [(name, file) for name, file in rpms if (folder / file).is_file()]
         if not there:
             raise Unread(f"{where}: none of the {len(rpms)} packages its list names is in it")
-        packages = {name: rpm_files(folder / file, wanted) for name, file in there}
+        packages = {name: rpm_files(folder / file, wanted, name) for name, file in there}
         read = f"read {len(there)}, not brought {len(rpms) - len(there)} (the car's already, judged when they were signed)"
         if kind == "ivx-plugin":
             # A marketplace plugin: one package of its own, ivx-plugin-NAME, and no unit or drop-in (the car's own_only says so too).
