@@ -69,6 +69,7 @@ class Image(unittest.TestCase):
         self.assertNotIn("THEIA_DIST", pi4)
         # The lock's commits, not a recipe's own.
         for text in (emu, pi4):
+            self.assertIn(f'IVX_PLATFORM_CONFIG = "{Path(check_image.__file__).resolve().parents[1]}/config/platforms"\n', text)
             self.assertIn(f'SRCREV:pn-ivx-hmi = "{"i" * 40}"\n', text)
             self.assertIn(f'SRCREV:pn-ivx-nina-view = "{"i" * 40}"\n', text)
             self.assertIn(f'SRCREV:pn-theia-node = "{"t" * 40}"\n', text)

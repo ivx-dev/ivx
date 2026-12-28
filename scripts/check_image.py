@@ -91,6 +91,7 @@ def settings(target, work, theia, lock):
     if env("IVX_BENCH") == "1":
         values["BB_HASHSERVE_UPSTREAM"] = ""  # 0.12 s for each of up to 2000 steps at each basic piece
     values.update({f"SRCREV:pn-{recipe}": lock[repo]["sha"] for recipe, repo in OWN.items() if repo in lock})
+    values["IVX_PLATFORM_CONFIG"] = str(Path(__file__).resolve().parents[1] / "config/platforms")  # of this commit
     if theia:
         values["THEIA_DIST"] = str(theia)
     lines = ["", "# --- ivx scripts/build-image: generated, do not edit ---"]

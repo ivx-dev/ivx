@@ -1,5 +1,7 @@
 # config: what Theia's PER keeps for IVX, and when it may be used
 
+What is set for each kind of board is in [platforms](platforms/README.md).
+
 `KeptConfig.h` is IVX's side of a value in PER (IVX-PLT-002 §5, PLT-COM-T07): a class of configuration declares its key,
 its writer, its schema, how often its subscription is repeated and what holds while the store is away. It is given PER's
 answers as they come, and `value()` is what may be used now.
