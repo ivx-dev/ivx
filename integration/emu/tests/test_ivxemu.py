@@ -99,6 +99,23 @@ class Demo(unittest.TestCase):
         self.assertEqual(vm.time_zone(link), "Europe/Berlin")
         self.assertEqual(vm.time_zone(self.run_dir / "none"), "")
 
+    def test_an_old_clock_is_given_only_when_asked(self):
+        # a cold start without a clock (a Pi's): the hardware clock at an old date, running only with the guest. CONTROL:
+        # not asked, QEMU's own (no -rtc); a word that is no date is refused, not ignored
+        rtc = lambda **c: [a for a in vm.Vm(vm.VmConfig(**c), None).command_line() if a.startswith("base=")]
+        self.assertEqual(rtc(rtc="2026-01-01T00:00:00"), ["base=2026-01-01T00:00:00,clock=vm"])
+        self.assertEqual(rtc(rtc=""), [])
+        self.assertNotIn("-rtc", vm.Vm(vm.VmConfig(rtc=""), None).command_line())
+        with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": "2026-01-01"}):
+            self.assertEqual(vm.VmConfig().rtc, "2026-01-01T00:00:00")
+        with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": ""}):
+            self.assertEqual(vm.VmConfig().rtc, "")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("IVXEMU_RTC_BASE", None)
+            self.assertEqual(vm.VmConfig().rtc, "")
+        with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": "last winter"}), self.assertRaises(SystemExit):
+            vm.VmConfig()
+
     def test_a_guest_gets_the_zone_as_its_localtime(self):
         line = vm.Vm(vm.VmConfig(zone="Europe/Berlin"), None).command_line()
         value = line[line.index("-append") + 1].partition("tmpfiles.extra:")[2].split()[0]

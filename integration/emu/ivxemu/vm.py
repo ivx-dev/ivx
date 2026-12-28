@@ -6,6 +6,7 @@ qcow2 overlay on the base image, so a fresh start is a pristine image and snapsh
 are possible. The guest's serial console goes to a file the service follows.
 """
 import base64
+import datetime
 import hashlib
 import os
 import shutil
@@ -27,6 +28,19 @@ def time_zone(link="/etc/localtime"):
     """This machine's time zone by name, "" when it does not say: every guest has it."""
     _, found, name = os.path.realpath(link).partition("/zoneinfo/")
     return name if found and name.replace("/", "").replace("_", "").replace("-", "").replace("+", "").isalnum() else ""
+
+
+def rtc_base(text=None):
+    """The guest's hardware clock at its start, for a test of a cold start without a clock (a Pi has none): IVXEMU_RTC_BASE,
+    an ISO date or date and time in UTC ("2026-01-01", "2026-01-01T06:00:00"). "": QEMU's own, this machine's time. Anything
+    else is refused, so that a test never runs believing it set a clock it did not."""
+    text = os.environ.get("IVXEMU_RTC_BASE", "") if text is None else text
+    if not text:
+        return ""
+    try:
+        return datetime.datetime.fromisoformat(text).replace(tzinfo=None).isoformat(timespec="seconds")
+    except ValueError:
+        raise SystemExit(f"ivxemu: IVXEMU_RTC_BASE {text!r} is not an ISO date") from None
 
 
 @dataclass
@@ -77,6 +91,9 @@ class VmConfig:
     # window and the commands (demo dial, demo stop) do not wait for each other: a monitor talks with one at a time.
     window: bool = False
     accel: str = "kvm"                              # "tcg": without KVM, slow, no times count
+    # The guest's hardware clock at its start (rtc_base, IVXEMU_RTC_BASE), running from there only while the guest runs. "": this
+    # machine's time, as QEMU gives it. Off unless asked: for a cold start's test with an old clock.
+    rtc: str = field(default_factory=rtc_base)
 
     @property
     def address(self):
@@ -160,6 +177,8 @@ class Vm:
              "-drive", f"file={c.overlay},if=virtio,format=qcow2",
              "-device", f"{c.gpu},xres={w},yres={h}", "-display", c.display,
              "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "usb-kbd"]
+        if c.rtc:
+            a += ["-rtc", f"base={c.rtc},clock=vm"]
         if c.maps:
             a += ["-drive", f"file={c.maps},if=virtio,format=raw,readonly=on"]
         for side, port in c.dial_ports.items():
