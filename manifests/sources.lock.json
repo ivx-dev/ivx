@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "91c092b265d2fa40f098332325df4176e6a31e63",
+    "sha": "b7af86bd0708a7fc1c9058ce6b83d3e014f080c6",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
