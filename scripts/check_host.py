@@ -100,6 +100,8 @@ def host(root, src, evidence, run_dir):
     run("invariants-tests", [sys.executable, "-m", "unittest", "discover", "-s", "integration/tests"])
     # The current contract profile gives the check addresses that are deployed (scripts/ci remote).
     run("addresses", [sys.executable, "scripts/check_addresses.py", root, src / "ivx-hmi", api2])
+    # The rule that signing applies to a whole bundle's plugin units (check_bundle_units) is ivx-hmi's table, as tree.cmake's is.
+    run("bundle-units", [sys.executable, "scripts/check_bundle_units", "--cases", src / "ivx-hmi/plugins/unit_cases.json"])
     run("register", [sys.executable, "validation/check_register.py"], docs)
     # Every id a ledger names is in a register; every PASS names a record that exists (IVX-VAL-002 R1).
     run("trace", [sys.executable, "integration/trace.py", root, docs, src / "ivx-hmi"])

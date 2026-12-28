@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Before the fleet key signs a bundle: a plugin's systemd units open no more address families than its plugin.yaml lets them.
+
+    scripts/check_bundle_units BUNDLE          a .mender this tool's signing takes, or a bundle's folder (its list `bundle`, its *.rpm)
+    scripts/check_bundle_units --cases FILE    ivx-hmi's plugins/unit_cases.json, through this code (check_host.py runs it)
+
+Exit 0: nothing found, and every package it brings was read. 1: what was found or could not be read, a line each. 2: usage.
+
+A marketplace plugin brings no unit at all: the car refuses it (meta-ivx-emu's ivx-bundle, own_only), and this refuses it too. A
+unit comes only in the car's bundle, and a bundle runs on a car only when the fleet key signed it, so the signing step is the gate,
+and it runs this first. ivx-hmi checks the same when a plugin is built (plugins/tree.cmake, ivx_plugin_units); the cases are one table.
+
+The rule (revisor, 28 Dec: narrower, never wider). A unit is a plugin's when its package is (ivx-plugin-NAME, ivx-NAME-system) or
+has the plugin's files (/usr/share/ivx/plugins/NAME, /usr/libexec/ivx/NAME), or when one of its Exec*= lines names
+/usr/libexec/ivx/NAME/. Such a unit that starts a process has one line RestrictAddressFamilies= naming what it opens, and no more
+than unix, inet, inet6, tipc, what plugin.yaml's system.address_families adds (netlink) and what system.units adds for that unit
+(netlink, bluetooth). AF_BLUETOOTH only in an ivx-NAME-system package. The program's unit, ivx-NAME.service, opens what
+system.address_families declares. Without the line, with it empty or with a list of what not (~), a unit may open any family.
+Not checked: a unit with no Exec*= line (a .path, a .timer), and one whose every Exec*= line is systemctl's. Refused besides: an
+Exec*= line through a shell that names /usr/libexec/ivx/ (what the shell starts is not to be read here), a unit of a plugin in two
+places, a drop-in of it (NAME.service.d/) anywhere in the bundle (it could set the line again), and a package of a plugin whose
+plugin.yaml the bundle does not bring. Host only, never on the device. It writes nothing but its own temporary folder.
+"""
+import io
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+UNIT_DIRS = ("usr/lib/systemd/system", "lib/systemd/system", "etc/systemd/system", "run/systemd/system")
+UNIT = re.compile(r"(%s)/([^/]+\.(service|socket|path|timer))$" % "|".join(map(re.escape, UNIT_DIRS)))
+DROPIN = re.compile(r"(%s)/([^/]+\.(service|socket|path|timer))\.d/" % "|".join(map(re.escape, UNIT_DIRS)))
+PLUGIN_FILE = re.compile(r"usr/(share/ivx/plugins|libexec/ivx)/([a-z][a-z0-9-]*)(/|$)")
+YAML = re.compile(r"usr/share/ivx/plugins/([a-z][a-z0-9-]*)/plugin\.yaml")
+PACKAGE = re.compile(r"ivx-plugin-([a-z][a-z0-9-]*)|ivx-([a-z][a-z0-9-]*)-system(-set)?")
+EXEC = re.compile(r"^\s*Exec[A-Za-z]*=(.*)$")
+SYSTEMCTL = re.compile(r"^[-@:+!|]*(/usr/bin/|/bin/)?systemctl(\s|$)")
+SHELL = re.compile(r"^[-@:+!|]*(/usr)?(/bin/)?(sh|bash|dash|ash|zsh|busybox|env)(\s|$)")
+FAMILIES = re.compile(r"^\s*RestrictAddressFamilies=(.*)$")
+BASE = {"AF_UNIX", "AF_INET", "AF_INET6", "AF_TIPC"}
+
+
+def manifest(name, yaml):
+    """(the plugin's own extras, {unit: its extras}) from plugin.yaml, as systemd names them; or a sentence of what is wrong.
+    The forms are plugins/tree.cmake's: `  address_families: [netlink]` under system, and system.units in blocks."""
+    own, units, where = set(), {}, ""
+    for line in yaml.splitlines():
+        if re.fullmatch(r" *(#.*)?", line):
+            continue
+        if re.fullmatch(r"system: *(#.*)?", line):
+            where = "system"
+        elif not line.startswith(" "):
+            where = ""
+        elif where == "":
+            pass
+        elif re.fullmatch(r"  units: *(#.*)?", line):
+            where = "units"
+        elif m := re.fullmatch(r"  address_families:(.*)", line):
+            if not re.fullmatch(r" \[netlink\] *(#.*)?", m[1]):
+                return f"{name}: plugin.yaml: the one address family a plugin may add is netlink, as `  address_families: [netlink]`, not: {line}"
+            own, where = {"AF_NETLINK"}, "system"
+        elif re.match(r"  [^ ]", line):
+            where = "system"
+        elif where == "system":
+            pass
+        elif m := re.fullmatch(r"    ([A-Za-z0-9@._-]+\.(service|socket|path|timer)): *(#.*)?", line):
+            where = m[1]
+        elif where != "units" and (m := re.fullmatch(r"      address_families: \[([a-z, ]*)\] *(#.*)?", line)):
+            these = [f for f in re.split(r"[ ,]+", m[1]) if f]
+            if wrong := [f for f in these if f not in ("netlink", "bluetooth")]:
+                return f"{name}: plugin.yaml: system.units.{where}: the families a unit may add are netlink and bluetooth, not {wrong[0]}"
+            units[where] = {f"AF_{f.upper()}" for f in these}
+        else:
+            return f"{name}: plugin.yaml: system.units is a unit's name on a line of its own and `      address_families: [...]` under it, not: {line}"
+    return own, units
+
+
+def unit_said(name, unit, package, text, own, extras):
+    """What is wrong with one unit of the plugin `name`: a list of sentences."""
+    runs = [m[1].strip() for line in text.splitlines() if (m := EXEC.match(line))]
+    others = [run for run in runs if not SYSTEMCTL.match(run)]
+    if not others:
+        return []  # it starts nothing, or only systemctl
+    out, file = [], f"{unit} ({package})"
+    ceiling = BASE | own | extras
+    a = " ".join(sorted(ceiling))
+    said = [m[1].strip() for line in text.splitlines() if (m := FAMILIES.match(line))]
+    if len(said) != 1:
+        out.append(f"{name}: {file} starts a process and needs one line `RestrictAddressFamilies=` with what it opens, of {a} at most "
+                   f"(plugin.yaml's system.address_families and system.units), it has {len(said)}")
+    elif not said[0] or "~" in said[0]:
+        out.append(f"{name}: {file}: RestrictAddressFamilies= empty or with ~ lets it open any other family: name those it opens, of {a} at most")
+    else:
+        opened = said[0].split()
+        out += [f"{name}: {file}: RestrictAddressFamilies= is wider than plugin.yaml lets it be: {af} is not of {a}"
+                for af in opened if af not in ceiling][:1]
+        if unit == f"ivx-{name}.service":
+            out += [f"{name}: {file} runs the plugin's program and lacks {af}, which plugin.yaml's system.address_families declares"
+                    for af in sorted(own) if af not in opened]
+        if "AF_BLUETOOTH" in opened and package != f"ivx-{name}-system":
+            out.append(f"{name}: {file}: AF_BLUETOOTH only in a package of the car's bundle, ivx-{name}-system")
+    for run in others:
+        if SHELL.match(run) and "/usr/libexec/ivx/" in run:
+            out.append(f"{name}: {file}: a program of /usr/libexec/ivx/ through a shell: {run}")
+    return out
+
+
+def check(packages, seen=None, listed=()):
+    """packages: {package: {path without the leading /: bytes}}, what the bundle brings; listed: the names of all its list names.
+    What is wrong, a sentence each; `seen` gets the plugins' units. A plugin is a name whose plugin.yaml the bundle brings, or
+    whose ivx-plugin-NAME the list names and the bundle does not bring (the car's already): /usr/libexec/ivx/ holds the System UI's
+    own programs too, and ivx-plugin-tool is a tool."""
+    out, yamls, owner, units = [], {}, {}, {}
+    for package, files in packages.items():
+        if m := PACKAGE.fullmatch(package):
+            owner.setdefault(package, set()).add(m[1] or m[2])  # a plugin's packages by name, as the car's ivx-bundle says
+        for path, data in files.items():
+            if m := PLUGIN_FILE.match(path):
+                owner.setdefault(package, set()).add(m[2])
+            if m := YAML.fullmatch(path):
+                yamls[m[1]] = data.decode(errors="replace")
+            if m := UNIT.match(path):
+                units.setdefault(m[2], []).append((package, path, data))
+    plugins = set(yamls) | {m[1] for p in listed if (m := re.fullmatch(r"ivx-plugin-([a-z][a-z0-9-]*)", p)) and p not in packages}
+    plugin_units = {}
+    for unit, places in sorted(units.items()):
+        for package, path, data in places:
+            text = data.decode(errors="replace")
+            runs = [m[1] for line in text.splitlines() if (m := EXEC.match(line))]
+            named = {n for run in runs for n in re.findall(r"/usr/libexec/ivx/([a-z][a-z0-9-]*)/", run)}
+            names = (owner.get(package, set()) | named) & plugins
+            if not names:
+                continue
+            plugin_units[unit] = places
+            if len(names) > 1:
+                out.append(f"{unit} ({package}) is of more than one plugin: {', '.join(sorted(names))}")
+                continue
+            name = names.pop()
+            if name not in yamls:
+                out.append(f"{name}: {unit} ({package}) is a plugin's unit, and the bundle brings no plugin.yaml of {name} to judge it by")
+                continue
+            said = manifest(name, yamls[name])
+            if isinstance(said, str):
+                out.append(said)
+                continue
+            own, extras = said
+            out += unit_said(name, unit, package, text, own, extras.get(unit, set()))
+    for package, files in sorted(packages.items()):
+        m = re.fullmatch(r"ivx-plugin-([a-z][a-z0-9-]*)", package)
+        if m and m[1] not in yamls and any(PLUGIN_FILE.match(p) for p in files):
+            out.append(f"{package} brings the files of the plugin {m[1]}, and no plugin.yaml of it was read")
+    if seen is not None:
+        seen.update(plugin_units)
+    for unit, places in sorted(plugin_units.items()):
+        if len(places) > 1:
+            out.append(f"{unit} is a plugin's and is there {len(places)} times: " + ", ".join(f"/{p} ({k})" for k, p, _ in places))
+    for package, files in sorted(packages.items()):
+        for path in sorted(files):
+            if (m := DROPIN.match(path)) and (m[2] in plugin_units or re.sub(r"@[^.]*\.", "@.", m[2]) in plugin_units):
+                out.append(f"{m[2]} is a plugin's, and {package} has a drop-in of it, which could set its families again: /{path}")
+    return out
+
+
+class Unread(Exception):
+    """What could not be read: never a pass."""
+
+
+def rpm_files(rpm, wanted):
+    """The files of one package whose paths `wanted` takes, read from its payload by rpm2cpio and cpio; Unread when any of it fails."""
+    def run(*command, **more):
+        r = subprocess.run(command, capture_output=True, **more)
+        if r.returncode:
+            said = r.stderr if isinstance(r.stderr, str) else r.stderr.decode(errors="replace")
+            raise Unread(f"{rpm.name}: {command[0]} failed ({r.returncode}): {said.strip()[:200]}")
+        return r.stdout
+    run("rpm", "-K", "--nosignature", str(rpm), text=True)  # its digests: a package cut short or changed is not read as one
+    listed = run("rpm", "-qp", "--qf", "[%{FILEMODES:perms} %{FILENAMES}\n]", str(rpm), text=True)
+    if not listed.strip():
+        raise Unread(f"{rpm.name}: rpm lists no file in it, and a package of this tool's has some")
+    kinds = {}
+    for line in listed.splitlines():
+        perms, _, path = line.partition(" ")
+        if path and wanted(path.lstrip("/")):
+            kinds[path.lstrip("/")] = perms[:1]
+    if not kinds:
+        return {}
+    with tempfile.TemporaryDirectory() as tmp:
+        payload = run("rpm2cpio", str(rpm))
+        run("cpio", "-idm", "--quiet", "--no-absolute-filenames", *[f"./{p}" for p in kinds], cwd=tmp, input=payload)
+        out = {}
+        for p, kind in kinds.items():
+            f = pathlib.Path(tmp, p)
+            if kind == "-":
+                if not f.is_file() or f.is_symlink():
+                    raise Unread(f"{rpm.name}: /{p} is in its list and not in its payload")
+                out[p] = f.read_bytes()
+            elif kind == "l" and UNIT.match(p) and os.readlink(f) != "/dev/null":
+                out[p] = b"[Unit]\n# a link: " + os.readlink(f).encode() + b"\nExecStart=(a link)\n"  # judged as a unit that runs a process
+            else:
+                out[p] = b""  # a folder, or a unit masked (a link to /dev/null)
+        return out
+
+
+def bundle_packages(where):
+    """({package: files} of what a bundle brings, a line of what it read, [what is wrong already]). The .mender is only read."""
+    def wanted(p):
+        return bool(UNIT.match(p) or DROPIN.match(p) or PLUGIN_FILE.match(p))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder, kind = pathlib.Path(where), "ivx-bundle"
+        if folder.is_file():
+            with tarfile.open(folder, mode="r:") as mender:
+                with tarfile.open(fileobj=mender.extractfile("header.tar.gz")) as header:
+                    payloads = json.load(header.extractfile("header-info"))["payloads"]
+                if len(payloads) != 1:
+                    raise Unread(f"{where}: {len(payloads)} payloads, and this tool's artifacts have one")
+                kind = payloads[0]["type"]
+                data = [m for m in mender.getmembers() if m.name.startswith("data/")]
+                if len(data) != 1:
+                    raise Unread(f"{where}: {len(data)} payload files under data/, and this tool's artifacts have one")
+                # gzip, xz, bzip2: what Python's tarfile reads; another compression is Unread, by tarfile's own error
+                with tarfile.open(fileobj=io.BytesIO(mender.extractfile(data[0]).read())) as inner:
+                    inner.extractall(tmp, filter="data")
+            folder = pathlib.Path(tmp)
+        files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+        if kind == "ivx-marketplace":
+            # A listing: what the store offers, and no package. Anything beside its list is not a listing's.
+            if files != ["marketplace.json"]:
+                raise Unread(f"{where}: a listing holds marketplace.json and nothing else, this holds: {', '.join(files) or 'nothing'}")
+            json.loads((folder / "marketplace.json").read_text())
+            return {}, "a listing: no package in it, no unit to judge", [], []
+        if kind not in ("ivx-bundle", "ivx-plugin"):
+            raise Unread(f"{where}: its payload is {kind}, none that this check knows")
+        if not (folder / "bundle").is_file():
+            raise Unread(f"{where}: no list `bundle` in it")
+        listed = [line.split() for line in (folder / "bundle").read_text().splitlines() if line.strip()]
+        rpms = [(words[1], words[-1]) for words in listed if len(words) >= 3 and words[0] in ("package", "config")]
+        if not rpms:
+            raise Unread(f"{where}: its list names no package")
+        if unnamed := sorted({f for f in files if f.endswith(".rpm")} - {file for _, file in rpms}):
+            raise Unread(f"{where}: packages its list does not name: {', '.join(unnamed)}")
+        # A bundle brings the packages that changed; one the car has the same is listed and not there (ivx-bundle's gather),
+        # and was looked at when the bundle that brought it was signed.
+        there = [(name, file) for name, file in rpms if (folder / file).is_file()]
+        if not there:
+            raise Unread(f"{where}: none of the {len(rpms)} packages its list names is in it")
+        packages = {name: rpm_files(folder / file, wanted) for name, file in there}
+        read = f"read {len(there)}, not brought {len(rpms) - len(there)} (the car's already, judged when they were signed)"
+        if kind == "ivx-plugin":
+            # A marketplace plugin: one package of its own, ivx-plugin-NAME, and no unit or drop-in (the car's own_only says so too).
+            if len(there) != 1 or len(rpms) != 1 or not re.fullmatch(r"ivx-plugin-[a-z][a-z0-9-]*", there[0][0]):
+                raise Unread(f"{where}: a marketplace plugin brings one package, ivx-plugin-NAME, not: {', '.join(n for n, _ in rpms)}")
+            brought = [p for p in packages[there[0][0]] if UNIT.match(p) or DROPIN.match(p)]
+            name = there[0][0]
+            if not any(YAML.fullmatch(p) for p in packages[name]):
+                brought.append(f"usr/share/ivx/plugins/{name[len('ivx-plugin-'):]}/plugin.yaml: not in it")
+            return packages, "a marketplace plugin: " + read, [
+                f"{name}: a marketplace plugin brings its plugin.yaml and no systemd unit: /{p}" for p in brought], [name]
+        return packages, read, [], [name for name, _ in rpms]
+
+
+def cases(file):
+    """ivx-hmi's table: each case through check(), as a unit of the plugin my-radio; what does not come out as it says."""
+    table = json.loads(pathlib.Path(file).read_text())["cases"]
+    out = []
+    for case in table:
+        yaml = "name: my-radio\nid: 7\nversion: 1.2.0\nsystem:\n  folders: [state]\n"
+        yaml += ("  address_families: [netlink]\n" if case["netlink"] else "") + case["units"]
+        packages = {"ivx-plugin-my-radio": {"usr/share/ivx/plugins/my-radio/plugin.yaml": yaml.encode()}}
+        packages.setdefault(case["package"], {})[f"usr/lib/systemd/system/{case['file']}"] = case["unit"].encode()
+        said = "\n".join(check(packages))
+        if bool(case["refused"]) != bool(said) or case["refused"] not in said:
+            out.append(f"case {case['file']} in {case['package']} {case['unit']!r}: wanted {case['refused'] or 'taken'!r}, said {said or 'nothing'!r}")
+    return len(table), out
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "--cases":
+        n, wrong = cases(argv[1])
+        print("\n".join(wrong) or f"check_bundle_units: {n} cases as ivx-hmi's table says")
+        return 1 if wrong or n < 27 else 0
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    for tool in ("rpm", "rpm2cpio", "cpio"):
+        if not shutil.which(tool):
+            print(f"check_bundle_units: {tool} is needed on this host, so not a pass")
+            return 1
+    seen = {}
+    try:
+        packages, read, wrong, listed = bundle_packages(argv[0])
+        wrong = wrong + check(packages, seen, listed)
+    except (Unread, OSError, KeyError, ValueError, tarfile.TarError, UnicodeDecodeError) as e:
+        print(f"check_bundle_units: not read, so not a pass: {e or type(e).__name__}")
+        return 1
+    print(f"check_bundle_units: {read}")
+    print("\n".join(wrong) or f"check_bundle_units: {len(seen)} units of plugins, none wider than its plugin.yaml lets it be, and no drop-in: "
+          + (", ".join(sorted(seen)) or "none in it"))
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
