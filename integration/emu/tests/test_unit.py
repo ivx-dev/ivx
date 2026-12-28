@@ -57,6 +57,13 @@ class Unit(unittest.TestCase):
     def make(self, name="car-1", server="192.0.2.10"):
         return unit.make(name, server, **self.place)
 
+    def test_a_server_the_unit_cannot_reach(self):
+        for server in ("127.0.0.1", "127.3.2.1", "169.254.10.1"):
+            with self.subTest(server=server), self.assertRaisesRegex(ValueError, "the unit itself or no route"):
+                self.make(server=server)
+        self.assertFalse((self.d / "units/car-1").exists())          # nothing is made of a refused one
+        self.make(server="192.0.2.10")                               # CONTROL: one it reaches is taken
+
     def test_a_boards_wifi(self):
         self.make()
         service = "wifi_020000000001_" + "Invented".encode().hex() + "_managed_psk"

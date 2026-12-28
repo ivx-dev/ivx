@@ -32,6 +32,7 @@ import argparse
 import io
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import pathlib
@@ -105,6 +106,10 @@ def make(name, server, units=UNITS, pki_dir=pki.PKI_DIR, server_crt=None, by=Non
         raise ValueError(f"no name for a unit: {name!r} (a-z, 0-9, -)")
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", server or ""):
         raise ValueError("the server's address as the unit sees it: --server A.B.C.D")
+    # As the unit sees it: its own loopback is the unit itself, a link-local address no route of the server's (claudia's
+    # guest, 28 December 2026: a page's name that is a tunnel's end here gave 127.0.0.1, and the station heard nothing).
+    if ipaddress.ip_address(server).is_loopback or ipaddress.ip_address(server).is_link_local:
+        raise ValueError(f"the server's address as the unit sees it, not {server}: that is the unit itself or no route")
     units.mkdir(parents=True, exist_ok=True)
     os.chmod(units, 0o700)
     d = units / name

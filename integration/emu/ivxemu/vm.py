@@ -8,6 +8,7 @@ are possible. The guest's serial console goes to a file the service follows.
 import base64
 import datetime
 import hashlib
+import ipaddress
 import os
 import shutil
 import signal
@@ -66,6 +67,9 @@ class VmConfig:
     # the KUKSA Databroker (VSS readback)
     forwards: dict = field(default_factory=lambda: {17700: 7700, 15555: 55555, 14014: 4014})
     dial_ports: dict = field(default_factory=lambda: {"left": 4011, "right": 4012})
+    # One address of this machine at which a station reaches the guest's com (7700), as it reaches a board's: the
+    # guest's 7700 at that address's 7700 (com_host). Empty: none; every other forward stays on 127.0.0.1.
+    com_host: str = ""
     # the FlexRay gateway stand-in's link: virtio-serial port org.ivx.flexgw.0 in the guest,
     # the service's socket on the host (as the Android Emulator's "car" pipe to the VHAL)
     flexgw_port: int = 4013
@@ -159,6 +163,32 @@ class Adopted:
         return 0
 
 
+COM_PORT = 7700                                     # Theia com's gRPC (mTLS) in the guest
+
+
+def com_host(address):
+    """The address for the guest's com, if it is one address of this machine's own; else ValueError with a sentence. Not
+    every address (0.0.0.0, ::): the guest would be open on every network this machine is on. IPv4 alone: QEMU's user
+    network forwards no other."""
+    a = (address or "").strip()
+    if not a:
+        raise ValueError("com_host is empty: name the address of this machine at which the station reaches the guest")
+    try:
+        ip = ipaddress.ip_address(a)
+    except ValueError:
+        raise ValueError(f"com_host {a!r} is no address: name one, not a host name") from None
+    if ip.is_unspecified:
+        raise ValueError(f"com_host {a} is every address of this machine: name the one the station reaches")
+    if ip.version != 4:
+        raise ValueError(f"com_host {a}: QEMU's user network forwards IPv4 alone")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((a, 0))
+        except OSError:
+            raise ValueError(f"com_host {a} is not an address of this machine") from None
+    return a
+
+
 class Vm:
     def __init__(self, cfg: VmConfig, emit):
         self.cfg = cfg
@@ -208,6 +238,8 @@ class Vm:
                            f"socket,id=flexgw,host=127.0.0.1,port={c.flexgw_port},reconnect=1"),
               "-device", "virtserialport,bus=vser0.0,chardev=flexgw,id=flexgwport,name=org.ivx.flexgw.0"]
         fwd = "".join(f",hostfwd=tcp:127.0.0.1:{h}-:{g}" for h, g in c.forwards.items())
+        if c.com_host:
+            fwd += f",hostfwd=tcp:{com_host(c.com_host)}:{COM_PORT}-:{COM_PORT}"
         a += ["-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{c.ssh_port}-:22{fwd}",
               "-device", f"virtio-net-pci,netdev=net0,mac={c.address}",
               "-object", "rng-random,filename=/dev/urandom,id=rng0",

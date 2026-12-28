@@ -14,7 +14,8 @@
     integration/emu/demo stop           the guest ends, and her key with its disk
 
 With nothing set this is the owner's guest. Not typed at a terminal, start and stop refuse it without --owner: an agent
-sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own.
+sets IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT, both, to a run directory and a port of its own. IVXEMU_COM_HOST: one address of
+this machine at which a station reaches the guest's com (7700), as it reaches a board's (vm.com_host); without it none.
 
 A guest of its own beside the shared emulator: own run directory, own ports. Its software is the newest whole bundle, laid
 at the first start on a base image by the unit's own update module (ivxemu/software.py); later starts go on with that disk,
@@ -94,7 +95,8 @@ def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, up
                     # and nobody listens at its port.
                     flexgw_path="" if owners(run) and headless else str(pathlib.Path(run) / "gw.sock"),
                     audio="host" if sound or mic else "silent", name="ivx-emu" if owners(run) else f"ivx-emu-{PORT}",
-                    accel="tcg" if tcg else "kvm", maps=str(maps), bundle=str(bundle))
+                    accel="tcg" if tcg else "kvm", maps=str(maps), bundle=str(bundle),
+                    com_host=os.environ.get("IVXEMU_COM_HOST", ""))
 
 
 def kvm_problem():
