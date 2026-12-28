@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "d7752cde0d234be23ba95d4c234982522b1003f7",
+    "sha": "6057246fe2721faeac6b774af15502c9e901cdfe",
     "role": "presentation"
   },
   "ivx-toolchain": {
