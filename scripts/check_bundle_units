@@ -18,8 +18,9 @@ than unix, inet, inet6, tipc, what plugin.yaml's system.address_families adds (n
 system.address_families declares. Without the line, with it empty or with a list of what not (~), a unit may open any family.
 Not checked: a unit with no Exec*= line (a .path, a .timer), and one whose every Exec*= line is systemctl's. Refused besides: an
 Exec*= line through a shell that names /usr/libexec/ivx/ (what the shell starts is not to be read here), a unit of a plugin in two
-places, a drop-in of it (NAME.service.d/) anywhere in the bundle (it could set the line again), and a package of a plugin whose
-plugin.yaml the bundle does not bring. Host only, never on the device. It writes nothing but its own temporary folder.
+places, a drop-in of it (NAME.service.d/) anywhere in the bundle (it could set the line again) but the one that ivx-hmi's generator
+writes for its log (ivx-log.conf beside the unit, in the unit's own package, those four lines alone and with a limit), and a package of
+a plugin whose plugin.yaml the bundle does not bring. Host only, never on the device. It writes nothing but its own temporary folder.
 """
 import io
 import json
@@ -42,6 +43,8 @@ EXEC = re.compile(r"^\s*Exec[A-Za-z]*=(.*)$")
 SYSTEMCTL = re.compile(r"^[-@:+!|]*(/usr/bin/|/bin/)?systemctl(\s|$)")
 SHELL = re.compile(r"^[-@:+!|]*(/usr)?(/bin/)?(sh|bash|dash|ash|zsh|busybox|env)(\s|$)")
 FAMILIES = re.compile(r"^\s*RestrictAddressFamilies=(.*)$")
+LOG = (r"\[Service\]\nLogsDirectory=ivx-%s\nLogsDirectoryMode=0750\n"
+       r'Environment="THEIA_LOGGER=file:/var/log/ivx-%s/ivx-%s\.log;max=([1-9][0-9]{0,2}K|([1-9]|1[0-6])M);keep=[0-4]"\n')  # ivx-hmi, ivx_plugin_unit_log
 BASE = {"AF_UNIX", "AF_INET", "AF_INET6", "AF_TIPC"}
 
 
@@ -112,6 +115,12 @@ def unit_said(name, unit, package, text, own, extras):
     return out
 
 
+def its_log(package, path, data, units):
+    """Whether this drop-in is the one that gives a plugin's unit its log; units: (package, path, plugin) of each."""
+    return any(package == its and path == f"{unit}.d/ivx-log.conf" and re.fullmatch(LOG % ((re.escape(name),) * 3), data.decode(errors="replace"))
+               for its, unit, name in units)
+
+
 def check(packages, seen=None, listed=()):
     """packages: {package: {path without the leading /: bytes}}, what the bundle brings; listed: the names of all its list names.
     What is wrong, a sentence each; `seen` gets the plugins' units. A plugin is a name whose plugin.yaml the bundle brings, or
@@ -129,7 +138,7 @@ def check(packages, seen=None, listed=()):
             if m := UNIT.match(path):
                 units.setdefault(m[2], []).append((package, path, data))
     plugins = set(yamls) | {m[1] for p in listed if (m := re.fullmatch(r"ivx-plugin-([a-z][a-z0-9-]*)", p)) and p not in packages}
-    plugin_units = {}
+    plugin_units, logs = {}, []
     for unit, places in sorted(units.items()):
         for package, path, data in places:
             text = data.decode(errors="replace")
@@ -143,6 +152,7 @@ def check(packages, seen=None, listed=()):
                 out.append(f"{unit} ({package}) is of more than one plugin: {', '.join(sorted(names))}")
                 continue
             name = names.pop()
+            logs.append((package, path, name))
             if name not in yamls:
                 out.append(f"{name}: {unit} ({package}) is a plugin's unit, and the bundle brings no plugin.yaml of {name} to judge it by")
                 continue
@@ -163,7 +173,7 @@ def check(packages, seen=None, listed=()):
             out.append(f"{unit} is a plugin's and is there {len(places)} times: " + ", ".join(f"/{p} ({k})" for k, p, _ in places))
     for package, files in sorted(packages.items()):
         for path in sorted(files):
-            if (m := DROPIN.match(path)) and (m[2] in plugin_units or re.sub(r"@[^.]*\.", "@.", m[2]) in plugin_units):
+            if (m := DROPIN.match(path)) and not its_log(package, path, files[path], logs) and (m[2] in plugin_units or re.sub(r"@[^.]*\.", "@.", m[2]) in plugin_units):
                 out.append(f"{m[2]} is a plugin's, and {package} has a drop-in of it, which could set its families again: /{path}")
     return out
 
@@ -307,7 +317,7 @@ def main(argv):
         print(f"check_bundle_units: not read, so not a pass: {e or type(e).__name__}")
         return 1
     print(f"check_bundle_units: {read}")
-    print("\n".join(wrong) or f"check_bundle_units: {len(seen)} units of plugins, none wider than its plugin.yaml lets it be, and no drop-in: "
+    print("\n".join(wrong) or f"check_bundle_units: {len(seen)} units of plugins, none wider than its plugin.yaml lets it be, and no drop-in but its log's: "
           + (", ".join(sorted(seen)) or "none in it"))
     return 1 if wrong else 0
 

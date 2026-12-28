@@ -65,6 +65,23 @@ class Packages(unittest.TestCase):
         self.assertEqual(sorted(seen), ["ivx-google-again@.service", "ivx-google.path", "ivx-google.service",
                                         "ivx-phone-obex.service", "ivx-phone.service"])
 
+    LOG = b'[Service]\nLogsDirectory=ivx-google\nLogsDirectoryMode=0750\nEnvironment="THEIA_LOGGER=file:/var/log/ivx-google/ivx-google.log;max=1M;keep=4"\n'
+
+    def test_the_generators_log_drop_in(self):
+        at = SYSTEMD + "ivx-google.service.d/ivx-log.conf"
+        self.assertEqual(units.check(google(**{at: self.LOG})), [])
+        for why, packages in (
+                ("a line more", google(**{at: self.LOG + b"RestrictAddressFamilies=\n"})),
+                ("without a limit", google(**{at: self.LOG.replace(b";max=1M;keep=4", b"")})),
+                ("too much", google(**{at: self.LOG.replace(b"max=1M", b"max=17M")})),
+                ("too many", google(**{at: self.LOG.replace(b"keep=4", b"keep=5")})),
+                ("another's folder", google(**{at: self.LOG.replace(b"LogsDirectory=ivx-google", b"LogsDirectory=ivx-phone")})),
+                ("another name", google(**{SYSTEMD + "ivx-google.service.d/x.conf": self.LOG})),
+                ("in /etc", google(**{"etc/systemd/system/ivx-google.service.d/ivx-log.conf": self.LOG})),
+                ("in another package", {**google(), "ivx-tweaks": {at: self.LOG}})):
+            with self.subTest(why):
+                self.assertIn("has a drop-in of it", "\n".join(units.check(packages)))
+
     def test_refused(self):
         bare = b"[Service]\nExecStart=/usr/libexec/ivx/google/google\n"
         for why, packages, said, listed in (
