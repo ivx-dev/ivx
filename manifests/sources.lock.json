@@ -46,7 +46,7 @@
   },
   "rf-theia": {
     "remote": "https://github.com/perotheia/rf-theia.git",
-    "sha": "e1c751c52951dbfc9072f2fc2735faa2d2d2dfbe",
+    "sha": "f20d4429eab935220c9ee297e25c5b6465dec6d1",
     "role": "submodule-reference"
   },
   "agl": {
