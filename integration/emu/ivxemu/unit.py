@@ -200,6 +200,9 @@ def ssh_keys(name, *files, units=UNITS):
     return text.count("\n")
 
 
+ZONE_WAITS = "/usr/lib/systemd/system/ivx-zone-theia-cert.path"      # on the unit: the name of the file that it waits for
+
+
 def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_dir=pki.PKI_DIR, zone="/security-zone/certs"):
     """The certificate for the key that the unit made for Theia, laid on the unit: its request read over SSH, judged, signed, written back
     whole. Only a request with the code of this unit's pack is signed, and only once. Asked again it lays the same certificate for the
@@ -243,7 +246,9 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
     if pki._openssl("x509", "-in", str(crt), "-noout", "-pubkey") != public:
         raise RuntimeError(f"{name} has made another key than the one that was certified: have {ident} revoked, and make a new unit")
     text = crt.read_bytes()
-    if on(f"umask 022; f={zone}/device.crt; cat > $f.new && echo '{hashlib.sha256(text).hexdigest()}  '$f.new | sha256sum -c - >/dev/null 2>&1 && "
+    # A unit whose zone looks at a certificate before com may use it waits for device.crt.laid, and gives it its name itself (ivx-zone 0.3);
+    # one from before waits for device.crt.
+    if on(f"umask 022; f={zone}/device.crt; ! grep -q -s -x 'PathExists=.*/device[.]crt[.]laid' {ZONE_WAITS} || f=$f.laid; cat > $f.new && echo '{hashlib.sha256(text).hexdigest()}  '$f.new | sha256sum -c - >/dev/null 2>&1 && "
           "chmod 0644 $f.new && mv -f $f.new $f && sync", text).returncode:
         raise RuntimeError(f"{name} did not take its certificate; ask again, the fleet is not asked twice")
     return answers()

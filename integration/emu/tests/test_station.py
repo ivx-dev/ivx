@@ -301,6 +301,20 @@ class Certified(Stations):
         self.assertTrue(laid.exists())
         self.assertEqual([self.ident], self.fleet.register)
 
+    def test_laid_to_be_looked_at(self):
+        """A unit whose zone looks at the certificate first gets it under the name that it waits for; device.crt is the zone's to write."""
+        waits, was = self.d / "waits", unit.ZONE_WAITS
+        self.addCleanup(setattr, unit, "ZONE_WAITS", was)
+        unit.ZONE_WAITS = str(waits)
+        self.request()
+        for text, name in (("[Path]\nPathExists=/security-zone/certs/device.crt.laid\n", "device.crt.laid"),
+                           ("[Path]\nPathExists=/security-zone/certs/device.crt\n", "device.crt")):      # CONTROL: one from before
+            waits.write_text(text)
+            self.certify()
+            self.assertEqual(sorted([name, "device.csr"]), sorted(p.name for p in self.zone.iterdir()))
+            openssl("verify", "-CAfile", self.fleet.ca, self.zone / name)
+            (self.zone / name).unlink()
+
     def test_started_again_with_its_certificate(self):
         """The unit removes its request once its certificate is good (ivx-zone): at the next start there is nothing to ask."""
         self.request()
