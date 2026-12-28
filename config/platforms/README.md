@@ -6,7 +6,7 @@ One folder for each kind of board, named PROCESSOR-BOARD-IVX. The build makes th
 | File | What it sets |
 |---|---|
 | `platform.json` | `device_type`: the only cars that take it, in Mender's words; `version`: goes up with every change in the folder |
-| `PROCESSOR-BOARD-IVX.conf` | what the board's firmware does from its next start on, by name: `HEADPHONE_SOCKET=on` |
+| `PROCESSOR-BOARD-IVX.conf` | what the board does, by name: `HEADPHONE_SOCKET=on`; `BLUETOOTH=on`, said once, and a person's "off" stays |
 | `audio.conf` | the sound, a file for WirePlumber |
 | `nina.env` | Nina's microphone: `NINA_MIC_ARGS` |
 | `android-auto.env` | what Android Auto's picture asks of the board: `IVX_AA_DECODER`, `IVX_AA_CONVERT`, `IVX_AA_VIDEO`, `IVX_AA_MARGINS` |

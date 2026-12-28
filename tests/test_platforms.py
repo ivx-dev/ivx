@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "config/platforms"
 FOLDERS = sorted(p for p in ROOT.iterdir() if p.is_dir())
-WORDS = {"nina.env": r"NINA_MIC_ARGS=-audio (respeaker|pipewire)", "android-auto.env": r"IVX_AA_(DECODER|CONVERT|VIDEO|MARGINS)=\S+", "board": r"HEADPHONE_SOCKET=on"}
+WORDS = {"nina.env": r"NINA_MIC_ARGS=-audio (respeaker|pipewire)", "android-auto.env": r"IVX_AA_(DECODER|CONVERT|VIDEO|MARGINS)=\S+", "board": r"(HEADPHONE_SOCKET|BLUETOOTH)=on"}
 
 
 class Platforms(unittest.TestCase):
