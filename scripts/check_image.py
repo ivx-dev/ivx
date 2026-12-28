@@ -198,7 +198,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         request = [profile["image"]]
     started = datetime.now(timezone.utc)
     sp.run(["bash", "scripts/bitbake-image", layers, out, profile["setup"], local, extra,
-            profile["machine"], profile["image"], *profile["features"], "--", *request], check=True)
+            profile["machine"], request[0], *profile["features"], "--", *request], check=True)  # its settings are read first: of what is built, no more
     # A layer edited while BitBake ran would make the record below untrue.
     check()
     if options.recipe:
