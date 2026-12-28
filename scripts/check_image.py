@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess as sp
+import sys
 
 import check_addresses
 import product_check
@@ -99,9 +100,29 @@ def settings(target, work, theia, lock):
     lines.append('INHERIT += "rm_work"')
     if theia:  # with the emulator's layer: its stand-ins, Theia and the update client
         lines.append(f"require conf/ivx-{target}.inc")
+        if is_keyless():
+            lines.append('IVX_KEYLESS = "1"')
         if env("IVX_NINA_PROVISION"):
             lines.append(f'IVX_NINA_PROVISION = "{env("IVX_NINA_PROVISION")}"')
     return "\n".join(lines) + "\n"
+
+
+KEYLESS = Path("/etc/ivx/keyless")
+
+
+def is_keyless():
+    """A building machine that holds no account's keys has this file, root's own; the environment can say so too, and cannot unsay it."""
+    return KEYLESS.exists() or bool(os.environ.get("IVX_KEYLESS"))
+
+
+def keyless(private):
+    """Such a machine, told of any keys, does not build: it does not matter whether the files are there."""
+    if not is_keyless():
+        return
+    said = [name for name in os.environ if name.startswith("IVX_NINA_") and name != "IVX_NINA_WAKE" and os.environ[name]]
+    said += [f"{name}: {key}" for name, p in private.items() for key in p.get("settings", {}) if key.startswith("IVX_NINA_") and key.split(":")[0] != "IVX_NINA_WAKE"]
+    if said:
+        raise ValueError("this machine builds without keys, and is told of some: " + ", ".join(sorted(said)))
 
 
 def image(src, target, options, checkout, verify, lock, workspace):
@@ -137,6 +158,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     # IVX_PRIVATE_LAYERS: a JSON file of plugins whose repositories are not public: {NAME: {path, sha, recipes, settings, install,
     # local_content}}. Each is a checkout with its own layer in yocto/, clean and at just that commit. The file is not in this repository.
     private = json.loads(Path(os.environ["IVX_PRIVATE_LAYERS"]).read_text()) if os.environ.get("IVX_PRIVATE_LAYERS") else {}
+    keyless(private)
     paths += [Path(p["path"]) / "yocto" for p in private.values()]
 
     def check():
@@ -197,6 +219,7 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         # "station": Theia's key is made in the unit's security zone and a station of its fleet has it certified; else a tool brings it. ivxemu reads it.
         "identity": "station" if theia and (src / "meta-ivx-emu/scripts/com-zone-env.py").exists() else "tool",
         # A test account's keys are in this image (meta-ivx-emu): it stays on the machine that built it.
+        "keyless": is_keyless(),
         "provisioned": bool(theia) and bool(os.environ.get("IVX_NINA_PROVISION")),
         "configuration": {name: hashlib.sha256((out / "conf" / name).read_bytes()).hexdigest()
                           for name in ("local.conf", "bblayers.conf")},
@@ -217,6 +240,10 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         raise ValueError(f"half an image: the newest list of packages is {newest.name}, and newer than it are "
                          f"{', '.join(others)}: throw the image's folder away and build it whole")
     record["manifest"] = {"name": newest.name, "sha256": hashlib.sha256(newest.read_bytes()).hexdigest()}
+    if is_keyless() and not options.sdk:
+        disks = [f for f in deploy.glob(f"{stem}.*") if f.name.endswith((".wic.zst", ".wic", ".wic.vmdk")) and not f.is_symlink()]
+        if not disks or sp.run([sys.executable, str(Path(__file__).resolve().parents[1] / "tools/nina_account.py"), "look", *map(str, disks)]).returncode:
+            raise ValueError("this machine builds without keys, and the finished image has some or could not be looked at")
     target_file = deploy / (stem + ".sources.json")
     target_file.write_text(json.dumps(record, indent=2) + "\n")
     print("Sources recorded in", target_file, flush=True)

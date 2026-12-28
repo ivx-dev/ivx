@@ -25,6 +25,25 @@ class Image(unittest.TestCase):
                 self.assertEqual(local & selected, local if name == "emu" else set())
         self.assertFalse({"radxa", "meta-qcom"} & ws.sources(ws.manifest("emu")).keys())
 
+    def test_a_keyless_machine_builds_with_no_keys(self):
+        files = {"a": {"path": "/x", "sha": "0", "settings": {"IVX_NINA_FILES": "x/y"}}}
+        fine = {"a": {"path": "/x", "sha": "0", "settings": {"IVX_NINA_WAKE": "/w", "BB_NO_NETWORK": "1"}}}
+        for env, private, refused in (({"IVX_KEYLESS": "1"}, fine, False), ({"IVX_KEYLESS": "1", "IVX_NINA_WAKE": "/w"}, {}, False), ({"IVX_NINA_PROVISION": "/k"}, files, False),
+                                      ({"IVX_KEYLESS": "1", "IVX_NINA_PROVISION": "/not/there"}, {}, True), ({"IVX_KEYLESS": "1"}, files, True),
+                                      ({"IVX_KEYLESS": "1"}, {"a": {"settings": {"IVX_NINA_PROVISION:pn-x": "/k"}}}, True)):
+            with self.subTest(env=env, private=private), patch.dict(os.environ, env, clear=True), patch.object(check_image, "KEYLESS", Path("/nonexistent")):
+                if refused:
+                    with self.assertRaisesRegex(ValueError, "without keys"):
+                        check_image.keyless(private)
+                else:
+                    check_image.keyless(private)
+
+    def test_the_environment_cannot_unsay_the_machines_own_mark(self):
+        with TemporaryDirectory() as tmp, patch.object(check_image, "KEYLESS", Path(tmp)):
+            for value in ("", "0"):
+                with self.subTest(value=value), patch.dict(os.environ, {"IVX_KEYLESS": value, "IVX_NINA_PROVISION": "/k"}, clear=True):
+                    self.assertRaisesRegex(ValueError, "without keys", check_image.keyless, {})
+
     def test_no_source_is_a_local_path(self):
         for remote in ("file:///srv/meta-ivx", "/srv/meta-ivx"):
             with self.subTest(remote=remote), TemporaryDirectory() as tmp:
