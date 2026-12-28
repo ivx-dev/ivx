@@ -2,9 +2,9 @@
   "source": {
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "main",
-    "commit": "09ee3cb12879dd6ce76262c9f2ac7837b98fdfcd",
-    "packaging": "09ee3cb12879dd6ce76262c9f2ac7837b98fdfcd",
-    "state": "Theia's main (2026-12-28), packages 0.3.10. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
+    "commit": "a4557b6672f81a407d5e7338b9b747286ab19f5d",
+    "packaging": "a4557b6672f81a407d5e7338b9b747286ab19f5d",
+    "state": "Theia's main (2026-12-29), packages 0.3.11. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
   },
   "origin": {
     "rpm": "bazel build --config=agl //packaging/theia:rpms, against the emulator image's SDK",
@@ -38,7 +38,7 @@
     "ota/modules/theia-release": "0af97d12ace7cc9dfb2d13c88509303584dc44e1978f1ca8d6670085c24e5c6c",
     "ota/modules/theia-swp": "236016c778d49049fbc07b37eff00dd55306a49c13ad055a47a9f54b262aa8aa",
     "ota/theia-run.sh": "6b5cfb9e6226cee98dfbb433df47ff18d7697e4fb9b14afb08d3ce3ee17715fd",
-    "rpm/theia-runtime-0.3.10-1.x86_64.rpm": "c04f0b31743eb1e258a850fea2959b7e31522d2a3d4f074dbb5c9d1476cce9b4",
-    "rpm/theia-services-0.3.10-1.x86_64.rpm": "14db03a61ed75fe1befc9605cc521a6a42e768bf160341b996f08a1d452bb8f3"
+    "rpm/theia-runtime-0.3.11-1.x86_64.rpm": "72a28dbe1452cf8e1c06e2613d510401c8e0b32da4fd81617471796592171464",
+    "rpm/theia-services-0.3.11-1.x86_64.rpm": "540d46c40f0e3024878befe437b386e43200661cd751249f0268bda12cf1ac82"
   }
 }

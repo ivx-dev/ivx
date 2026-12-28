@@ -2,9 +2,9 @@
   "source": {
     "remote": "https://github.com/perotheia/theia.git",
     "branch": "main",
-    "commit": "09ee3cb12879dd6ce76262c9f2ac7837b98fdfcd",
-    "packaging": "09ee3cb12879dd6ce76262c9f2ac7837b98fdfcd",
-    "state": "Theia's main (2026-12-28), packages 0.3.10. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
+    "commit": "a4557b6672f81a407d5e7338b9b747286ab19f5d",
+    "packaging": "a4557b6672f81a407d5e7338b9b747286ab19f5d",
+    "state": "Theia's main (2026-12-29), packages 0.3.11. Known: meta-ivx's theia-node-source.inc (only for a build without ivx) and ivx-hmi's MODULE.bazel still name 6410273f"
   },
   "origin": {
     "rpm": "bazel build --config=agl //packaging/theia:rpms, against the Raspberry Pi 4 image's SDK (aarch64)",
@@ -38,7 +38,7 @@
     "ota/modules/theia-release": "0af97d12ace7cc9dfb2d13c88509303584dc44e1978f1ca8d6670085c24e5c6c",
     "ota/modules/theia-swp": "236016c778d49049fbc07b37eff00dd55306a49c13ad055a47a9f54b262aa8aa",
     "ota/theia-run.sh": "6b5cfb9e6226cee98dfbb433df47ff18d7697e4fb9b14afb08d3ce3ee17715fd",
-    "rpm/theia-runtime-0.3.10-1.aarch64.rpm": "34b8d10f3177a7711456e618e579ad1fe9c49b141b643d5762265a2ec0afe9f0",
-    "rpm/theia-services-0.3.10-1.aarch64.rpm": "4554d9790d686694f5bc4cc9abaa6999b344f6cecd893d8054604b7d65ce62cb"
+    "rpm/theia-runtime-0.3.11-1.aarch64.rpm": "bdee45c9227c32c4ea339c1ec54cfa5fa40bb0d69ed2fb2d9e4b6d349bd04ba6",
+    "rpm/theia-services-0.3.11-1.aarch64.rpm": "5d44eb69bdcf2407576bb3f0c9128f2730ab35251e35b555e739b2ad4549febc"
   }
 }
