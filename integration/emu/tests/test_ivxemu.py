@@ -106,6 +106,11 @@ class Demo(unittest.TestCase):
         self.assertEqual(rtc(rtc="2026-01-01T00:00:00"), ["base=2026-01-01T00:00:00,clock=vm"])
         self.assertEqual(rtc(rtc=""), [])
         self.assertNotIn("-rtc", vm.Vm(vm.VmConfig(rtc=""), None).command_line())
+        # with KVM the old clock is read only without kvm-clock (this machine's time). CONTROL: not asked, kvm-clock stays
+        cpu = lambda **c: (a := vm.Vm(vm.VmConfig(**c), None).command_line())[a.index("-cpu") + 1]
+        self.assertEqual(cpu(rtc="2026-01-01T00:00:00"), "host,-kvmclock")
+        self.assertEqual(cpu(rtc=""), "host")
+        self.assertEqual(cpu(rtc="2026-01-01T00:00:00", accel="tcg"), "max")
         with mock.patch.dict(os.environ, {"IVXEMU_RTC_BASE": "2026-01-01"}):
             self.assertEqual(vm.VmConfig().rtc, "2026-01-01T00:00:00")
         # an offset is turned into UTC, not dropped (revisor's nit on be44fd3)

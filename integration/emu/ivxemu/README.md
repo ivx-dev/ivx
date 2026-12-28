@@ -46,7 +46,8 @@ no later start touches. The bundles up to first-20261226101427 are held back, si
 time. A newer bundle than the disk has is said at the start and not laid by itself. The folders are `IVXEMU_IMAGES` and `IVXEMU_BUNDLES`
 (`places.py`). With software that has no wake word (package `nina-wake`) the microphone is off, and `start` says so: Nina would listen to the room all the time.
 `IVXEMU_RTC_BASE=2026-01-01` (an ISO date, or a date and time, in UTC or with its offset, which is turned into UTC) starts the guest's hardware clock there, and it runs on only while the guest
-runs (`-rtc base=…,clock=vm`). This is for a test of a cold start without a clock, as a Pi has none. Unset, the clock is this machine's; a word that is no date is refused (`vm.py`).
+runs (`-rtc base=…,clock=vm`); with KVM the guest then has no kvm-clock (`-cpu host,-kvmclock`), which would give it this
+machine's time and leave the hardware clock unread. This is for a test of a cold start without a clock, as a Pi has none. Unset, the clock is this machine's; a word that is no date is refused (`vm.py`).
 
 How it is made: `window.py` (PySide6) is one process with the toolbar, the extended controls and the control service (on a socket
 file in the run directory, on no port). QEMU has no window: `-display egl-headless` leaves it the graphics card, and `rfb.py` takes the

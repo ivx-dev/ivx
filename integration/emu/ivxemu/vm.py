@@ -174,7 +174,10 @@ class Vm:
     def command_line(self):
         c = self.cfg
         w, h = c.display_size
-        cpu = ["-accel", "tcg,thread=multi", "-cpu", "max"] if c.accel == "tcg" else ["-enable-kvm", "-cpu", "host"]
+        # With KVM the guest's kernel takes its wall clock from kvm-clock, which is this machine's time, and never reads the
+        # hardware clock: an old clock asked for (rtc) is given without kvm-clock, so that the kernel reads it (claudia's
+        # guest, 28 December 2026: with kvm-clock the zone saw today's date under -rtc base=2026-10-27).
+        cpu = ["-accel", "tcg,thread=multi", "-cpu", "max"] if c.accel == "tcg" else ["-enable-kvm", "-cpu", "host,-kvmclock" if c.rtc else "host"]
         a = [c.qemu, "-name", c.name, *cpu, "-machine", "q35",
              "-smp", str(c.cpus), "-m", str(c.memory_mb),
              "-kernel", c.kernel, "-append", f"{c.append}{zone_argument(c.zone)} video={c.display_output}:{w}x{h}@{c.display_hz}",
