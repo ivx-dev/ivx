@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "30d36a153a1d03fb1c6d3da981844fdb5d69e11f",
+    "sha": "2b5d5ab994fbd6561b43e31931ad498eb594f1eb",
     "role": "presentation"
   },
   "ivx-toolchain": {
@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "69b72d45dad09310c2518a3bc6e70f7c8eff5ff5",
+    "sha": "85a8e15b40a34a169aca96f72ba9832f25385c42",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
@@ -71,7 +71,7 @@
   },
   "meta-ivx-emu": {
     "remote": "https://github.com/ivx-dev/meta-ivx-emu.git",
-    "sha": "2df8958dbb85ca7d31f189e251fbf52e54f041d3",
+    "sha": "81b9e18233d7f122aa634852fca7c1db5a274cb7",
     "role": "emulator-layer"
   },
   "meta-mender": {
