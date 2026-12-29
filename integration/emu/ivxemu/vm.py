@@ -102,6 +102,9 @@ class VmConfig:
     # The guest's hardware clock at its start (rtc_base, IVXEMU_RTC_BASE), running from there only while the guest runs. "": this
     # machine's time, as QEMU gives it. Off unless asked: for a cold start's test with an old clock.
     rtc: str = field(default_factory=rtc_base)
+    # The guest's logs (/data/ivx-log) copied to the run directory's logs/ while it runs, about every 10 s, over its ssh
+    # (ivxemu.logcopy): its kernel mounts no share. The copy stays when the guest is off.
+    logs: bool = True
 
     @property
     def address(self):

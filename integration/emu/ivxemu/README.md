@@ -37,6 +37,14 @@ the way in the same time: `Vehicle.Speed` says what the car would drive, not ten
 `./demo start --headless` runs a guest without a window; `./demo window` puts the window to it later, and closing that one leaves the
 guest. A guest that was started with QEMU's own window, before 26 December 2026, cannot be taken over.
 
+**Its logs** (`/data/ivx-log`, Theia's log service and every program that logs through it) are copied to `logs/` in the run directory while the
+guest runs, about every 10 s, by a process of their own (`logcopy.py`, its own lines in `logcopy.log`): the guest's kernel mounts no share, so the copy
+goes over ssh, one connection kept for every pass, and in the guest it only reads (find, tar). `logs/` is a mirror, as big as the guest's folder: what
+the guest rotated away goes here too. It stays when the guest is off or unreachable, and a guest without the folder is no error. Folders are 0700,
+files 0600, for this machine's account; links, and names with `..`, are never taken or written through. `start --no-logs` starts without it;
+`demo logs` starts it for a guest that runs already (with IVXEMU_DEMO_RUN and IVXEMU_DEMO_PORT of that guest; the owner's guest only with --owner),
+`demo logs --stop` ends it. It ends with the guest.
+
 **Which software it is** is said in the first line of `start` and in the window's title. An image is a base without the application, and
 the application is a bundle for it (`software.py`). `start` takes the newest whole bundle, `first-STAMP`, and the base with its stamp, else the newest
 base with its Theia; it is laid by the unit's own update module from a file, with no server, and committed. A disk whose bundle was not laid to its

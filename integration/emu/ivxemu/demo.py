@@ -50,7 +50,7 @@ import time
 import types
 from dataclasses import asdict
 
-from ivxemu import drive, pki, player, shell, software
+from ivxemu import drive, logcopy, pki, player, shell, software
 from ivxemu.places import place, settings
 from ivxemu.qmp import Qmp, QmpError
 from ivxemu.vm import Vm, VmConfig
@@ -241,6 +241,8 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
     vm.start(fresh=fresh)
     (run / "pid").write_text(str(vm.proc.pid))
     (run / "guest.json").write_text(json.dumps(asdict(cfg)))
+    if cfg.logs:
+        logcopy.launch(run, cfg.ssh_port)                   # it waits for the guest's ssh by itself
     try:
         said("the guest starts")
         wait("ssh", lambda: vm.ssh_ready() and vm.exec("true")[0] == 0, 180 * slow, vm)       # 46 s with the machine at twice its cores
@@ -323,11 +325,16 @@ def window_python(make=True):
     return str(own / "bin/python")
 
 
+def known(fields):
+    """What a VmConfig of this version has, of a guest.json or a --config that another version may have written."""
+    return {k: v for k, v in fields.items() if k in VmConfig.__dataclass_fields__}
+
+
 def as_started(run=RUN):
     """The configuration that the running guest was started with: a window that is put to it starts it again as it was."""
     try:
         fields = json.loads((run / "guest.json").read_text())
-        return VmConfig(**{**fields, "display_size": tuple(fields["display_size"])})
+        return VmConfig(**{**known(fields), "display_size": tuple(fields["display_size"])})
     except (OSError, ValueError, KeyError, TypeError):
         return config("")
 
@@ -489,6 +496,7 @@ def stop(run=RUN):
 
 def end_guest(run=RUN):
     pid = running(run)
+    logcopy.end(run)                                        # its copy, logs/, stays
     try:
         player.end(run)
     except (OSError, RuntimeError) as e:
@@ -510,7 +518,8 @@ def end_guest(run=RUN):
     kept = WINDOWS if window_pid(run) else ()       # its window goes on, and starts a guest again
     if software.laid(run):
         kept = (*kept, "disk.qcow2", software.LAID)
-    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", software.LAID, *player.FILES, *WINDOWS):
+    for name in ("disk.qcow2", "qmp.sock", "window-qmp.sock", "screen.sock", "serial.log", "qemu.log", "pid", "guest.json", logcopy.LOG,
+                 software.LAID, *player.FILES, *WINDOWS):
         if name not in kept:
             (run / name).unlink(missing_ok=True)
     if run.is_dir() and not any(run.iterdir()):
@@ -577,6 +586,7 @@ def main(argv=None):
     hears.add_argument("--no-mic", action="store_true", help="the owner's guest does not get it")
     s.add_argument("--sound", action="store_true", help="a guest that is not the owner's is heard too")
     s.add_argument("--headless", action="store_true")
+    s.add_argument("--no-logs", action="store_true", help="its logs are not copied to the run directory's logs/ while it runs")
     s.add_argument("--tcg", action="store_true")
     s.add_argument("--update-client", action="store_true",
                    help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
@@ -607,12 +617,18 @@ def main(argv=None):
     say = sub.add_parser("say")
     say.add_argument("text")
     sub.add_parser("status")
+    lg = sub.add_parser("logs", description="The running guest's /data/ivx-log copied to its run directory's logs/ while it runs, "
+                                            "about every 10 s; for a guest that was started without it. It ends with the guest.")
+    lg.add_argument("--stop", action="store_true", help="the copy ends; what it copied stays")
     w = sub.add_parser("window")
     w.add_argument("--full-screen", action="store_true")
     e = sub.add_parser("stop")
-    for command in (s, e):
+    for command in (s, e, lg):
         command.add_argument("--owner", action="store_true", help="the owner's guest is meant, though no person types this")
     a = p.parse_args(argv)
+    if a.cmd == "logs" and owners() and not a.owner:
+        print("demo: this is the owner's guest: its logs are copied only with demo logs --owner", file=sys.stderr)
+        return 2
     if a.cmd in ("start", "stop") and owners() and not a.owner and not sys.stdin.isatty():
         print("demo: this is the owner's guest; an agent's guest has its own run directory and port (IVXEMU_DEMO_RUN and "
               f"IVXEMU_DEMO_PORT, both); to {'end' if a.cmd == 'stop' else 'start'} the owner's: demo {a.cmd} --owner",
@@ -663,6 +679,17 @@ def main(argv=None):
             print(f"demo: {e}", file=sys.stderr)
             return 1
         print("Nina has her key and starts again")
+    elif a.cmd == "logs":
+        if a.stop:
+            print(f"{'the copy ended' if logcopy.end(RUN) else 'no copy ran'}; what it copied stays in {RUN / logcopy.FOLDER}")
+            return 0
+        if not running():
+            print("demo: it does not run: demo start", file=sys.stderr)
+            return 1
+        pid = logcopy.launch(RUN, as_started().ssh_port)
+        print(f"{'the copy starts' if pid else 'the copy runs already'}: {RUN / logcopy.FOLDER}, about every {logcopy.EVERY:.0f} s, "
+              f"until the guest ends; its own log: {RUN / logcopy.LOG}")
+        return 0
     elif a.cmd == "status":
         print("runs" if running() else "does not run")
         return 0 if running() else 3
@@ -690,6 +717,7 @@ def main(argv=None):
             cfg = config(image, run=RUN, headless=a.headless, tcg=a.tcg, mic=a.mic or hears, bundle=bundle,
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
                          maps=maps_disk(a.maps))
+            cfg.logs = not a.no_logs
             fresh = a.fresh or not bundle
             note = start(cfg, fresh=fresh, empty=a.empty) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)
             print(note)

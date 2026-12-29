@@ -678,7 +678,7 @@ def main(argv=None):
     p.add_argument("--full-screen", action="store_true")
     a = p.parse_args(argv)
     fields = json.loads(a.config)
-    cfg = VmConfig(**{**fields, "display_size": tuple(fields["display_size"])})
+    cfg = VmConfig(**{**demo.known(fields), "display_size": tuple(fields["display_size"])})
     out = os.fdopen(a.said, "w", buffering=1) if a.said else None
 
     def told(word, text=""):
