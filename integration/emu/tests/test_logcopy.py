@@ -1,5 +1,6 @@
 """The guest's logs on this machine (ivxemu.logcopy, #14): with a stand-in for the guest that runs the same find and tar here,
 on a folder that plays /data/ivx-log; and with stand-ins that are cut, unreachable, or send names and links they should not."""
+import errno
 import getpass
 import io
 import os
@@ -104,6 +105,17 @@ class Copies(Base):
         got = self.copy()
         self.assertEqual(got["copied"], 1, got)
         self.assertEqual((self.dst / "nina-car-core.log").read_bytes(), b"one\ntwo\n")
+
+    def test_a_full_disk_here_ends_nothing(self):
+        self.write("a.log", "one\n")
+        self.copy()
+        self.write("a.log", "one\ntwo\n")
+        with mock.patch.object(logcopy.os, "write", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            got = self.copy()
+        self.assertEqual((got["state"], got["error"]), ("not written", "No space left on device"))
+        self.assertEqual(tree(self.dst), {"a.log": b"one\n"}, "the old copy is whole and no part is left")
+        self.assertEqual(self.copy()["state"], "ok")
+        self.assertEqual(tree(self.dst), {"a.log": b"one\ntwo\n"})
 
     def test_modes_are_this_machines_account_alone(self):
         self.write("root-only/audiod.log", "x\n", mode=0o700)

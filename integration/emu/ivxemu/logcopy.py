@@ -311,7 +311,7 @@ class Copy:
         return fd
 
     def pass_(self):
-        """{"copied": n, "removed": n, "state": "ok" | "no folder" | "unreachable", "error": text}"""
+        """{"copied": n, "removed": n, "state": "ok" | "no folder" | "unreachable" | "not written", "error": text}"""
         try:
             code, out = _ask(self.guest, listing_script(self.source), timeout=self.timeout)
         except (Unreachable, OSError) as e:
@@ -321,7 +321,10 @@ class Copy:
         if code != 0:
             return {"state": "unreachable", "copied": 0, "removed": 0, "error": f"listing ended with {code}"}
         listing = parse_listing(out)
-        root = self._root()
+        try:
+            root = self._root()
+        except OSError as e:
+            return {"state": "not written", "copied": 0, "removed": 0, "error": e.strerror or str(e)}
         try:
             removed = _prune(root, listing)
             wanted = {p: v for p, v in listing.items() if v[0] == "f" and _local(root, p) != (v[1], v[2])}
@@ -329,6 +332,8 @@ class Copy:
                 if v[0] == "d":
                     os.close(_folder(root, p))
             copied, error = self._fetch(root, wanted) if wanted else (0, "")
+        except OSError as e:                    # this machine's side: its disk is full, say. The next pass tries again
+            return {"state": "not written", "copied": 0, "removed": 0, "error": e.strerror or str(e)}
         finally:
             os.close(root)
         return {"state": "ok" if not error else "unreachable", "copied": copied, "removed": removed, "error": error}
