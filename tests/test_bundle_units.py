@@ -274,6 +274,15 @@ class Bundle(unittest.TestCase):
             shutil.copy(rpm(tmp, "ivx-plugin-x", {"usr/share/x": b"x"}), listing / "x.rpm")
             self.assertEqual(self.run_on(mender(tmp / "listing-rpm.mender", "ivx-marketplace", listing))[0], 1)
 
+            maps = tmp / "maps"
+            maps.mkdir()
+            (maps / "maps.json").write_text('{"maps": []}\n')
+            got, out = self.run_on(mender(tmp / "maps.mender", "ivx-maps", maps))
+            self.assertEqual((got, "a list of maps" in out), (0, True), out)
+            self.assertEqual(self.run_on(mender(tmp / "maps-as-listing.mender", "ivx-marketplace", maps))[0], 1)
+            (maps / "second.json").write_text("{}")
+            self.assertEqual(self.run_on(mender(tmp / "maps-two.mender", "ivx-maps", maps))[0], 1)
+
             own = {"usr/share/ivx/plugins/weather/plugin.yaml": b"name: weather\nid: 9\nversion: 0.2.1\n",
                    "usr/libexec/ivx/weather/weather": b"x"}
             for name, files, code in (("plain", own, 0), ("unit", {**own, SYSTEMD + "ivx-weather.service": b"[Unit]\n"}, 1),
