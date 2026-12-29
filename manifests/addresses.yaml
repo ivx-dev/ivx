@@ -32,7 +32,7 @@ plugins:
   - {id: 4, name: climate, prefix: climate, package: null}
   - {id: 5, name: weather, prefix: weather, package: system.weather}
   - {id: 6, name: feeds, prefix: feeds, package: system.feeds}
-  # Data only (`kind: data`, no process and no view): an id like every plugin, never a package, so no address.
+  # Somebody who can stand in for Nina (`kind: persona`: files alone, no process and no view): an id like every plugin, no Artheia package, so no address.
   - {id: 7, name: persona-elio, prefix: null, package: null}
   - {id: 8, name: persona-juliette, prefix: null, package: null}
   - {id: 9, name: persona-silas, prefix: null, package: null}
