@@ -82,6 +82,30 @@ class Packages(unittest.TestCase):
             with self.subTest(why):
                 self.assertIn("has a drop-in of it", "\n".join(units.check(packages)))
 
+    KEPT = (b'# On the data partition. After ivx-log.conf by name.\n[Service]\nLogsDirectory=\nLogsDirectory=ivx/ivx-google\nLogsDirectoryMode=0700\n'
+            b'Environment="THEIA_LOGGER=file:/var/log/ivx/ivx-google/ivx-google.log;max=1M;keep=4"\n')
+    WAITS = b"[Unit]\nWants=var-volatile-log-private.mount\nAfter=var-volatile-log-private.mount\n"
+
+    def test_the_rigs_kept_log(self):
+        at = SYSTEMD + "ivx-google.service.d/log-kept.conf"
+        for good in (self.KEPT, self.WAITS):
+            self.assertEqual(units.check({**google(), "theia-rig": {at: good}}), [])
+        for why, packages in (
+                ("a line more", {**google(), "theia-rig": {at: self.KEPT + b"RestrictAddressFamilies=\n"}}),
+                ("a section more", {**google(), "theia-rig": {at: self.WAITS + b"[Service]\nRestrictAddressFamilies=\n"}}),
+                ("a line in the comment", {**google(), "theia-rig": {at: b"# x\rRestrictAddressFamilies=\n" + self.KEPT}}),
+                ("a comment that goes on", {**google(), "theia-rig": {at: b"# x\\\n" + self.KEPT}}),
+                ("open to all", {**google(), "theia-rig": {at: self.KEPT.replace(b"0700", b"0755")}}),
+                ("without a limit", {**google(), "theia-rig": {at: self.KEPT.replace(b";max=1M;keep=4", b"")}}),
+                ("another's folder", {**google(), "theia-rig": {at: self.KEPT.replace(b"ivx/ivx-google\n", b"ivx/ivx-phone\n")}}),
+                ("another name", {**google(), "theia-rig": {SYSTEMD + "ivx-google.service.d/x.conf": self.KEPT}}),
+                ("another unit of the plugin", {**google(), "theia-rig": {SYSTEMD + "ivx-google-again@.service.d/log-kept.conf": self.WAITS}}),
+                ("in /etc", {**google(), "theia-rig": {"etc/systemd/system/ivx-google.service.d/log-kept.conf": self.KEPT}}),
+                ("in the plugin's own package", google(**{at: self.KEPT})),
+                ("in another package", {**google(), "ivx-tweaks": {at: self.KEPT}})):
+            with self.subTest(why):
+                self.assertIn("has a drop-in of it", "\n".join(units.check(packages)))
+
     def test_refused(self):
         bare = b"[Service]\nExecStart=/usr/libexec/ivx/google/google\n"
         for why, packages, said, listed in (

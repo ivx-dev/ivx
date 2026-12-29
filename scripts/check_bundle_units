@@ -21,7 +21,8 @@ system.address_families declares. Without the line, with it empty or with a list
 Not checked: a unit with no Exec*= line (a .path, a .timer), and one whose every Exec*= line is systemctl's. Refused besides: an
 Exec*= line through a shell that names /usr/libexec/ivx/ (what the shell starts is not to be read here), a unit of a plugin in two
 places, a drop-in of it (NAME.service.d/) anywhere in the bundle (it could set the line again) but the one that ivx-hmi's generator
-writes for its log (ivx-log.conf beside the unit, in the unit's own package, those four lines alone and with a limit), and a package of
+writes for its log (ivx-log.conf beside the unit, in the unit's own package, those four lines alone and with a limit) and theia-rig's
+log-kept.conf, which keeps that log on the data partition (KEPT, to the letter), and a package of
 a plugin whose plugin.yaml the bundle does not bring. With --store, the plugin.yaml of a plugin that the list names and the bundle
 does not bring (the car's already) is read from the package file of the very SHA-256 in that list, and of no other. Host only, never on the device. It writes nothing but its own temporary folder.
 """
@@ -37,6 +38,7 @@ import sys
 import tarfile
 import tempfile
 
+SYSTEM = "usr/lib/systemd/system"
 UNIT_DIRS = ("usr/lib/systemd/system", "lib/systemd/system", "etc/systemd/system", "run/systemd/system")
 UNIT = re.compile(r"(%s)/([^/]+\.(service|socket|path|timer))$" % "|".join(map(re.escape, UNIT_DIRS)))
 DROPIN = re.compile(r"(%s)/([^/]+\.(service|socket|path|timer))\.d/" % "|".join(map(re.escape, UNIT_DIRS)))
@@ -49,6 +51,11 @@ SHELL = re.compile(r"^[-@:+!|]*(/usr)?(/bin/)?(sh|bash|dash|ash|zsh|busybox|env)
 FAMILIES = re.compile(r"^\s*RestrictAddressFamilies=(.*)$")
 LOG = (r"\[Service\]\nLogsDirectory=ivx-%s\nLogsDirectoryMode=0750\n"
        r'Environment="THEIA_LOGGER=file:/var/log/ivx-%s/ivx-%s\.log;max=([1-9][0-9]{0,2}K|([1-9]|1[0-6])M);keep=[0-4]"\n')  # ivx-hmi, ivx_plugin_unit_log
+# Where a car keeps the logs on its data partition, meta-ivx-emu's theia-rig moves a plugin's log there: one of these two, to the letter
+# (a comment above is free, in plain letters: to systemd a line also ends at a carriage return). Neither has a line that a unit's rights hang on.
+KEPT = (r"(# [ -\[\]-~]*\n)*(\[Unit\]\nWants=var-volatile-log-private\.mount\nAfter=var-volatile-log-private\.mount\n|"
+        r"\[Service\]\nLogsDirectory=\nLogsDirectory=ivx/ivx-%s\nLogsDirectoryMode=0700\n"
+        r'Environment="THEIA_LOGGER=file:/var/log/ivx/ivx-%s/ivx-%s\.log;max=([1-9][0-9]{0,2}K|([1-9]|1[0-6])M);keep=[0-4]"\n)')
 BASE = {"AF_UNIX", "AF_INET", "AF_INET6", "AF_TIPC"}
 
 
@@ -125,6 +132,13 @@ def its_log(package, path, data, units):
                for its, unit, name in units)
 
 
+def its_kept_log(package, path, data, units):
+    """Whether this drop-in is theia-rig's, which keeps the log of the plugin's program on the data partition."""
+    return package == "theia-rig" and any(
+        path == f"{SYSTEM}/ivx-{name}.service.d/log-kept.conf" and unit == f"{SYSTEM}/ivx-{name}.service"
+        and re.fullmatch(KEPT % ((re.escape(name),) * 3), data.decode(errors="replace")) for _, unit, name in units)
+
+
 def check(packages, seen=None, listed=(), known=None):
     """packages: {package: {path without the leading /: bytes}}, what the bundle brings; listed: the names of all its list names.
     What is wrong, a sentence each; `seen` gets the plugins' units. A plugin is a name whose plugin.yaml the bundle brings, or
@@ -179,7 +193,8 @@ def check(packages, seen=None, listed=(), known=None):
             out.append(f"{unit} is a plugin's and is there {len(places)} times: " + ", ".join(f"/{p} ({k})" for k, p, _ in places))
     for package, files in sorted(packages.items()):
         for path in sorted(files):
-            if (m := DROPIN.match(path)) and not its_log(package, path, files[path], logs) and (m[2] in plugin_units or re.sub(r"@[^.]*\.", "@.", m[2]) in plugin_units):
+            if (m := DROPIN.match(path)) and not its_log(package, path, files[path], logs) \
+                    and not its_kept_log(package, path, files[path], logs) and (m[2] in plugin_units or re.sub(r"@[^.]*\.", "@.", m[2]) in plugin_units):
                 out.append(f"{m[2]} is a plugin's, and {package} has a drop-in of it, which could set its families again: /{path}")
     return out
 
