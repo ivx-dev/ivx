@@ -80,7 +80,7 @@ retired:
   - {first: 0xd0495a01, last: 0xd0495a03, was: "Artheia's own tests (tests/test_wiring.py, test_lib_vendored.py), never deployed"}
 
 # Whose the vehicle's signals are: each domain has one owner (IVX-VEH-002 section 2). `alone`: `sets`, it alone has a token to set
-# there, and everybody else asks it; `reads`, it alone has one to read there. Which signals of its domain a plugin uses stands in
+# there, and everybody else asks it; `reads`, it alone has one to read there; `provides`, that package of the system, no plugin, gives it. Which signals of its domain a plugin uses stands in
 # its own table (vehicle/link/Readings.h in ivx-hmi) and its own token (*.scope), in its own repository.
 vehicle:
   - {domain: Vehicle.Cabin.HVAC, owner: hvac, alone: sets}

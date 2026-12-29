@@ -79,10 +79,13 @@ class Ledger:
         for row in data["vehicle"]:
             if not PATH.fullmatch(row["domain"]):
                 self.problems.append(f"ledger: {row['domain']} is not the path of one domain")
-            if row["owner"] not in writers:
+            if row["alone"] == "provides":      # one path that a package of the system gives, as a sensor does; no plugin and no role
+                if row["owner"] in writers or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)+", row["owner"]):
+                    self.problems.append(f"ledger: {row['domain']} is provided by {row['owner']}, which is no package of the system")
+            elif row["owner"] not in writers:
                 self.problems.append(f"ledger: {row['domain']} belongs to {row['owner']}, which is no role and no plugin")
-            if row["alone"] not in ("sets", "reads"):
-                self.problems.append(f"ledger: {row['domain']}: alone is sets or reads")
+            if row["alone"] not in ("sets", "reads", "provides"):
+                self.problems.append(f"ledger: {row['domain']}: alone is sets, reads or provides")
         for i, one in enumerate(data["vehicle"]):
             for two in data["vehicle"][i + 1:]:
                 if one["alone"] == two["alone"] and (within(one["domain"], two["domain"]) or within(two["domain"], one["domain"])):
@@ -310,6 +313,16 @@ def check_vehicle(ledger, roots):
                          if name not in seen and any(v["owner"] == name and v["alone"] == "sets" for v in ledger.vehicle)]
         for path in sources(root, "*.scope"):
             grants = [word for line in path.read_text().splitlines() if not line.startswith("#") for word in line.split()]
+            given = [g.partition(":")[2] for g in grants if g.startswith("provide:")]
+            for signal in given:
+                count += 1
+                if not any(v["alone"] == "provides" and v["domain"] == signal for v in ledger.vehicle):
+                    problems.append(f"{path}: may provide {signal}, which the ledger gives to nobody")
+                elif signal in tokens:
+                    problems.append(f"{path}: {signal} may be provided with {tokens[signal].name} already")
+                tokens.setdefault(signal, path)
+            if given and any(g == "provide" or g.startswith("actuate") for g in grants):
+                problems.append(f"{path}: who provides one path provides nothing else and sets nothing")
             if any(re.split(":", g)[0] == "provide" for g in grants):
                 continue
             owners = set()

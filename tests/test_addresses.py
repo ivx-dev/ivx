@@ -258,6 +258,17 @@ class Vehicle(unittest.TestCase):
             self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"read:Vehicle.Speed\n{wide}\n"}))
         self.assertEqual(self.problems({"vehicle.scope": "read provide actuate", "reader.scope": "read"}), "")
 
+    def test_a_path_that_one_package_provides(self):
+        path = "Vehicle.Cabin.Infotainment.HMI.DayNightMode"
+        own = f"# its own\ngroup:x\nprovide:{path}\nread:Vehicle.Speed\n"
+        self.assertEqual(self.problems({"a.scope": own}), "")
+        self.assertIn("may be provided with a.scope already", self.problems({"a.scope": own, "b.scope": f"provide:{path}"}))
+        for wide in ("Vehicle.Cabin.Infotainment.HMI", "Vehicle.Cabin.Infotainment.HMI.*", path + ".X", "Vehicle.Speed", ""):
+            self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"provide:{wide}"}))
+        for more in ("provide", "actuate", f"actuate:{self.FAN}"):
+            self.assertIn("provides nothing else and sets nothing", self.problems({"a.scope": own + more}))
+        self.assertIn("which the ledger gives to nobody", self.problems({"a.scope": f"actuate:{path}"}))
+
     def test_the_exact_place_has_one_reader(self):
         for wide in ("Vehicle.CurrentLocation.Latitude", "Vehicle.CurrentLocation", "Vehicle.CurrentLocation.*", "Vehicle"):
             self.assertIn("which navigation alone reads", self.problems({"a.scope": f"read:{wide}"}))
@@ -273,7 +284,9 @@ class Vehicle(unittest.TestCase):
         self.assertEqual(TEXT.count(row), 1)
         for new, words in ((row * 2, "one is in the other"), (row + row.replace("HVAC", "HVAC.Station").replace("hvac", "weather"), "one is in the other"),
                            (row.replace("HVAC", "*"), "is not the path of one domain"), (row.replace("hvac", "nobody"), "which is no role and no plugin"),
-                           (row.replace("sets", "writes"), "is sets or reads")):
+                           (row.replace("sets", "writes"), "is sets, reads or provides"),
+                           (row.replace("sets", "provides"), "which is no package of the system"),
+                           (row.replace("hvac", "ivx-hvac").replace("sets", "provides").replace("HVAC", "*"), "is not the path of one domain")):
             self.assertRegex("\n".join(Ledger(TEXT.replace(row, new)).problems), words)
 
 
