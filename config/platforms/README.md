@@ -8,7 +8,8 @@ One folder for each kind of board, named PROCESSOR-BOARD-IVX. The build makes th
 | `platform.json` | `device_type`: the only cars that take it, in Mender's words; `version`: goes up with every change in the folder |
 | `PROCESSOR-BOARD-IVX.conf` | what the board does, by name: `HEADPHONE_SOCKET=on`; `BLUETOOTH=on`, said once, and a person's "off" stays |
 | `audio.conf` | the sound, a file for WirePlumber |
-| `nina.env` | Nina's microphone: `NINA_MIC_ARGS` |
+| `nina.env` | Nina's microphone: `NINA_MIC_ARGS`; with an array her levels for it, hers only while `respeaker.env`'s values hold (`-array-state`) |
+| `respeaker.env` | the ReSpeaker array's values, which ivx-audiod sets and reads back: `AGCONOFF=0` and `AGCGAIN`, both (the rule that gives ivx-audiod the array is in its own package) |
 | `android-auto.env` | what Android Auto's picture asks of the board: `IVX_AA_DECODER`, `IVX_AA_CONVERT`, `IVX_AA_VIDEO`, `IVX_AA_MARGINS` |
 
 Only `platform.json` must be there. The clock's zone is the building machine's; no file here names one.
