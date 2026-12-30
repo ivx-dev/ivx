@@ -53,6 +53,20 @@ class Platforms(unittest.TestCase):
                 self.assertEqual(values["AGCONOFF"], "0")
                 self.assertTrue(1 <= float(values["AGCGAIN"]) <= 1000)
 
+    # The array's output is held open (its suspend after 5 s, opened again at her next answer: the owner's pop), and nothing else is:
+    # a device that is never suspended keeps its sound path awake.
+    def test_only_the_arrays_output_is_held_open(self):
+        for folder in FOLDERS:
+            conf = folder / "audio.conf"
+            if not conf.exists():
+                continue
+            with self.subTest(folder.name):
+                text = conf.read_text()
+                for line in [l for l in text.splitlines() if "session.suspend-timeout-seconds" in l and not l.lstrip().startswith("#")]:
+                    assert "session.suspend-timeout-seconds = 0" in line, line
+                    rule = text[:text.index(line)].rsplit("matches", 1)[1]
+                    assert '"~alsa_output.usb-SEEED_ReSpeaker_4_Mic_Array.*"' in rule, rule
+
 
 if __name__ == "__main__":
     unittest.main()
