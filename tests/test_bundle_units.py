@@ -287,23 +287,16 @@ class Bundle(unittest.TestCase):
                         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
                         self.assertIn(said, r.stdout)
 
-    def test_marketplace(self):
+    def test_one_plugin_and_a_list_of_maps(self):
         with tempfile.TemporaryDirectory() as t:
             tmp = pathlib.Path(t)
-            listing = tmp / "listing"
-            listing.mkdir()
-            (listing / "marketplace.json").write_text('{"plugins": []}\n')
-            got, out = self.run_on(mender(tmp / "marketplace.mender", "ivx-marketplace", listing))
-            self.assertEqual((got, "a listing" in out), (0, True), out)
-            shutil.copy(rpm(tmp, "ivx-plugin-x", {"usr/share/x": b"x"}), listing / "x.rpm")
-            self.assertEqual(self.run_on(mender(tmp / "listing-rpm.mender", "ivx-marketplace", listing))[0], 1)
-
             maps = tmp / "maps"
             maps.mkdir()
             (maps / "maps.json").write_text('{"maps": []}\n')
             got, out = self.run_on(mender(tmp / "maps.mender", "ivx-maps", maps))
             self.assertEqual((got, "a list of maps" in out), (0, True), out)
-            self.assertEqual(self.run_on(mender(tmp / "maps-as-listing.mender", "ivx-marketplace", maps))[0], 1)
+            # A signed listing of plugins is no kind any more: the depot offers them.
+            self.assertEqual(self.run_on(mender(tmp / "listing.mender", "ivx-marketplace", maps))[0], 1)
             (maps / "second.json").write_text("{}")
             self.assertEqual(self.run_on(mender(tmp / "maps-two.mender", "ivx-maps", maps))[0], 1)
 

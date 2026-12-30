@@ -267,14 +267,12 @@ def bundle_packages(where):
                     inner.extractall(tmp, filter="data")
             folder = pathlib.Path(tmp)
         files = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
-        lists = {"ivx-marketplace": ("a listing", "marketplace.json"), "ivx-maps": ("a list of maps", "maps.json")}
-        if kind in lists:
+        if kind == "ivx-maps":
             # What a server offers, and no package. Anything beside the list is not a list's.
-            what, one = lists[kind]
-            if files != [one]:
-                raise Unread(f"{where}: {what} holds {one} and nothing else, this holds: {', '.join(files) or 'nothing'}")
-            json.loads((folder / one).read_text())
-            return {}, f"{what}: no package in it, no unit to judge", [], []
+            if files != ["maps.json"]:
+                raise Unread(f"{where}: a list of maps holds maps.json and nothing else, this holds: {', '.join(files) or 'nothing'}")
+            json.loads((folder / "maps.json").read_text())
+            return {}, "a list of maps: no package in it, no unit to judge", [], []
         if kind not in ("ivx-bundle", "ivx-plugin"):
             raise Unread(f"{where}: its payload is {kind}, none that this check knows")
         if not (folder / "bundle").is_file():
