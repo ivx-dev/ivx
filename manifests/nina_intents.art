@@ -1,0 +1,57 @@
+// What a plugin asks of Nina for the person: an INTENT is an action on a subject, "read aloud" this story (ivx-hmi
+// protocol/INTENTS.md). The plugin's own process sends it, the presenter: what a press on its card means is its to know. A press never
+// goes to her, and IVI Core has no part in this (the owner, 31 December 2026).
+//
+// An intent has names alone, those that the plugin's signed plugin.yaml declares. What she says and does for one is in there, and her
+// rules judge it as they judge any wish. The subject is read again from the plugin by its id: nothing that a page shows goes with it.
+package system.nina_intents
+
+import system.ivx_plugin.*
+
+message Intent {
+    string plugin [max_size:32]
+    string version [max_size:32]    // the plugin's: another one than she has read is refused
+    string action [max_size:32]
+    string subject [max_size:32]    // which kind of the plugin's things
+    string id [max_size:68]         // which of them; empty: there is one of that kind
+    string text [max_size:484]      // for a subject that the person typed: what they typed. Else empty
+}
+message IntentAnswer {
+    PluginReason reason             // PLUGIN_NO_SUCH: it is no more
+    string why [max_size:124]       // her no, for the person
+    bool stopped                    // she was doing that very thing, and it is stopped
+}
+// What the plugin's page has before the person, so that "read it to me" is about it. The last page that says so is in front.
+message IntentShown {
+    string plugin [max_size:32]
+    string version [max_size:32]
+    bool open                       // false: the page is left, and nothing of it is before them
+    string subject [max_size:32]    // empty: what the plugin's page is about, by its plugin.yaml
+    string id [max_size:68]
+}
+message IntentsNow { }
+// Told at every change, to every plugin.
+message IntentsState {
+    bool able                       // false: she cannot be asked now
+    string why [max_size:124]       // then: why, for the person
+    string plugin [max_size:32]     // what she does for an intent now; empty: nothing
+    string action [max_size:32]
+    string subject [max_size:32]
+    string id [max_size:68]
+    repeated string lacks [max_size:68 max_count:32]    // PLUGIN.ACTION that needs another plugin's tool, which is not there now
+}
+
+interface clientServer IntentsControl {
+    operation Now(in request: IntentsNow) returns IntentsState      // reads
+    operation Do(in request: Intent) returns IntentAnswer
+    operation Show(in request: IntentShown) returns IntentAnswer
+}
+interface senderReceiver IntentsEvents { data IntentsState intents_state }
+
+node atomic NinaIntents {
+    tipc type=0xd049530b instance=0
+    ports {
+        server control provides IntentsControl
+        sender events  provides IntentsEvents
+    }
+}
