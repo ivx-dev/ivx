@@ -15,7 +15,7 @@ from unittest import mock
 EMU = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(EMU))
 
-from ivxemu import software, demo, vm  # noqa: E402
+from ivxemu import software, demo, logcopy, vm  # noqa: E402
 from ivxemu.places import place, settings  # noqa: E402
 
 
@@ -85,9 +85,19 @@ class Demo(unittest.TestCase):
         self.assertIn("out.mixing-engine=off", line)    # QEMU's mixer makes the sound jump
         self.assertNotIn("hda-duplex", line)
         self.assertIn("hda-duplex", self.line(mic=True))
+        self.assertRegex(self.line(mic=True), r"hda-duplex,\S*use-timer=off")   # else its sound ends after 13 h 20 min
         self.assertNotIn("gtk", line)                   # QEMU opens no window of its own beside ours
         self.assertIn("tcg", self.line(tcg=True))
         self.assertNotIn("-enable-kvm", self.line(tcg=True))
+
+    def test_words_are_found_in_the_log_files_of_this_start_alone(self):
+        """The radio's words went from the journal to Theia's files, and a healthy car was switched off for want of them (31
+        December 2026). CONTROLs: a line from before the start, and words that nobody wrote."""
+        folder = self.run_dir / "log" / "x"
+        folder.mkdir(parents=True)
+        (folder / "a.log").write_text("2000-01-01T00:00:00.000Z [INFO ] old words\n2999-01-01T00:00:00.000Z [INFO ] new words\n")
+        found = lambda words: subprocess.run(["sh", "-c", "journalctl() { :; }; " + demo.logged(words, "u").replace(logcopy.SOURCE, str(folder.parent))]).returncode == 0
+        self.assertEqual([True, False, False], [found("new words"), found("old words"), found("no words")])
 
     def test_the_maps_are_a_second_disk_that_nobody_writes(self):
         self.assertIn("file=/maps/ivx-maps.img,if=virtio,format=raw,readonly=on", self.line(maps="/maps/ivx-maps.img"))

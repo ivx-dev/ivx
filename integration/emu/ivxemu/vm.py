@@ -233,7 +233,11 @@ class Vm:
             # tone then jumps every two seconds (measured: 10 to 15 in 21 s, 0 this way, also under load).
             a += ["-audiodev", "pa,id=snd0,out.mixing-engine=off,out.latency=60000,in.mixing-engine=off",
                   "-device", "ich9-intel-hda",
-                  "-device", f"{'hda-duplex' if c.mic else 'hda-output'},audiodev=snd0"]
+                  # QEMU before 7 (Ubuntu 22.04 has 6.2) counts what its sound card has sent as bytes/s * ns in 64 bits: past the
+                  # end after 13 h 20 min of one stream, and it stands still. A microphone is listened to without an end, and
+                  # it is the clock of the guest's sound: the car went deaf and mute (31 December 2026). Without its timer
+                  # QEMU does not count so.
+                  "-device", f"{'hda-duplex' if c.mic else 'hda-output'},audiodev=snd0,use-timer=off"]
         elif c.audio == "silent":
             a += ["-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
         a += ["-device", "virtio-serial-pci,id=vser0",

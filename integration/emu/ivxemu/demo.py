@@ -204,6 +204,18 @@ class Guest:
         subprocess.run([*ssh(self.vm.cfg), f"cat > {path} && chmod {mode} {path}"], input=data, check=True)
 
 
+def logged(words, unit):
+    """The guest's command that finds these words since it was switched on: in the journal of a unit, or, since 28 December 2026, in
+    the files of Theia's log service, whose lines begin with their time (UTC)."""
+    return (f"journalctl -b -u {unit} --no-pager | grep -qF '{words}' || "
+            "{ on=$(date -u -d @$(sed -n 's/^btime //p' /proc/stat) +%Y-%m-%dT%H:%M:%S); "
+            f"find {logcopy.SOURCE} -name '*.log' -exec grep -hF '{words}' {{}} + | awk -v on=\"$on\" 'substr($0, 1, 19) >= on {{ f = 1 }} END {{ exit !f }}'; }}")
+
+
+class Late(RuntimeError):
+    """The guest runs, and something of it did not say in time that it is there."""
+
+
 def wait(what, true, seconds, vm):
     end = time.monotonic() + seconds
     while not true():
@@ -211,7 +223,7 @@ def wait(what, true, seconds, vm):
             log = pathlib.Path(vm.cfg.run_dir, "qemu.log").read_text(errors="replace")
             raise RuntimeError(f"the guest ended: {log.strip()[-600:]}")
         if time.monotonic() > end:
-            raise RuntimeError(f"no {what} after {seconds} s")
+            raise Late(f"no {what} after {seconds} s")
         time.sleep(0.5)
 
 
@@ -279,15 +291,13 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
                 reason, faulty = software.why_not(run)
                 return f"{EMPTY.format(reason)} {TELL if faulty else AGAIN}"    # the disk is not marked: the next start lays it on a new one
         ok = lambda command: vm.exec(command, timeout=120)[0] == 0
-        wait("Home", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'home shown'"), 60 * slow, vm)
+        wait("Home", lambda: ok(logged("home shown", "ivx-system-ui")), 60 * slow, vm)
         said("Home is on the screen")
-        wait("radio", lambda: ok("journalctl -b -u theia-supervisor --no-pager | grep -q 'IVI Core knows this plugin now'"),
-             60 * slow, vm)
+        wait("radio", lambda: ok(logged("IVI Core knows this plugin now", "theia-supervisor")), 60 * slow, vm)
         said("the radio is there")
         # An image without her has no such program.
         if ok("command -v nina-car-try"):
-            wait("Nina's window", lambda: ok("journalctl -b -u ivx-system-ui --no-pager | grep -q 'ivx-nina started'"),
-                 60 * slow, vm)
+            wait("Nina's window", lambda: ok(logged("ivx-nina started", "ivx-system-ui")), 60 * slow, vm)
             if cfg.mic:
                 wait("Nina's microphone", lambda: ok(f"{ASK} -do 'mic on'"), 30 * slow, vm)
             if not core_stays(vm, 60 * slow):
@@ -298,6 +308,12 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
             said("Nina is there, and has her key" if ok(f"test -s {KEY}") else
                  "Nina is there. She talks once she has her key: demo key")
         said("Ready.")
+    except Late as e:
+        if fresh:
+            end_guest(run)
+            raise
+        said(f"{e}. It stays on: its disk is one that was in use")     # a person's car is not switched off for a line not found
+        return f"The car runs, but: {e}."
     except BaseException:
         end_guest(run)
         raise
