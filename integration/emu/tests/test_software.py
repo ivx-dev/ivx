@@ -28,7 +28,9 @@ class Software(unittest.TestCase):
             d.mkdir()
         elsewhere = {"local_env": pathlib.Path("/nowhere"), "environ": {"IVXEMU_HOME": str(self.home)}}
         for where, name, what in ((software, "place", lambda *a: place(*a, **elsewhere)), (demo, "RUN", self.run_dir), (demo, "PORT", 2275),
-                                  (demo, "settings", lambda: {})):
+                                  (demo, "settings", lambda: {}),
+                                  # The copy of a guest's logs is a process of its own: it would still write into run/ while that is removed. See test_logcopy.
+                                  (demo.logcopy, "launch", lambda run, port: 0)):
             patch = mock.patch.object(where, name, what)
             patch.start()
             self.addCleanup(patch.stop)
