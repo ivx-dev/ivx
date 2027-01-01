@@ -150,6 +150,17 @@ class Stations(unittest.TestCase):
             self.assertEqual(got["theia.crt"], t.extractfile("theia.crt").read())
         self.assertEqual(1, len(self.fleet.register))
 
+    def test_a_unit_of_this_machines_ca_is_named_as_the_fleets_vault_names_one(self):
+        # A tester's image (-lab-) trusts this machine's CA, and its zone (meta-ivx, ivx-zone) still takes for Theia only a
+        # certificate named as the vault names a unit: this subject and these names, nothing else; read as the zone reads them.
+        ident = self.make("car-3", None, local_ca=True)
+        crt = self.d / "units/car-3/theia.crt"
+        self.assertEqual(f"subject=OU=rig,O=perotheia fleet,CN={ident}",
+                         openssl("x509", "-in", crt, "-noout", "-subject", "-nameopt", "RFC2253").decode().strip())
+        self.assertEqual(f"URI:theia:rig:{ident}, DNS:{ident}, DNS:rig.fleet.theia",
+                         openssl("x509", "-in", crt, "-noout", "-ext", "subjectAltName").decode().splitlines()[1].strip())
+        openssl("verify", "-CAfile", self.d / "pki/ca.crt", crt)
+
     def test_its_update_key_into_the_register(self):
         by, units = station.Station(self.at, self.page), self.d / "units"
         a, b = (openssl("pkey", "-in", key(self.d / k), "-pubout").decode() for k in "ab")

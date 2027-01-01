@@ -91,7 +91,9 @@ def signed(ident, csr, by=None, local_ca=False, pki_dir=pki.PKI_DIR):
     unit for this machine's tests alone, by ivxemu.pki's CA. Neither: none, for a real fleet's server would refuse the unit, and only then."""
     if local_ca:
         station.request(csr, ident)
-        return pki.sign_csr(csr, "rig", ident, dns=("localhost", ident), ips=pki.GUEST_ADDRESSES, pki_dir=pki_dir)
+        # Named as the fleet's vault names a unit (the ground station's vault, issue(), role rig), for an image's zone takes no other:
+        # CN = the unit, O = perotheia fleet, OU = rig, and the names theia:rig:<id>, <id>, rig.fleet.theia alone.
+        return pki.sign_csr(csr, "rig", ident, dns=(ident, "rig.fleet.theia"), pki_dir=pki_dir, subject=f"/CN={ident}/O=perotheia fleet/OU=rig")
     by = by or station.here()
     if not by:
         raise RuntimeError("no station of a fleet here (IVXEMU_STATION): --local-ca makes a unit for this machine's tests, which no fleet knows")

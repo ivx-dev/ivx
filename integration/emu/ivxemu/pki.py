@@ -59,8 +59,8 @@ def ensure_ca(pki_dir=PKI_DIR):
     return crt
 
 
-def sign_csr(csr_pem, role, ident, dns=(), ips=(), days=825, pki_dir=PKI_DIR):
-    """Sign a CSR for role/ident (theia:<role>:<ident>, OU=<role>); returns the cert PEM."""
+def sign_csr(csr_pem, role, ident, dns=(), ips=(), days=825, pki_dir=PKI_DIR, subject=None):
+    """Sign a CSR for role/ident (theia:<role>:<ident>, OU=<role>); returns the cert PEM. subject: another one than /O=ORG/OU=role/CN=ident."""
     ca = ensure_ca(pki_dir)
     san = [f"URI:theia:{role}:{ident}"] + [f"DNS:{d}" for d in dns] + [f"IP:{i}" for i in ips]
     ext = ("basicConstraints=critical,CA:FALSE\n"
@@ -73,7 +73,7 @@ def sign_csr(csr_pem, role, ident, dns=(), ips=(), days=825, pki_dir=PKI_DIR):
         return _openssl("x509", "-req", "-in", f"{t}/csr.pem", "-CA", str(ca),
                         "-CAkey", str(pki_dir / "ca.key"), "-CAcreateserial",
                         "-days", str(days), "-sha256", "-extfile", f"{t}/ext.cnf",
-                        "-subj", f"/O={ORG}/OU={role}/CN={ident}")
+                        "-subj", subject or f"/O={ORG}/OU={role}/CN={ident}")
 
 
 def client_cert(role, cn, pki_dir=PKI_DIR):
