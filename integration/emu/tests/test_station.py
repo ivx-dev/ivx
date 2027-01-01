@@ -251,7 +251,7 @@ class Certified(Stations):
                 s.bind(("127.0.0.1", 0))
                 self.port = s.getsockname()[1]
         (self.d / "conf").write_text(f"Port {self.port}\nListenAddress 127.0.0.1\nHostKey {self.d / host}\nPidFile none\nStrictModes no\nUsePAM no\n"
-                                     f"PasswordAuthentication no\nAuthorizedKeysFile {self.d}/mine.pub\n")
+                                     f"PasswordAuthentication no\nAuthorizedKeysFile {self.d}/mine.pub\n" + getattr(self, "forced", ""))
         self.sshd = subprocess.Popen([SSHD, "-D", "-f", str(self.d / "conf")], stderr=subprocess.DEVNULL)
         self.addCleanup(self.sshd.wait)
         self.addCleanup(self.sshd.terminate)
@@ -276,6 +276,34 @@ class Certified(Stations):
 
     def certify(self, name="car-1", key="mine", **more):
         return unit.certify(name, f"{getpass.getuser()}@127.0.0.1", self.d / key, self.port, self.d / "units", more.pop("by", self.by), pki_dir=self.d / "pki", zone=str(self.zone), **more)
+
+    def unit_says(self, supervisor, com=False, refused=False):
+        """What the unit's own systemctl and pidof answer: a shell of this machine, with those two in front."""
+        b = self.d / "unit-bin"
+        b.mkdir(exist_ok=True)
+        (b / "systemctl").write_text(f"#!/bin/sh\necho {supervisor}\n")
+        (b / "pidof").write_text("#!/bin/sh\n" + ('[ "$1" = com ] && echo 4242\n' if com else "exit 1\n"))
+        for f in b.iterdir():
+            f.chmod(0o755)
+        (self.zone / "device.crt.refused").unlink(missing_ok=True)
+        if refused:
+            (self.zone / "device.crt.refused").write_text("set aside by the zone")
+        self.forced = f'ForceCommand PATH={b}:$PATH; eval "$SSH_ORIGINAL_COMMAND"\n'
+        self.answer("host")
+
+    def test_theia_is_active_only_when_com_runs(self):
+        """The supervisor runs its other services without com when the zone does not take the certificate: active says nothing alone."""
+        self.request()
+        with unittest.mock.patch.object(unit, "SETTLE", 0.3, create=True):
+            self.unit_says("active")
+            self.assertEqual("down: com does not run (theia-supervisor active, 0.3 s after)", self.certify()[1])
+            self.unit_says("active", refused=True)
+            self.assertEqual(f"down: com, for the zone refused its certificate ({self.zone}/device.crt.refused)", self.certify()[1])
+            self.unit_says("failed")
+            self.assertEqual("down: theia-supervisor is failed", self.certify()[1])
+            self.unit_says("active", com=True)
+            self.assertEqual("active", self.certify()[1])       # CONTROL: each time laid again, the fleet asked once
+        self.assertEqual([self.ident], self.fleet.register)
 
     def no(self, words, **more):
         with self.assertRaisesRegex(RuntimeError, words):

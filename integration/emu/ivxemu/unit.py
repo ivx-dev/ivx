@@ -206,12 +206,34 @@ def ssh_keys(name, *files, units=UNITS):
 
 
 ZONE_WAITS = "/usr/lib/systemd/system/ivx-zone-theia-cert.path"      # on the unit: the name of the file that it waits for
+# What Theia is on the unit: the supervisor's state, whether com runs (it alone needs the certificate), whether the zone refused it.
+THEIA_ASKS = "systemctl is-active theia-supervisor; pidof com >/dev/null && echo com-runs; test -e {zone}/device.crt.refused && echo refused; true"
+SETTLE = 90.0       # seconds for com to start once its certificate is laid and the zone has looked at it
 
 
-def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_dir=pki.PKI_DIR, zone="/security-zone/certs"):
+def theia(ask, zone, settle=None):
+    """"active" only when the supervisor is and com runs too; else what is down. ask(command) -> its output. `systemctl is-active
+    theia-supervisor` alone proves nothing: the supervisor runs its other services without com, when the zone refuses the certificate."""
+    settle = SETTLE if settle is None else settle
+    until = time.monotonic() + settle
+    while True:
+        said = ask(THEIA_ASKS.format(zone=zone)).split()
+        supervisor = (said[0] if said else "")[:20] or "not known"
+        if supervisor == "active" and "com-runs" in said:
+            return "active"
+        if "refused" in said:
+            return f"down: com, for the zone refused its certificate ({zone}/device.crt.refused)"
+        if supervisor not in ("active", "activating", "reloading"):
+            return f"down: theia-supervisor is {supervisor}"
+        if time.monotonic() >= until:
+            return f"down: com does not run (theia-supervisor {supervisor}, {settle:g} s after)"
+        time.sleep(1)
+
+
+def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_dir=pki.PKI_DIR, zone="/security-zone/certs", settle=None):
     """The certificate for the key that the unit made for Theia, laid on the unit: its request read over SSH, judged, signed, written back
     whole. Only a request with the code of this unit's pack is signed, and only once. Asked again it lays the same certificate for the
-    same key, when the line was cut, and the fleet is not asked twice. Returns (the host key's fingerprint, what Theia is)."""
+    same key, when the line was cut, and the fleet is not asked twice. Returns (the host key's fingerprint, what Theia is: see theia)."""
     d = units / name
     if (d / "far").exists():
         raise RuntimeError(f"{name} was made with --far: its certificate was in its pack")
@@ -229,7 +251,7 @@ def certify(name, dest, key, port=22, units=UNITS, by=None, local_ca=False, pki_
 
     def answers():
         said = subprocess.run(["ssh-keygen", "-lf", str(hosts)], capture_output=True, text=True, check=True).stdout.split()
-        return said[1], on("systemctl is-active theia-supervisor").stdout.decode(errors="replace").strip()[:20] or "not known"
+        return said[1], theia(lambda command: on(command).stdout.decode(errors="replace"), zone, settle)
     got = on(f"head -c 5000 {zone}/device.csr")
     if got.returncode or not got.stdout:
         # a unit that found its certificate good has removed the request: started again, it has nothing to ask for

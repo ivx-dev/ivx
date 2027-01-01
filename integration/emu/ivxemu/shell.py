@@ -26,7 +26,7 @@ import sys
 import tempfile
 import time
 
-from . import fleet, pki
+from . import fleet, pki, station
 from .places import place
 
 GUESTS = place("IVXEMU_GUESTS", "guests")
@@ -140,22 +140,27 @@ def own_ca(image):
 
 def certify(folder, port, seconds=60, local_ca=False):
     """Theia's certificate for a guest of a fleet, which has started. Asked again, at each start, the same one is laid and the fleet is not
-    asked twice. It raises why there is none: the guest then runs without Theia."""
+    asked twice. It raises why there is none, or what of Theia is down with it: the guest then runs without Theia's com."""
     from . import unit
     units = pathlib.Path(folder) / "unit"
     name, until = called(folder), time.monotonic() + seconds
     d = units / name
     ident, had = (d / "device-id").read_text().strip(), (d / "theia.crt").exists()
+    if not had and not local_ca and station.here() is None:     # nobody to ask: no fleet's register will hold it, so it is not written down
+        raise RuntimeError("no station of a fleet here (IVXEMU_STATION): nobody can certify its key")
     if not had and not local_ca:
         note(ident, name, folder)               # before the fleet is asked: an answer that is lost leaves the unit in its register too
     while True:
         try:
-            unit.certify(name, "root@127.0.0.1", KEY, port, units, local_ca=local_ca)
-            return ident
+            theia = unit.certify(name, "root@127.0.0.1", KEY, port, units, local_ca=local_ca)[1]
+            break
         except RuntimeError as e:
             if not re.search("no request for Theia's key yet|does not answer$", str(e)) or time.monotonic() > until:
                 raise
         time.sleep(1)
+    if theia != "active":
+        raise RuntimeError(f"its certificate is laid, yet Theia is {theia}")
+    return ident
 
 
 def noted():

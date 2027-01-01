@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ivxemu import fleet, pki, shell, unit, vm
+from ivxemu import fleet, pki, shell, station, unit, vm
 
 MiB = 1 << 20
 
@@ -69,8 +69,10 @@ class Shell(unittest.TestCase):
         (run / "unit" / shell.called(run)).mkdir(parents=True)
         (run / "unit" / shell.called(run) / "device-id").write_text("an-id\n")
         for local in (False, True):
-            with self.subTest(local=local), mock.patch.object(unit, "certify") as certify, mock.patch.object(shell, "note") as note:
-                shell.certify(run, 2299, local_ca=local)
+            # --local-ca asks no station: with none named it is not refused (with one, see test_a_guest_of_a_fleet)
+            with self.subTest(local=local), mock.patch.object(unit, "certify", return_value=("SHA256:x", "active")) as certify, \
+                    mock.patch.object(shell, "note") as note, mock.patch.object(station, "here", (lambda: None) if local else object):
+                self.assertEqual("an-id", shell.certify(run, 2299, local_ca=local))
                 self.assertEqual((certify.call_args.kwargs["local_ca"], note.called), (local, not local))
 
     def start(self, image, run, fresh=False):
@@ -127,6 +129,32 @@ class Shell(unittest.TestCase):
         self.assertFalse(shell.KEY.exists())
         self.assertEqual(["-S", "none"], shell.alone())
 
+    def test_no_station_no_register(self):
+        """With no station named nobody is asked: the guest stands in no fleet's register, so it is not written down as if it did."""
+        image, _ = self.image("gpt", "pack", identity="station")
+        run = self.d / "run"
+        self.pack(self.start(image, run))
+
+        def certify(name, dest, key, port, units, local_ca=False):  # as unit.signed says it, with no station
+            raise RuntimeError("no station of a fleet here (IVXEMU_STATION): --local-ca makes a unit for this machine's tests, which no fleet knows")
+        with mock.patch.object(unit, "certify", certify), mock.patch.object(shell.time, "sleep"), mock.patch.object(station, "here", lambda: None):
+            with self.assertRaisesRegex(RuntimeError, "no station of a fleet here"):
+                shell.certify(run, 2299)
+        self.assertEqual(([], []), (shell.noted(), shell.gone()))
+
+    def test_certified_yet_com_down(self):
+        """Its certificate laid, and com does not run: the starter says so, and not that Theia starts."""
+        image, _ = self.image("gpt", "pack", identity="station")
+        run = self.d / "run"
+        self.pack(self.start(image, run))
+
+        def certify(name, dest, key, port, units, local_ca=False):
+            (units / name / "theia.crt").write_text("x")
+            return "SHA256:x", "down: com, for the zone refused its certificate (/security-zone/certs/device.crt.refused)"
+        with mock.patch.object(unit, "certify", certify), mock.patch.object(shell.time, "sleep"), mock.patch.object(station, "here", object):
+            with self.assertRaisesRegex(RuntimeError, "^its certificate is laid, yet Theia is down: com, for the zone refused"):
+                shell.certify(run, 2299)
+
     def test_a_guest_of_a_fleet(self):
         """Its key is made in its zone: nothing of a key in the pack. It is certified as it is there, and is known here until it is revoked."""
         image, _ = self.image("gpt", "pack", identity="station")
@@ -144,7 +172,7 @@ class Shell(unittest.TestCase):
                 raise got
             (units / name / "theia.crt").write_text("x")
             return got
-        with mock.patch.object(unit, "certify", certify), mock.patch.object(shell.time, "sleep"):
+        with mock.patch.object(unit, "certify", certify), mock.patch.object(shell.time, "sleep"), mock.patch.object(station, "here", object):
             self.assertEqual(ident, shell.certify(run, 2299))
             self.assertEqual([("guest-claudia-s-run", "root@127.0.0.1", shell.KEY, 2299, run / "unit")] * 3, asked)
             self.assertEqual([ident], [g["id"] for g in shell.noted()])

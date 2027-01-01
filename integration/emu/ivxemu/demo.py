@@ -270,8 +270,7 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
                 shell.certify(run, cfg.ssh_port, local_ca=cfg.local_ca)
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 said(f"IT STAYS WITHOUT THEIA: {e}")
-                who = "this machine's own CA" if cfg.local_ca else "its fleet's station"
-                return f"The guest runs, and has no Theia and so no application: {who} gave it no certificate. The next start asks again."
+                return "The guest runs, and has no Theia and so no application: the line above says why. The next start asks again."
             finally:
                 if left := shell.gone():
                     said(f"{len(left)} guest(s) whose disk is gone still stand in the fleet's register: python -m ivxemu.shell gone")
