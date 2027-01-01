@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One finished build, kept as a folder of its own: what it is made of, and never a key.
 
-    scripts/archive-build IMAGE [--lock FILE] [--sdk FILE]... [--packages FOLDER]... [--private NAME]... --to DEST [--ssh COMMAND] [--weigh]
+    scripts/archive-build IMAGE [--lock FILE] [--sdk FILE]... [--packages FOLDER]... [--private NAME=WHY]... --to DEST [--ssh COMMAND] [--weigh]
 
 IMAGE is the image's path without its ending, as the build left it (STEM.wic.zst, STEM.manifest, STEM.sources.json beside it). DEST is an rsync
 destination: a folder, or USER@HOST:. The folder there is BOARD-DATE-LOCK: the target, the image's own time, the first 12 of the commit of this
@@ -12,7 +12,7 @@ repository whose lock it was built from. In it:
     lock.json         manifests/sources.lock.json of that commit
     packages/NAME/    the packages that went into bundles: the image's own first bundle, and each --packages folder
     sdk/              each --sdk file
-    PRIVATE           when there is something in it that is not public: the packages by name. Such a folder is copied to no public place.
+    PRIVATE           when there is something in it that is not public: the packages by name, and why. Such a folder is copied to no public place.
     SHA256SUMS        of all the others, and sent last: a folder without it is not finished, and the same command goes on with it
 
 Not in it: shared state, work folders, the private inputs themselves. A build that was not made without keys is refused.
@@ -74,12 +74,15 @@ def contents(image, lock=None, sdk=(), bundles=(), private=()):
         files[f"sdk/{f.name}"] = f
     has = {line.split()[0] for line in beside[".manifest"].read_text().splitlines() if line.strip()} | {
         pathlib.PurePath(name).stem for name in files if name.startswith("packages/") and name.endswith(".rpm")}
+    private = dict(said.partition("=")[::2] for said in private)
+    if silent := sorted(name for name, why in private.items() if not why.strip()):
+        raise ValueError(f"--private NAME=WHY: no reason for {', '.join(silent)}")
     if absent := sorted(set(private) - has):
         raise ValueError(f"--private names what is not in this build: {', '.join(absent)}")
     if record.get("local_content") and not private:
-        raise ValueError("this build took content of its own machine (local_content): name the packages that are not public, --private NAME")
+        raise ValueError("this build took content of its own machine (local_content): name the packages that are not public, --private NAME=WHY")
     if private:
-        files["PRIVATE"] = "Not public. Never copy this folder to a public place. Packages:\n" + "".join(f"{name}\n" for name in sorted(set(private)))
+        files["PRIVATE"] = "Not public. Never copy this folder to a public place. Packages:\n" + "".join(f"{name}: {why.strip()}\n" for name, why in sorted(private.items()))
     return f"{record['target']}-{when[1]}-{record['ivx'][:12]}", files
 
 
@@ -115,7 +118,7 @@ def main(argv=None):
     p.add_argument("--lock", help="the lock file, when this checkout has not the commit")
     p.add_argument("--sdk", action="append", default=[])
     p.add_argument("--packages", action="append", default=[], metavar="FOLDER")
-    p.add_argument("--private", action="append", default=[], metavar="NAME")
+    p.add_argument("--private", action="append", default=[], metavar="NAME=WHY")
     p.add_argument("--to", metavar="DEST")
     p.add_argument("--ssh", help="the ssh command for rsync, with its key and port")
     p.add_argument("--weigh", action="store_true", help="say what would be kept, and send nothing")

@@ -85,7 +85,7 @@ class Archive(unittest.TestCase):
         self.assertEqual((self.to / NAME / "lock.json").read_text(), "older")
 
     def test_what_is_refused(self):
-        for more, why in (({"keyless": False}, "not built without keys"), ({"provisioned": True}, "not built without keys"), ({"local_content": True}, "--private NAME"),
+        for more, why in (({"keyless": False}, "not built without keys"), ({"provisioned": True}, "not built without keys"), ({"local_content": True}, "--private NAME=WHY"),
                           ({"ivx": "main"}, "no commit"), ({"manifest": {"name": f"{STEM}.manifest", "sha256": "0"}}, "not the list")):
             with self.subTest(more=more):
                 self.record(**more)
@@ -99,12 +99,14 @@ class Archive(unittest.TestCase):
 
     def test_what_is_not_public_is_named(self):
         self.record(local_content=True)
-        self.assertIn("not in this build: ivx-other", self.run_it("--weigh", "--private", "ivx-other")[1])
-        code, said = self.run_it("--to", f"{self.to}/", "--private", "ivx-secret")
+        self.assertIn("not in this build: ivx-other", self.run_it("--weigh", "--private", "ivx-other=x")[1])
+        code, said = self.run_it("--to", f"{self.to}/", "--private", "ivx-secret=its repository is private")
         self.assertEqual(code, 0, said)
         text = (self.to / NAME / "PRIVATE").read_text()
         self.assertIn("Never copy", text)
-        self.assertEqual(text.splitlines()[1:], ["ivx-secret"])
+        self.assertEqual(text.splitlines()[1:], ["ivx-secret: its repository is private"])
+        for silent in ("ivx-secret", "ivx-secret= "):
+            self.assertIn("no reason for ivx-secret", self.run_it("--weigh", "--private", silent)[1])
 
     def test_weighing_sends_nothing(self):
         code, said = self.run_it("--weigh")
