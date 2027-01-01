@@ -121,3 +121,88 @@ class TheGpxNameIsText(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+RAIN, WIPER = "Vehicle.Body.Raindetection.Intensity", "Vehicle.Body.Windshield.Front.Wiping.Mode"
+
+
+class FakeCar:
+    """The gateway as the car has it: a value set is held (its term not kept here), a released path holds nothing."""
+
+    def __init__(self):
+        self.held, self.lock = {RAIN: 0, WIPER: "OFF"}, threading.Lock()
+        self.sends = []                  # (values, term_ms) in the order the car took them
+        self.gate = None                 # (predicate, started, go): a send that matches waits for go
+
+    def connected(self):
+        return True
+
+    def set_vss(self, values, term_ms=0):
+        gate = self.gate
+        if gate and gate[0](values, term_ms):
+            self.gate = None
+            gate[1].set()
+            gate[2].wait(5)
+        with self.lock:
+            self.held.update(values)
+            self.sends.append((dict(values), term_ms))
+        return {}
+
+    def release(self, paths):
+        with self.lock:
+            for p in paths:
+                self.held[p] = None
+        return {}
+
+    def request(self, m, timeout=None):
+        if m["op"] == "read":
+            with self.lock:
+                return {"values": dict(self.held)}
+        return {"state": m.get("state")}
+
+
+class MomentsSetTheCarBack(unittest.TestCase):
+    """What the car held before a moment is set again when it goes, however fast the page is clicked, and what the
+    dashboard reads of the car is up to a second old (Dash.tick)."""
+
+    def setUp(self):
+        self.car = FakeCar()
+        self.dash = dash.Dash(self.car, None, keep=False)
+        self.dash.tick()                 # what the car holds, read once: no rain
+
+    def assertAtStart(self):
+        self.dash.tick()
+        self.assertEqual((self.car.held[RAIN], self.car.held[WIPER]), (0, "OFF"))
+
+    def test_on_off_on_off_fast(self):
+        self.dash.moment("rain", True)
+        self.dash.tick()                 # read while it rains
+        self.dash.moment("rain", False)  # the start set back; read again only a second later
+        self.dash.moment("rain", True)
+        self.dash.moment("rain", False)
+        self.assertAtStart()
+
+    def test_two_moments_that_share_the_rain(self):
+        self.dash.moment("rain", True)
+        self.dash.tick()
+        self.dash.moment("rain", False)
+        self.dash.moment("busy", True)
+        self.dash.moment("busy", False)
+        self.assertAtStart()
+
+    def test_a_release_waits_while_a_renewal_runs(self):
+        self.dash.moment("rain", True)
+        self.dash.tick()
+        started, go = threading.Event(), threading.Event()
+        self.car.gate = (lambda values, term: term and values.get(RAIN) == 60, started, go)   # the next renewal
+        renewing = threading.Thread(target=self.dash.tick)
+        renewing.start()
+        self.assertTrue(started.wait(5))
+        off = threading.Thread(target=self.dash.moment, args=("rain", False))
+        off.start()
+        off.join(0.3)                    # the release may not go out while the renewal's value is on its way
+        go.set()
+        renewing.join(5)
+        off.join(5)
+        self.assertEqual(self.car.sends[-1][0].get(RAIN), 0, self.car.sends[-3:])
+        self.assertAtStart()

@@ -203,13 +203,16 @@ class Ways:
 
 
 class Mixer:
-    """The player's gateway: its samples go out with the moments laid over them, and what was sent is kept for the page."""
+    """The player's gateway: its samples go out with the moments laid over them, and what was sent is kept for the page.
+    A sample, a renewal of the moments and a release are merged and sent one at a time, under the one lock: a renewal
+    copied before a release and sent after it would leave the car with a moment's value whose term then runs out."""
 
     def __init__(self, gw, held=dict):
-        self.gw, self.over, self.sent, self.lock = gw, {}, {}, threading.Lock()
+        self.gw, self.over, self.sent, self.lock = gw, {}, {}, threading.RLock()
         self.held = held                 # what the car holds now, before the dashboard's first value of a path
         self.before = {}                 # path -> what the car held before the dashboard's first value of it
         self.released = {}               # path -> until when its return to the start is the dashboard's doing
+        self.set_back = {}               # path -> what its release set again (None: let go)
 
     def set_vss(self, values, term_ms=0):
         wrong = sorted(p for p in values if p not in MAY_SEND)
@@ -218,10 +221,18 @@ class Mixer:
         with self.lock:
             values = {**values, **{p: v for p, v in self.over.items() if p in values}}
             held = self.held() if any(p not in self.before for p in values) else {}
-            for p in values:
-                self.before.setdefault(p, REST.get(p, held.get(p)))
+            now = time.monotonic()
+            for p in values:             # what was read of the car is up to a second old: a path released since was set back
+                was = self.set_back.get(p) if self.released.get(p, 0) > now else held.get(p)
+                self.before.setdefault(p, REST.get(p, was))
             self.sent.update(values)
-        return self.gw.set_vss(values, term_ms)
+            return self.gw.set_vss(values, term_ms)
+
+    def renew(self, term_ms):
+        """The moments sent again, so that their term does not run out while they are on."""
+        with self.lock:
+            if self.over:
+                self.gw.set_vss(dict(self.over), term_ms)
 
     def heard(self, paths, ms=1000):
         return self.gw.heard(paths, ms)
@@ -238,9 +249,10 @@ class Mixer:
                 self.sent.pop(p, None)
                 self.before.pop(p, None)
                 self.released[p] = until
-        if back:
-            self.gw.set_vss(back)
-        return self.gw.release(gone) if gone else {}
+                self.set_back[p] = back.get(p)
+            if back:
+                self.gw.set_vss(back)
+            return self.gw.release(gone) if gone else {}
 
     def ours(self, path, value):
         with self.lock:
@@ -350,9 +362,7 @@ class Dash:
         if not self.up:
             return
         try:
-            over = dict(self.mix.over)
-            if over:
-                self.gw.set_vss(over, TERM_MS)
+            self.mix.renew(TERM_MS)
             held = self.link.read()
         except GatewayDown as e:
             self.said, self.up = str(e), False
@@ -369,10 +379,9 @@ class Dash:
 
     def moment(self, key, on):
         _, values = MOMENTS[key]
-        if on:                           # through the mixer: what the car held before is kept, to be set again
-            self.mix.set_vss(values, TERM_MS)
-        with self.mix.lock:
-            if on:
+        with self.mix.lock:              # one at a time with a sample or a renewal
+            if on:                       # through the mixer: what the car held before is kept, to be set again
+                self.mix.set_vss(values, TERM_MS)
                 self.moments.add(key)
                 self.mix.over.update(values)
             else:
@@ -380,8 +389,7 @@ class Dash:
                 for p in values:
                     if not any(p in MOMENTS[k][1] for k in self.moments):
                         self.mix.over.pop(p, None)
-        if not on:
-            self.mix.release([p for p in values if p not in self.mix.over])
+                self.mix.release([p for p in values if p not in self.mix.over])
 
     def at_start(self):
         """The car as at the start: no moment, no drive, parked."""
