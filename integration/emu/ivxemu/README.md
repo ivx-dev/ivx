@@ -294,3 +294,68 @@ The server is Mender OSS from ground-station's `mender/server/up.sh` at https://
 Regenerate the stubs after changing the proto:
 
     .venv/bin/python -m grpc_tools.protoc -Iivxemu/proto --python_out=. --grpc_python_out=. ivxemu/proto/ivxemu/v1/emulator.proto
+
+## The demo dashboard (`dash.py`)
+
+A page on the laptop beside the car: the car's doors, windows, climate and road as the car
+holds them, moments to set (a cold cabin, rain, a busy road, a door open, a tunnel), and a
+drive along a route (the car's planned route, or a GPX file) on a map.
+
+- **The ride** (`ride.py`): the route resampled at 5 m; a forward-backward velocity
+  profile: a corner's speed from the side acceleration it allows (sqrt(a_lat / curvature)),
+  a forward pass that accelerates no faster than the car can, a backward pass that brakes in
+  time, with the slope where the route has heights; from standing to standing. "max speed"
+  is the cruise speed on a straight.
+- **The map**: Leaflet and leaflet-gpx from `dash-vendor/` (their licences beside them).
+  The tiles come from OpenStreetMap, so OpenStreetMap sees the area the route lies in
+  (the owner's choice).
+- **Its safeguards**: it answers only on 127.0.0.1 and only as 127.0.0.1:PORT or
+  localhost:PORT (a page elsewhere that points its own name there gets 403); a POST's
+  Origin is one of those two; the page runs only its own script (Content-Security-Policy,
+  no frames); it sends only its fixed list of signals and gives every one back at the
+  start; it logs nothing of the route or the car.
+
+### Starting it on a fresh laptop
+
+Linux, Python 3.10 or newer, a browser; nothing to install (Python's own library only).
+The map's tiles need the internet; everything else is between the laptop and the car.
+
+```sh
+git clone https://github.com/ivx-dev/ivx && cd ivx/integration/emu
+python3 -m unittest tests.test_dash tests.test_ride tests.test_drive   # a minute's check: OK
+```
+
+**With the stand-in** (no car: to learn the page, or to show it without a unit).
+Two terminals in `integration/emu`:
+
+```sh
+python3 -m ivxemu.probe_standin --listen 127.0.0.1:7798       # a made-up car
+python3 -m ivxemu.dash --standin 127.0.0.1:7798               # opens http://127.0.0.1:8788/
+```
+
+**With the unit by Wi-Fi, or by cable.** The unit's probe (the `ivx-probe` package) is
+reached by ssh with the probe's own key, which lets that key do nothing but talk to the
+probe. The unit's host key is pinned on the cable's first use; after that Wi-Fi and cable
+are checked against it. Wi-Fi is tried first and the cable second:
+
+```sh
+python3 -m ivxemu.dash --wifi UNIT.local --cable 192.0.2.10 \
+    --key ~/.ssh/ivx-probe --known-hosts ~/.ssh/ivx-probe.known
+```
+
+`UNIT.local` is the unit's name on the Wi-Fi, and `192.0.2.10` stands for its address
+on the laptop's cable. Both, and the key file, come with the unit from whoever set it up:
+never in this repository. Without a link the head line says why ("the car's key is not
+the one pinned for it", "no answer on the cable", ...), says what to do, and the buttons
+stay off.
+
+**Before the probe is on a unit**, a unit's gateway reached through a tunnel on the laptop
+(`--pi-today 127.0.0.1:PORT`, with `--car-tool` for the car's parked, ready or driving word
+and `--route-command` for its planned route) does the same. Whoever keeps that unit sets
+up the tunnel and those two tools.
+
+**Using it**: "Take the car's route" (or "Open a GPX file"), then Play. The car stands
+parked for two seconds at its place, then drives. A second Play at the destination drives
+the way back. After a restart the taken route is gone ("no route yet"): take it again.
+"The car as at the start" stops the drive, ends every moment and gives back every value the
+dashboard changed. End with it, then close the dashboard (Ctrl-C does the same).

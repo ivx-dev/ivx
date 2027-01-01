@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The car's dashboard</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/vendor/leaflet-gpx/gpx.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --base03: #002b36; --base02: #073642; --base01: #586e75; --base00: #657b83;
+  --base0: #839496; --base1: #93a1a1; --base2: #eee8d5;
+  --yellow: #b58900; --orange: #cb4b16; --red: #dc322f; --blue: #268bd2; --cyan: #2aa198; --green: #859900;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base03); color: var(--base1);
+  font: 19px/1.35 system-ui, sans-serif; color-scheme: dark; }
+body { display: flex; flex-direction: column; }
+header { display: flex; align-items: baseline; gap: 24px; padding: 18px 28px 6px; }
+header h1 { margin: 0; font-size: 26px; font-weight: 500; color: var(--base1); }
+#link { font-size: 18px; }
+#link.up::before { content: "●"; color: var(--green); margin-right: 8px; }
+#link.down { color: var(--orange); }
+#link.down::before { content: "●"; color: var(--orange); margin-right: 8px; }
+#said { margin-left: auto; font-size: 17px; color: var(--base1); max-width: 46%; text-align: right; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; padding: 8px 24px 18px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+#drive { flex: 1; min-height: 0; }
+#holds { flex: 1; min-height: 0; }
+section { background: var(--base02); border-radius: 14px; padding: 14px 20px; min-height: 0; display: flex;
+  flex-direction: column; }
+#did { font-size: 18px; color: var(--yellow); min-height: 1.35em; margin: -4px 0 2px; }
+section h2 { margin: 0 0 10px; font-size: 17px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--base1); }
+button { font: inherit; font-size: 17px; color: var(--base1); background: var(--base03); border: 1px solid var(--base01);
+  border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--base1); }
+button.on { border-color: var(--cyan); color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
+.cars button.on { background: var(--base1); border-color: var(--base1); color: var(--base03); box-shadow: none; }
+button.quiet { border-color: transparent; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.big { font-size: 38px; color: var(--base1); font-variant-numeric: tabular-nums; }
+.unit { font-size: 18px; color: var(--base1); margin-left: 6px; }
+#map-box { flex: 1; min-height: 150px; }
+#map { position: absolute; inset: 0; border-radius: 10px; background: var(--base03); }
+#map .leaflet-tile-pane { filter: saturate(.75) brightness(.9); }
+.leaflet-container { font: 14px system-ui, sans-serif; }
+.car-mark { width: 30px; height: 30px; }
+.car-mark svg { width: 30px; height: 30px; filter: drop-shadow(0 0 3px rgba(0,0,0,.7)); }
+#center { position: absolute; right: 10px; bottom: 10px; z-index: 500; font-size: 15px; padding: 5px 11px; }
+#map-box { position: relative; }
+.bar { height: 8px; background: var(--base03); border-radius: 4px; overflow: hidden; margin: 8px 0 4px; }
+.bar > div { height: 100%; background: var(--cyan); width: 0; }
+.muted { color: var(--base1); font-size: 17px; }
+.cars button { min-width: 118px; }
+.cards { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.grp { display: grid; grid-template-columns: 5.2em 1fr; align-items: start; gap: 8px; }
+.grp .g { padding-top: 12px; }
+.grp .g { font-size: 14px; color: var(--base1); text-transform: uppercase; letter-spacing: .05em; }
+.grp .in { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; }
+.card { background: var(--base03); border-radius: 9px; padding: 3px 9px; line-height: 1.25; }
+.card .n { font-size: 14px; color: var(--base1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .v { font-size: 19px; color: var(--base2); font-variant-numeric: tabular-nums; }
+.card { transition: box-shadow .4s, background .4s; }
+
+.card.open .v { color: var(--orange); }
+.card.engaged .v { color: var(--yellow); }
+.moments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.moments button { padding: 10px 14px; font-size: 18px; text-align: left; }
+.card.lit { background: #10434f; box-shadow: inset 0 0 0 2px var(--yellow); }
+.card.lit .v { color: var(--yellow); }
+#start { width: 100%; margin-top: 10px; padding: 12px; border-color: var(--base1); }
+table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--base1); padding: 3px 8px; position: sticky; top: 0; background: var(--base02); }
+td { white-space: nowrap; padding: 3px 8px; border-top: 1px solid var(--base03); color: var(--base2); }
+tr.fresh td:first-child { color: var(--yellow); }
+td.differs { color: var(--orange); }
+.holds { flex: 1; min-height: 0; overflow: auto; scrollbar-color: var(--base01) var(--base02); }
+button:disabled { opacity: .35; cursor: default; }
+#link .why { color: var(--base1); margin-left: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The car</h1>
+  <div id="link" class="down">looking for the car…</div>
+  <div id="said"></div>
+</header>
+<main>
+ <div class="col">
+  <section id="drive">
+    <h2>Drive</h2>
+    <div class="row">
+      <button data-post="route">Take the car's route</button>
+      <label><button id="open-gpx">Open a GPX file</button>
+        <input id="file" type="file" accept=".gpx,.kml" hidden></label>
+      <a id="save" download="route.gpx" href="/api/route.gpx"><button>Save as GPX</button></a>
+    </div>
+    <div id="map-box"><div id="map"></div><button id="center" hidden>follow the car</button></div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="row muted"><span id="where">—</span><span style="margin-left:auto" id="route-name"></span></div>
+    <div class="row">
+      <button data-post="play">▶ Play</button>
+      <button data-post="pause">❚❚ Pause</button>
+      <button data-post="stop">■ Stop</button>
+    </div>
+    <div class="row">
+      <button class="quiet" id="slower">slower</button>
+      <span id="rate" class="big" style="font-size:26px">×1</span>
+      <button class="quiet" id="faster">faster</button>
+      <span style="margin-left:auto; display:flex; gap:8px; align-items:center; white-space:nowrap">
+        <span class="muted">max speed</span>
+        <button class="quiet" id="kmh-down">−</button>
+        <span id="kmh" style="font-size:22px">50 km/h</span>
+        <button class="quiet" id="kmh-up">+</button>
+      </span>
+    </div>
+  </section>
+
+  <section id="moments">
+    <h2>Moments</h2>
+    <div class="moments" id="moment-list"></div>
+    <button id="start" data-post="start">The car as at the start</button>
+  </section>
+ </div>
+ <div class="col">
+  <section id="car">
+    <h2>Car</h2>
+    <div id="did"></div>
+    <div class="row cars">
+      <button data-car="parked">Parked</button>
+      <button data-car="ready">Ready</button>
+      <button data-car="driving">Driving</button>
+      <span style="margin-left:auto" class="big" id="speed">0</span><span class="unit">km/h</span>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+
+
+  <section id="holds">
+    <h2>What the car holds</h2>
+    <div class="holds"><table>
+      <thead><tr><th>Signal</th><th>Sent</th><th>Held</th></tr></thead>
+      <tbody id="hold-rows"></tbody>
+    </table></div>
+  </section>
+ </div>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+let last = null
+
+async function post(what, body) {
+  const r = await fetch("/api/" + what, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})})
+  if (r.ok) show(await r.json())
+}
+
+function shown(v, unit) {
+  if (v === null || v === undefined) return "—"
+  if (unit === "door") return v ? "open" : "shut"
+  if (unit === "on") return v ? "on" : "off"
+  if (typeof v === "boolean") return v ? "yes" : "no"
+  if (typeof v === "number") return (Math.round(v * 10) / 10) + (!unit ? "" : unit === "%" ? "%" : " " + unit)
+  return ({TWO_D: "2D", THREE_D: "3D", NONE: "none"})[v] || String(v).toLowerCase()
+}
+
+function show(s) {
+  last = s
+  const link = $("link")
+  link.className = s.link.up ? "up" : "down"
+  const why = Object.entries(s.link.why || {}).map(([w, t]) => w + ": " + t).join(" · ")
+  const todo = s.link.ways.includes("cable") ? "Is the car's Wi-Fi sign on? Else plug the cable into the laptop."
+    : "Start the car's stand-in."
+  link.innerHTML = s.link.up ? s.link.unit + ", by " + s.link.way
+    : "no " + s.link.unit.replace(/^the /, "") + ". " + todo + (why ? `<span class="why">(${why})</span>` : "")
+  document.querySelectorAll("main button").forEach(b => b.disabled = !s.link.up)
+  document.querySelector('[data-post="route"]').disabled = !s.link.up || !s.route_op
+  document.querySelector('[data-post="route"]').title = s.route_op ? "" : "the car gives no route yet: open a GPX file"
+  const did = (s.did || [])[0]
+  $("did").textContent = did && s.lit.includes(did.path) ? did.words + ", " + did.at : ""
+  $("said").textContent = s.said || ""
+
+  drawMap(s)
+  $("route-name").textContent = s.route.points ? s.route.name : "no route yet"
+  $("save").style.visibility = s.route.points ? "visible" : "hidden"
+  const dr = s.drive
+  const at = dr.at || 0
+  $("bar").style.width = (at * 100) + "%"
+  const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0")
+  $("where").textContent = dr.state === "none" ? (s.route.points ? "ready to play" : "—")
+    : `${dr.state} · ${(dr.m / 1000).toFixed(1)} of ${(dr.total_m / 1000).toFixed(1)} km · ${mmss(dr.t)} of ${mmss(dr.of)}`
+  $("rate").textContent = "×" + s.rate
+  $("kmh").textContent = s.kmh + " km/h"
+
+  document.querySelectorAll("[data-car]").forEach(b => b.classList.toggle("on", b.dataset.car === s.car))
+  $("speed").textContent = Math.round(s.values["Vehicle.Speed"] || 0)
+  const groups = []
+  s.cards.filter(c => c[2] !== "Vehicle.Speed").forEach(([group, short, path, unit]) => {
+    if (!groups.length || groups[groups.length - 1][0] !== group) groups.push([group, []])
+    groups[groups.length - 1][1].push([short, path, unit])
+  })
+  $("cards").innerHTML = groups.map(([group, cards]) => `<div class="grp"><div class="g">${group}</div><div class="in">` +
+    cards.map(([name, path, unit]) => {
+      const v = s.values[path]
+      const lit = s.lit.includes(path) ? " lit" : ""
+      const open = unit === "door" && v || unit === "%" && (path.includes("Window") || path.includes("Sunroof")) && v > 0
+      const cls = lit + (open ? " open" : unit === "on" && v ? " engaged" : "")
+      return `<div class="card${cls}"><div class="n">${name}</div><div class="v">${shown(v, unit)}</div></div>`
+    }).join("") + `</div></div>`).join("")
+  $("moment-list").innerHTML = Object.entries(s.moments).map(([key, m]) =>
+    `<button class="${m.on ? "on" : ""}" data-moment="${key}">${m.name}</button>`).join("")
+
+  $("hold-rows").innerHTML = s.holds.map(r => {
+    const differs = r.sent !== undefined && r.sent !== null && JSON.stringify(r.sent) !== JSON.stringify(r.held)
+    return `<tr class="${r.fresh ? "fresh" : ""}"><td>${r.name}</td><td>${shown(r.sent, r.unit)}</td><td class="${differs ? "differs" : ""}">${shown(r.held, r.unit)}</td></tr>`
+  }).join("")
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button")
+  if (!b) return
+  if (b.dataset.post) post(b.dataset.post)
+  if (b.dataset.car) post("car", {state: b.dataset.car})
+  if (b.dataset.moment) post("moment", {key: b.dataset.moment, on: !last.moments[b.dataset.moment].on})
+  if (b.id === "faster") post("pace", {rate: last.rate * 2})
+  if (b.id === "slower") post("pace", {rate: last.rate / 2})
+  if (b.id === "kmh-up") post("kmh", {kmh: last.kmh + 10})
+  if (b.id === "kmh-down") post("kmh", {kmh: last.kmh - 10})
+})
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]
+  if (f) post("gpx", {text: await f.text(), name: f.name})
+})
+// ---- the map: OpenStreetMap's tiles, the route by leaflet-gpx, the car's marker that glides and that the map follows ----
+const map = L.map("map", {zoomControl: true, attributionControl: true}).setView([0, 0], 2)
+$("open-gpx").addEventListener("click", () => $("file").click())
+new ResizeObserver(() => map.invalidateSize()).observe($("map-box"))
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map)
+let gpx = null, routeV = -1, follow = true, mark = null, glide = null
+const carIcon = L.divIcon({className: "car-mark", iconSize: [30, 30], iconAnchor: [15, 15],
+  html: '<svg viewBox="-15 -15 30 30"><g id="car-turn"><circle r="11" fill="#b58900" stroke="#002b36" stroke-width="2"/>' +
+        '<path d="M0,-8 L5.5,5 L0,2.2 L-5.5,5 Z" fill="#002b36"/></g></svg>'})
+map.on("dragstart", () => { follow = false; $("center").hidden = false })
+$("center").addEventListener("click", () => { follow = true; $("center").hidden = true; if (mark) map.panTo(mark.getLatLng()) })
+
+function drawMap(s) {
+  if (s.route.v !== routeV) {                         // a new route: its GPX, and the view on it
+    routeV = s.route.v
+    if (gpx) { map.removeLayer(gpx); gpx = null }
+    if (s.route.points) {
+      gpx = new L.GPX("/api/route.gpx?v=" + routeV, {async: true,
+        markers: {startIcon: "/vendor/leaflet-gpx/icons/pin-icon-start.png", endIcon: "/vendor/leaflet-gpx/icons/pin-icon-end.png",
+                  shadowUrl: "/vendor/leaflet-gpx/icons/pin-shadow.png", wptIcons: {}, wptTypeIcons: {}, pointMatchers: []},
+        polyline_options: {color: "#268bd2", weight: 5, opacity: .85, lineCap: "round"}})
+        .on("loaded", e => { if (!mark) map.fitBounds(e.target.getBounds(), {padding: [20, 20]}) })
+        .addTo(map)
+    }
+  }
+  const p = s.drive.pos
+  if (!p || p[0] === null || p[0] === undefined || s.drive.state === "none") return
+  const to = L.latLng(p[0], p[1])
+  if (mark && follow && !map.getBounds().pad(-0.3).contains(to)) map.panTo(to, {animate: true, duration: 0.8})
+  if (!mark) { mark = L.marker(to, {icon: carIcon, interactive: false, zIndexOffset: 1000}).addTo(map); map.setView(to, 16) }
+  const from = mark.getLatLng(), t0 = performance.now(), span = 1000
+  if (glide) cancelAnimationFrame(glide)
+  const step = now => {                               // from where it is to the new place within the second
+    const k = Math.min(1, (now - t0) / span)
+    const at = L.latLng(from.lat + (to.lat - from.lat) * k, from.lng + (to.lng - from.lng) * k)
+    mark.setLatLng(at)
+    if (follow && !map.getBounds().pad(-0.3).contains(at)) map.panTo(at, {animate: true, duration: 0.8})
+    if (k < 1) glide = requestAnimationFrame(step)
+  }
+  glide = requestAnimationFrame(step)
+  const turn = document.getElementById("car-turn")
+  if (turn && p[2] !== null && p[2] !== undefined) turn.setAttribute("transform", `rotate(${p[2]})`)
+}
+
+async function tick() {
+  try { const r = await fetch("/api/state"); if (r.ok) show(await r.json()) }
+  catch (e) { $("link").className = "down"; $("link").textContent = "the dashboard itself stopped" }
+  setTimeout(tick, 1000)
+}
+tick()
+</script>
+</body>
+</html>

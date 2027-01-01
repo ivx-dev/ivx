@@ -29,7 +29,7 @@ class FlexGateway:
 
     def __init__(self, port, emit, host="127.0.0.1", path=None, dial=None, restore=True):
         """path: a socket file instead of the port, for a guest of its own. dial: (host, port) of a stand-in that listens
-        itself (its --listen): beside a Databroker on a developer's machine, or on a rig. restore False: what the stand-in
+        itself (its --listen): beside a Databroker on a developer's machine, or on a rig; or a function that connects. restore False: what the stand-in
         provides, echoes and repeats stays as it was started; else it is made to be what this end wants."""
         self.restore = restore
         self.emit = emit                 # emit(source, kind, detail)
@@ -76,10 +76,13 @@ class FlexGateway:
                 s.close()
 
     def _dial(self, to):
+        """to: (host, port), or a function that gives a connected socket or None (the dashboard's ssh, ivxemu.dash)."""
         while not self.closed:
             try:
-                conn = socket.create_connection(to, timeout=2)
+                conn = to() if callable(to) else socket.create_connection(to, timeout=2)
             except OSError:
+                conn = None
+            if conn is None:
                 time.sleep(0.2)
                 continue
             conn.settimeout(None)

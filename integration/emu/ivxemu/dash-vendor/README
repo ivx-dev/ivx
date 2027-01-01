@@ -1,0 +1,2 @@
+leaflet 1.9.4 and leaflet-gpx 2.3.0, from registry.npmjs.org (sha512 checked), BSD-2-Clause: their LICENSE beside them.
+Only the files the dashboard page uses.

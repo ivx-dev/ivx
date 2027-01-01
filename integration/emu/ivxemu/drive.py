@@ -103,13 +103,23 @@ def read_points(path):
         if path.stat().st_size > BIGGEST:
             raise Refused(f"{path.name}: larger than {BIGGEST >> 20} MB")
         data = path.read_bytes()
-        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-            raise Refused(f"{path.name}: has a DOCTYPE, which no track needs")
-        root = ET.fromstring(data)
     except OSError as e:
         raise Refused(f"{path.name}: {e.strerror}") from None
+    return points_of(data, path.name)
+
+
+def points_of(data, label="the file"):
+    """read_points on a file's bytes (or text), in memory: LABEL names it in a refusal."""
+    if isinstance(data, str):
+        data = data.encode()
+    if len(data) > BIGGEST:
+        raise Refused(f"{label}: larger than {BIGGEST >> 20} MB")
+    try:
+        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+            raise Refused(f"{label}: has a DOCTYPE, which no track needs")
+        root = ET.fromstring(data)
     except ET.ParseError as e:
-        raise Refused(f"{path.name}: is no XML: {e}") from None
+        raise Refused(f"{label}: is no XML: {e}") from None
     name = lambda el: el.tag.rsplit("}", 1)[-1]
     points = []
     try:
@@ -132,10 +142,10 @@ def read_points(path):
                 lon, lat = map(float, word.split(",")[:2])
                 points.append(Point(lat, lon))
     except (KeyError, ValueError):
-        raise Refused(f"{path.name}: point {len(points) + 1} is not one: a latitude, a longitude and what it has beside them") from None
+        raise Refused(f"{label}: point {len(points) + 1} is not one: a latitude, a longitude and what it has beside them") from None
     for i, p in enumerate(points, 1):
         if not (abs(p.lat) <= 90 and abs(p.lon) <= 180 and math.isfinite(p.ele or 0)):
-            raise Refused(f"{path.name}: point {i} is not on the earth")
+            raise Refused(f"{label}: point {i} is not on the earth")
     return points
 
 
