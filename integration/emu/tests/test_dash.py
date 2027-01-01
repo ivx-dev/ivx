@@ -206,3 +206,21 @@ class MomentsSetTheCarBack(unittest.TestCase):
         off.join(5)
         self.assertEqual(self.car.sends[-1][0].get(RAIN), 0, self.car.sends[-3:])
         self.assertAtStart()
+
+
+class ALongRoute(unittest.TestCase):
+    """A route of 40,000 points (a long planned route) and the state the page asks for each second: it answers at once,
+    and no longer carries the line, which the page draws from route.gpx (ivx-image, 1 Jan: it answered nothing for
+    minutes, min() being worked out again for every point)."""
+
+    def test_the_state_answers_at_once(self):
+        import time
+        pts = "".join(f'<trkpt lat="{0.5 + i * 1e-5:.6f}" lon="{-20 + (i % 97) * 1e-5:.6f}"/>' for i in range(40000))
+        dsh = dash.Dash(FakeCar(), dash.Ways([]), keep=False)
+        dsh.open_gpx(f"<gpx><trk><trkseg>{pts}</trkseg></trk></gpx>", "a long made-up drive")
+        t0 = time.monotonic()
+        for _ in range(2):
+            s = dsh.state()
+        self.assertLess(time.monotonic() - t0, 1.0)
+        self.assertEqual(s["route"]["points"], 40000)
+        self.assertNotIn("shape", s["route"])

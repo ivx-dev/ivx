@@ -10,7 +10,6 @@ import base64
 import hashlib
 import html
 import json
-import math
 import select
 import shlex
 import signal
@@ -108,15 +107,6 @@ def gpx_text(points, name="the planned route"):
                    + "</trkpt>" for p in points)
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="ivxemu.dash" '
             f'xmlns="http://www.topografix.com/GPX/1/1"><trk><name>{html.escape(name)}</name><trkseg>{rows}</trkseg></trk></gpx>\n')
-
-
-def shape(points):
-    """The line's shape in 0..1 (north up, the same scale both ways)."""
-    lat0 = sum(p.lat for p in points) / len(points)
-    xs = [p.lon * math.cos(math.radians(lat0)) for p in points]
-    ys = [p.lat for p in points]
-    span = max(max(xs) - min(xs), max(ys) - min(ys)) or 1
-    return [[round((x - min(xs)) / span, 4), round(1 - (y - min(ys)) / span, 4)] for x, y in zip(xs, ys)]
 
 
 def what_it_did(path, was, now):
@@ -506,8 +496,7 @@ class Dash:
                 "cards": [[group, short, p, unit] for group, short, _, p, unit, _ in CAR],
                 "lit": [p for p, until in self.lit.items() if until > now], "did": self.did,
                 "moments": {k: {"name": MOMENTS[k][0], "on": k in self.moments} for k in MOMENTS},
-                "route": {"name": self.route_name, "shape": shape(self.route) if self.route else [],
-                          "points": len(self.route or []), "v": self.route_v},
+                "route": {"name": self.route_name, "points": len(self.route or []), "v": self.route_v},   # the line: route.gpx
                 "car_says_place": bool(self.link.place()) if hasattr(self.link, "place") else False,
                 "kmh": self.kmh, "rate": self.rate, "drive": drive, "holds": rows, "said": self.said}
 
