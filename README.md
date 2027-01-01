@@ -127,6 +127,9 @@ come from a branch that is not merged. The Pi 4 image has no build or boot
 qualification. Nothing here flashes media. Recipe downloads, licensing and
 release reproducibility remain separate work.
 
+A finished keyless build is kept elsewhere with [`scripts/archive-build`](scripts/archive-build): the image, its packages and sources,
+the lock, what went into bundles, and the sums last. A build with keys is refused; packages that are not public are named in `PRIVATE`.
+
 ## Updating the workspace
 
 Change a component on its own branch and pass its owner checks. Update the

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""One finished build, kept as a folder of its own: what it is made of, and never a key.
+
+    scripts/archive-build IMAGE [--lock FILE] [--sdk FILE]... [--packages FOLDER]... [--private NAME]... --to DEST [--ssh COMMAND] [--weigh]
+
+IMAGE is the image's path without its ending, as the build left it (STEM.wic.zst, STEM.manifest, STEM.sources.json beside it). DEST is an rsync
+destination: a folder, or USER@HOST:. The folder there is BOARD-DATE-LOCK: the target, the image's own time, the first 12 of the commit of this
+repository whose lock it was built from. In it:
+
+    STEM.*            the image (.wic.zst, .wic.bmap), its packages with their versions (.manifest), its sources (.sources.json), its .spdx.json
+    bzImage-*         the emulator's kernel
+    lock.json         manifests/sources.lock.json of that commit
+    packages/NAME/    the packages that went into bundles: the image's own first bundle, and each --packages folder
+    sdk/              each --sdk file
+    PRIVATE           when there is something in it that is not public: the packages by name. Such a folder is copied to no public place.
+    SHA256SUMS        of all the others, and sent last: a folder without it is not finished, and the same command goes on with it
+
+Not in it: shared state, work folders, the private inputs themselves. A build that was not made without keys is refused.
+"""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ENDS = (".wic.zst", ".wic.bmap", ".manifest", ".sources.json", ".spdx.json")
+NEEDED = (".wic.zst", ".manifest", ".sources.json")
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def packages(folder):
+    """A bundle's folder: its list and its packages, and nothing else that may lie there (a signed artifact is the ground station's)."""
+    found = sorted(f for f in folder.iterdir() if f.is_file() and (f.suffix == ".rpm" or f.name in ("bundle", "manifest")))
+    if not any(f.suffix == ".rpm" for f in found):
+        raise ValueError(f"{folder}: no packages in it")
+    return found
+
+
+def contents(image, lock=None, sdk=(), bundles=(), private=()):
+    """(the folder's name, {name in it: file or text})"""
+    image = pathlib.Path(image)
+    beside = {end: image.with_name(image.name + end) for end in ENDS}
+    if missing := [beside[end].name for end in NEEDED if not beside[end].is_file()]:
+        raise ValueError(f"not a finished build: no {', '.join(missing)}")
+    record = json.loads(beside[".sources.json"].read_text())
+    if record.get("keyless") is not True or record.get("provisioned"):
+        raise ValueError(f"{image.name} was not built without keys: it stays on its machine")
+    if (said := record["manifest"])["sha256"] != digest(beside[".manifest"]) or said["name"] != beside[".manifest"].name:
+        raise ValueError(f"{beside['.manifest'].name} is not the list that the build recorded")
+    when = re.search(r"(?<!\d)(\d{14})(?!\d)", image.name)
+    if not when or not re.fullmatch("[0-9a-f]{40}", str(record.get("ivx"))):
+        raise ValueError(f"{image.name}: no time in its name, or no commit of this repository in its record")
+    files = {f.name: f for f in beside.values() if f.is_file()}
+    if record["target"] == "emu":
+        kernel = image.with_name("bzImage-qemux86-64.bin")
+        if not kernel.exists():
+            raise ValueError(f"no {kernel.name} beside the emulator's image")
+        files[kernel.name] = kernel.resolve()
+    if lock:
+        files["lock.json"] = pathlib.Path(lock)
+    else:
+        files["lock.json"] = subprocess.run(["git", "-C", str(ROOT), "show", f"{record['ivx']}:manifests/sources.lock.json"], check=True, capture_output=True).stdout.decode()
+    first = image.with_name(image.name + ".first-bundle")
+    for folder in [*([first] if first.is_dir() else []), *map(pathlib.Path, bundles)]:
+        name = "first-bundle" if folder == first else folder.name
+        for f in packages(folder):
+            if files.setdefault(f"packages/{name}/{f.name}", f) != f:
+                raise ValueError(f"two folders are called {name}")
+    for f in map(pathlib.Path, sdk):
+        files[f"sdk/{f.name}"] = f
+    has = {line.split()[0] for line in beside[".manifest"].read_text().splitlines() if line.strip()} | {
+        pathlib.PurePath(name).stem for name in files if name.startswith("packages/") and name.endswith(".rpm")}
+    if absent := sorted(set(private) - has):
+        raise ValueError(f"--private names what is not in this build: {', '.join(absent)}")
+    if record.get("local_content") and not private:
+        raise ValueError("this build took content of its own machine (local_content): name the packages that are not public, --private NAME")
+    if private:
+        files["PRIVATE"] = "Not public. Never copy this folder to a public place. Packages:\n" + "".join(f"{name}\n" for name in sorted(set(private)))
+    return f"{record['target']}-{when[1]}-{record['ivx'][:12]}", files
+
+
+def digest(f):
+    h = hashlib.sha256()
+    with open(f, "rb") as opened:
+        for block in iter(lambda: opened.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def lay(at, files):
+    """The folder as links to the files, and its sums; a link, for an image is not to be on this disk twice."""
+    for name, what in files.items():
+        (at / name).parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(what, str):
+            (at / name).write_text(what)
+        else:
+            (at / name).symlink_to(what.resolve(strict=True))
+    (at / "SHA256SUMS").write_text("".join(f"{digest(at / name)}  {name}\n" for name in sorted(files)))
+
+
+def send(root, name, to, ssh=None):
+    """All but the sums, and then the sums: each time only what is not there yet, for nothing there is ever written over."""
+    command = ["rsync", "-rtL", "--chmod=D755,F644", "--ignore-existing", *(["-e", ssh] if ssh else [])]
+    subprocess.run([*command, "--exclude=/*/SHA256SUMS", f"{root}/{name}", to], check=True)
+    subprocess.run([*command, "--include=/*/", "--include=/*/SHA256SUMS", "--exclude=*", f"{root}/{name}", to], check=True)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="archive-build", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("image")
+    p.add_argument("--lock", help="the lock file, when this checkout has not the commit")
+    p.add_argument("--sdk", action="append", default=[])
+    p.add_argument("--packages", action="append", default=[], metavar="FOLDER")
+    p.add_argument("--private", action="append", default=[], metavar="NAME")
+    p.add_argument("--to", metavar="DEST")
+    p.add_argument("--ssh", help="the ssh command for rsync, with its key and port")
+    p.add_argument("--weigh", action="store_true", help="say what would be kept, and send nothing")
+    a = p.parse_args(argv)
+    if not (a.to or a.weigh):
+        p.error("--to DEST or --weigh")
+    try:
+        name, files = contents(a.image, a.lock, a.sdk, a.packages, a.private)
+        size = sum(len(f) if isinstance(f, str) else f.stat().st_size for f in files.values())
+        print(f"{name}: {len(files)} files, {size / 1e6:.0f} MB" + (", with PRIVATE content" if "PRIVATE" in files else ""), flush=True)
+        if a.weigh:
+            return 0
+        with tempfile.TemporaryDirectory() as t:
+            at = pathlib.Path(t) / name
+            at.mkdir()
+            lay(at, files)
+            send(t, name, a.to, a.ssh)
+            print(f"sent what was not there yet, the sums last; its SHA256SUMS is to be: {digest(at / 'SHA256SUMS')}")
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as e:
+        print(f"archive-build: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
