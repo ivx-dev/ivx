@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 
 TOOL = Path(__file__).resolve().parents[1] / "tools/nina_account.py"
 os.environ["PATH"] += ":/usr/sbin:/sbin"
+MARK = Path("/etc/ivx/keyless")      # the tool reads this one file; no variable moves it
+KEYS = "this machine holds no keys (/etc/ivx/keyless): the tool refuses to lay, as test_a_keyless_machine_refuses shows"
 LAYOUT = "label: dos\nstart=2048,size=8192,type=c\nstart=10240,size=20480,type=83\nstart=30720,size=40960,type=83\n"
 
 
@@ -67,6 +69,7 @@ class NinaAccount(unittest.TestCase):
         for name in ("one", "two"):
             self.assertNotIn(name + "/", done.stdout + done.stderr)
 
+    @unittest.skipIf(MARK.exists(), KEYS)
     def test_laid_and_found(self):
         self.assertEqual(self.run_tool("look", self.image).returncode, 0)
         sp.run(["zstd", "-q", self.image], check=True)
@@ -99,6 +102,12 @@ class NinaAccount(unittest.TestCase):
         sp.run(["sfdisk", "-q", self.at / "none"], input="label: dos\nstart=1024,size=512\n", text=True, check=True)
         self.assertNotEqual(self.run_tool("look", self.at / "none").returncode, 0)
 
+    @unittest.skipUnless(MARK.exists(), "a machine without /etc/ivx/keyless: test_refused sees IVX_KEYLESS refused")
+    def test_a_keyless_machine_refuses(self):
+        # Nothing in the environment says it: the machine's own mark alone stops the tool.
+        self.refused("holds no keys", self.lay())
+
+    @unittest.skipIf(MARK.exists(), KEYS)
     def test_refused(self):
         self.refused("no one data partition", self.lay(self.disk("d.wic", label="other")))
         self.refused("not hers alone", self.lay(self.disk("e.wic", nina=())))

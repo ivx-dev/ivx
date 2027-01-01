@@ -17,6 +17,16 @@ import workspace as ws
 
 
 class Image(unittest.TestCase):
+    def setUp(self):
+        # The machine's own mark (/etc/ivx/keyless) is not an input of these tests: a test about a keyless machine says so itself.
+        keyless = patch.object(check_image, "KEYLESS", Path("/nonexistent"))
+        keyless.start()
+        self.addCleanup(keyless.stop)
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("IVX_KEYLESS", None)
+
     def test_emulator_sources_reach_no_other_profile(self):
         local = {"meta-ivx-emu", "meta-mender"}
         for name in ws.PROFILES:
