@@ -83,12 +83,14 @@ def maps_disk(named=""):
     return str(kept.resolve()) if kept.exists() else ""
 
 
-def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, update_client=False, maps="", bundle=""):
+def config(image, run=RUN, headless=False, tcg=False, mic=False, sound=False, update_client=False, maps="", bundle="", no_gl=False, cpus=4):
     # No window of QEMU's own: ours draws the guest's screen. egl-headless keeps the graphics card for the guest all the same.
-    display = "none" if headless else "egl-headless"
+    # no_gl: the processor draws (virtio-vga), as in a headless guest, where the host's virglrenderer refuses the guest's GL.
+    gl = not (headless or no_gl)
+    display = "egl-headless" if gl else "none"
     quiet = {} if owners(run) and not bundle or update_client else {"append": VmConfig.append + QUIET}
     return VmConfig(image=str(image), kernel=str(pathlib.Path(image).parent / "bzImage-qemux86-64.bin"), **quiet,
-                    run_dir=str(run), display=display, window=True, gpu="virtio-vga" if headless else "virtio-vga-gl",
+                    run_dir=str(run), display=display, window=True, gpu="virtio-vga-gl" if gl else "virtio-vga", cpus=cpus,
                     ssh_port=PORT, forwards={}, dial_ports={}, flexgw_port=4199, mic=mic,
                     # Every guest that dials a port finds whoever listens there: each has its gateway's host end in its own
                     # run directory. The owner's has it for its window, which is the car there; without one it goes on as it was,
@@ -604,6 +606,8 @@ def main(argv=None):
     hears.add_argument("--no-mic", action="store_true", help="the owner's guest does not get it")
     s.add_argument("--sound", action="store_true", help="a guest that is not the owner's is heard too")
     s.add_argument("--headless", action="store_true")
+    s.add_argument("--no-gl", action="store_true", help="the window over a guest that the processor draws (virtio-vga), not the host's graphics card: where its virglrenderer refuses the guest's GL")
+    s.add_argument("--cpus", type=int, default=4, metavar="N", help="the guest's processors (4)")
     s.add_argument("--no-logs", action="store_true", help="its logs are not copied to the run directory's logs/ while it runs")
     s.add_argument("--tcg", action="store_true")
     s.add_argument("--local-ca", action="store_true",
@@ -736,7 +740,7 @@ def main(argv=None):
             print("\n".join(words), flush=True)
             cfg = config(image, run=RUN, headless=a.headless, tcg=a.tcg, mic=a.mic or hears, bundle=bundle,
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
-                         maps=maps_disk(a.maps))
+                         maps=maps_disk(a.maps), no_gl=a.no_gl, cpus=a.cpus)
             cfg.logs, cfg.local_ca = not a.no_logs, a.local_ca
             fresh = a.fresh or not bundle
             note = start(cfg, fresh=fresh, empty=a.empty) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)

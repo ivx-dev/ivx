@@ -154,6 +154,34 @@ class Guest(unittest.TestCase):
         self.assertIn(f"-qmp unix:{self.run_dir}/window-qmp.sock,server,nowait", line)
         self.assertNotIn("-vnc", " ".join(vm.Vm(vm.VmConfig(), None).command_line()))       # CONTROL: the rig's guests
 
+    def test_no_gl_the_processor_draws_and_the_window_still_has_the_picture(self):
+        """--no-gl: virtio-vga and no egl-headless, where the host's virglrenderer refuses the guest's GL (Ubuntu 24.04's 1.0.0)."""
+        line = " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=self.run_dir, no_gl=True, cpus=6), None).command_line())
+        self.assertIn("-device virtio-vga,xres=", line)
+        self.assertNotIn("virtio-vga-gl", line)
+        self.assertNotIn("egl-headless", line)
+        self.assertIn("-display none", line)
+        self.assertIn(f"-vnc unix:{self.run_dir}/screen.sock", line)              # the window is drawn all the same
+        self.assertIn("-smp 6 ", line)
+        line = " ".join(vm.Vm(demo.config("/images/x.wic.vmdk", run=self.run_dir), None).command_line())
+        self.assertIn("-device virtio-vga-gl,", line)                              # CONTROL: the default keeps the graphics card
+        self.assertIn("-display egl-headless", line)
+        self.assertIn("-smp 4 ", line)
+
+    def test_no_gl_and_cpus_from_the_command_line(self):
+        seen = {}
+
+        def config(*a, **kw):
+            seen.update(kw)
+            raise RuntimeError("seen enough")
+        with mock.patch.object(demo, "config", config), mock.patch.object(demo, "owners", return_value=False), \
+                mock.patch.object(demo, "running", return_value=False), mock.patch.object(demo, "maps_disk", return_value=""), \
+                mock.patch.object(demo, "wanted", return_value=("/images/x.wic.vmdk", "", "", [])), mock.patch("sys.stderr"), mock.patch("sys.stdout"):
+            demo.main(["start", "--no-gl", "--cpus", "6"])
+            self.assertEqual((True, 6), (seen.get("no_gl"), seen.get("cpus")))
+            demo.main(["start"])
+            self.assertEqual((False, 4), (seen.get("no_gl"), seen.get("cpus")))      # CONTROL: as before
+
     def test_a_window_that_comes_later_knows_how_the_guest_was_started(self):
         self.assertEqual(demo.as_started(self.run_dir).image, "")            # one from before that was written
         cfg = demo.config("/images/x.wic.vmdk", run=self.run_dir, maps="/maps/m.img", sound=True)
