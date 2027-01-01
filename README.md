@@ -118,7 +118,8 @@ made at first boot.
 The builder's own paths come from the environment: `IVX_WORKSPACE`,
 `IVX_BUILD_DIR` (kept across lock changes, so a rebuild is incremental),
 `DL_DIR`, `SSTATE_DIR`, `IVX_SSTATE_MIRRORS` (local sstate directories,
-colon-separated; AGL's public mirror is always used), `IVX_KEYLESS=1`, or the file `/etc/ivx/keyless`, which nothing unsays (this machine holds no account's keys: a build that is told of any is refused; `tools/nina_account.py` lays them in on another machine), `IVX_NINA_PROVISION` (emulator only: a folder with a test account's keys, copied into the image, which then stays on this machine), `IVX_THEIA_DIST`,
+colon-separated; AGL's public mirror is always used), `IVX_KEYLESS=1`, or the file `/etc/ivx/keyless`, which nothing unsays (this machine holds no account's keys: a build that is told of any is refused; `tools/nina_account.py` lays them in on another machine), `IVX_NINA_PROVISION` (emulator only: a folder with a test account's keys, copied into the image, which then stays on this machine), `IVX_THEIA_DIST`, `IVX_FLEET_TRUST` or the file `/etc/ivx/fleet-trust` (the SHA-256, of the DER form, of each CA and release key that the fleets' units trust: an image that
+trusts another CA is then built only with `--lab`, and one with `--lab` only if it trusts none of these; see [the emulator's guide](integration/emu/ivxemu/README.md)),
 `BB_NUMBER_THREADS`, `PARALLEL_MAKE`.
 
 The emulator image can be built on the build machine only: Theia's packages ([record](manifests/theia-emu.json))

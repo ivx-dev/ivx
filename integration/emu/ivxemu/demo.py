@@ -238,6 +238,8 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
     for f in (cfg.image, cfg.kernel):
         if not os.path.exists(f):
             raise RuntimeError(f"not there: {f}")
+    if cfg.local_ca:
+        shell.own_ca(cfg.image)                            # before anything starts
     if cfg.accel == "kvm" and (why := kvm_problem()):
         raise RuntimeError(why)
     with socket.socket() as s:
@@ -265,10 +267,11 @@ def start(cfg, vm=None, said=None, fresh=True, empty=False):
             pki.provision(Guest(vm))
         else:
             try:
-                shell.certify(run, cfg.ssh_port)
+                shell.certify(run, cfg.ssh_port, local_ca=cfg.local_ca)
             except (RuntimeError, OSError, subprocess.SubprocessError) as e:
                 said(f"IT STAYS WITHOUT THEIA: {e}")
-                return "The guest runs, and has no Theia and so no application: its fleet's station gave it no certificate. The next start asks again."
+                who = "this machine's own CA" if cfg.local_ca else "its fleet's station"
+                return f"The guest runs, and has no Theia and so no application: {who} gave it no certificate. The next start asks again."
             finally:
                 if left := shell.gone():
                     said(f"{len(left)} guest(s) whose disk is gone still stand in the fleet's register: python -m ivxemu.shell gone")
@@ -604,6 +607,8 @@ def main(argv=None):
     s.add_argument("--headless", action="store_true")
     s.add_argument("--no-logs", action="store_true", help="its logs are not copied to the run directory's logs/ while it runs")
     s.add_argument("--tcg", action="store_true")
+    s.add_argument("--local-ca", action="store_true",
+                   help="Theia's certificate is signed by this machine's own CA (ivxemu.pki) and no station is asked: for a tester's image (-lab-), which trusts that CA")
     s.add_argument("--update-client", action="store_true",
                    help="a guest that is not the owner's keeps its update client (Mender): one that is to take an update")
     s.add_argument("--maps", default="", metavar="FILE",
@@ -733,7 +738,7 @@ def main(argv=None):
             cfg = config(image, run=RUN, headless=a.headless, tcg=a.tcg, mic=a.mic or hears, bundle=bundle,
                          sound=a.sound or owners() or bool(os.environ.get("PULSE_SINK")), update_client=a.update_client,
                          maps=maps_disk(a.maps))
-            cfg.logs = not a.no_logs
+            cfg.logs, cfg.local_ca = not a.no_logs, a.local_ca
             fresh = a.fresh or not bundle
             note = start(cfg, fresh=fresh, empty=a.empty) if a.headless else open_window(cfg, *["--fresh"] * fresh, *["--full-screen"] * a.full_screen)
             print(note)

@@ -51,6 +51,28 @@ class Shell(unittest.TestCase):
             (self.d / f"{label}.sources.json").write_text(json.dumps({"login": login, **more}))
         return image, raw
 
+    def test_this_machines_own_ca_is_taken_by_an_image_that_trusts_it_alone(self):
+        image = self.d / "x.wic.vmdk"
+        beside = self.d / "x.sources.json"
+        beside.write_text("{}")
+        self.assertRaisesRegex(RuntimeError, "does not say which CA", shell.own_ca, image)
+        beside.write_text(json.dumps({"fleet_ca": "0" * 64}))
+        self.assertRaisesRegex(RuntimeError, "no CA of its own yet", shell.own_ca, image)
+        pki.ensure_ca()
+        self.assertRaisesRegex(RuntimeError, "trusts another CA", shell.own_ca, image)
+        said = subprocess.run(["openssl", "x509", "-in", str(self.d / "pki/ca.crt"), "-noout", "-fingerprint", "-sha256"], capture_output=True, text=True, check=True).stdout
+        beside.write_text(json.dumps({"fleet_ca": said.strip().split("=")[1].replace(":", "").lower()}))
+        shell.own_ca(image)
+
+    def test_a_guest_certified_here_stands_in_no_fleets_list(self):
+        run = self.d / "run"
+        (run / "unit" / shell.called(run)).mkdir(parents=True)
+        (run / "unit" / shell.called(run) / "device-id").write_text("an-id\n")
+        for local in (False, True):
+            with self.subTest(local=local), mock.patch.object(unit, "certify") as certify, mock.patch.object(shell, "note") as note:
+                shell.certify(run, 2299, local_ca=local)
+                self.assertEqual((certify.call_args.kwargs["local_ca"], note.called), (local, not local))
+
     def start(self, image, run, fresh=False):
         """Vm.start up to the moment when QEMU would begin."""
         guest = vm.Vm(vm.VmConfig(image=str(image), run_dir=str(run)), lambda *a: None)
@@ -115,7 +137,7 @@ class Shell(unittest.TestCase):
         self.assertEqual({"device-id", "made", "enrol-code.sha256"}, {p.name for p in d.iterdir()})
         asked, answers = [], [RuntimeError("guest-x does not answer"), RuntimeError("guest-x has no request for Theia's key yet"), ("SHA256:x", "active")]
 
-        def certify(name, dest, key, port, units):
+        def certify(name, dest, key, port, units, local_ca=False):
             asked.append((name, dest, key, port, units))
             got = answers.pop(0)
             if isinstance(got, Exception):

@@ -273,6 +273,34 @@ A real ground station serves only units whose certificate its own vault issued. 
 fleet, which enters the unit into its register (`ivxemu/station.py`). Without them it refuses, but for a unit of this machine's own
 tests: `--local-ca` takes the emulator's CA, which no fleet knows.
 
+#### A tester's machine
+
+An image trusts one CA, and the zone in it refuses every other certificate. A fleet's image is therefore of no use where no station of that
+fleet is, and no tester's machine gets a fleet's or a station's key. Such a machine gets an image of its own: the same recipes, with another
+folder of public files. It trusts nothing of a fleet, no fleet trusts it, and `-lab-` is in its name.
+
+On the tester's machine, in a folder outside every checkout (the private halves stay there, 0600, and go nowhere):
+
+    umask 077; mkdir -p ~/ivx-lab/release && cd ~/ivx-lab
+    (cd IVX/integration/emu && python3 -c "from ivxemu import pki; print(pki.ensure_ca())")      # says where ca.crt is; ca.key stays beside it
+    for k in release spare; do
+        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out $k.key
+        openssl pkey -in $k.key -pubout -out release/$k.pem
+    done
+    cp THE-CA.CRT fleet-ca.crt && sha256sum fleet-ca.crt release/release.pem release/spare.pem
+
+Those three files go to who builds, with their sums. There they are a folder of their own, `IVX_FLEET_TRUST_DIR` in the settings of the file
+that `IVX_PRIVATE_LAYERS` names, and the image is built with `scripts/build-image emu --build --lab`. That refuses a file that a fleet uses
+(what the fleets trust is in `/etc/ivx/fleet-trust` or `IVX_FLEET_TRUST`), and without `--lab` it refuses a CA that is no fleet's.
+
+Back on the tester's machine, with the image, its `.sources.json`, its `.manifest` and the kernel in one folder:
+
+    integration/emu/demo start --fresh --image FOLDER/IMAGE.wic.vmdk --local-ca
+
+`--local-ca` signs with this machine's CA and asks no station. It is never taken by itself, and it refuses an image that trusts another CA.
+What is to be installed in such a guest is signed with `release.key` of that folder. Each further machine gets its own image in this way; with
+what was built before, only the trust package and the image's last steps are made anew.
+
 One unit that nobody can reach at its first start is made by its name with `--far`: its key for Theia is made here and goes in its pack
 with the certificate, and the unit notes where the key came from.
 A pack waits in `IVXEMU_UNITS` (default `units/`, 0700) until

@@ -95,6 +95,8 @@ class VmConfig:
     maps: str = ""
     # The bundle that demo.start lays on the disk at its first start (ivxemu.software), its .mender. "": the image has its application.
     bundle: str = ""
+    # An image of a zone that makes Theia's key: its certificate is signed by this machine's own CA (ivxemu.pki), when asked for alone.
+    local_ca: bool = False
     # A picture for ivxemu.window: RFB (VNC) on a socket file of the run directory, on no port, and a second monitor, so that the
     # window and the commands (demo dial, demo stop) do not wait for each other: a monitor talks with one at a time.
     window: bool = False

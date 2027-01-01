@@ -14,11 +14,13 @@ Such a unit stands in the fleet's register until it is revoked, and a deleted di
     python -m ivxemu.shell gone                 # the guests in the fleet's register that no disk has any more: to be revoked there
     python -m ivxemu.shell revoked ID...        # that was done
 """
+import hashlib
 import json
 import os
 import pathlib
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -123,7 +125,20 @@ def give(disk, folder, station=False):
     unit.forget(name, units)
 
 
-def certify(folder, port, seconds=60):
+def own_ca(image):
+    """Raises unless this image trusts the CA of this machine (ivxemu.pki), by what its build left beside it: an image of a fleet trusts
+    its fleet's alone, and would refuse the certificate."""
+    trusts, crt = said(image, "fleet_ca"), pki.PKI_DIR / "ca.crt"
+    if not trusts:
+        raise RuntimeError("--local-ca: the .sources.json beside this image does not say which CA it trusts (fleet_ca)")
+    if not crt.exists():
+        raise RuntimeError(f"--local-ca: this machine has no CA of its own yet ({crt})")
+    if hashlib.sha256(ssl.PEM_cert_to_DER_cert(crt.read_text().strip())).hexdigest() != trusts:
+        raise RuntimeError("--local-ca: this image trusts another CA than this machine's own, and would refuse its certificate. An image "
+                           "for this machine is built with its ca.crt (ivxemu/README.md, a tester's machine)")
+
+
+def certify(folder, port, seconds=60, local_ca=False):
     """Theia's certificate for a guest of a fleet, which has started. Asked again, at each start, the same one is laid and the fleet is not
     asked twice. It raises why there is none: the guest then runs without Theia."""
     from . import unit
@@ -131,11 +146,11 @@ def certify(folder, port, seconds=60):
     name, until = called(folder), time.monotonic() + seconds
     d = units / name
     ident, had = (d / "device-id").read_text().strip(), (d / "theia.crt").exists()
-    if not had:
+    if not had and not local_ca:
         note(ident, name, folder)               # before the fleet is asked: an answer that is lost leaves the unit in its register too
     while True:
         try:
-            unit.certify(name, "root@127.0.0.1", KEY, port, units)
+            unit.certify(name, "root@127.0.0.1", KEY, port, units, local_ca=local_ca)
             return ident
         except RuntimeError as e:
             if not re.search("no request for Theia's key yet|does not answer$", str(e)) or time.monotonic() > until:

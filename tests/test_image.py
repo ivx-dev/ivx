@@ -1,4 +1,6 @@
 import hashlib
+import base64
+import hashlib
 import json
 import os
 import subprocess as sp
@@ -21,11 +23,15 @@ class Image(unittest.TestCase):
         # The machine's own mark (/etc/ivx/keyless) is not an input of these tests: a test about a keyless machine says so itself.
         keyless = patch.object(check_image, "KEYLESS", Path("/nonexistent"))
         keyless.start()
+        known = patch.object(check_image, "FLEET_TRUST", Path("/nonexistent"))        # nor what it knows of fleets
+        known.start()
+        self.addCleanup(known.stop)
         self.addCleanup(keyless.stop)
         env = patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("IVX_KEYLESS", None)
+        os.environ.pop("IVX_FLEET_TRUST", None)
 
     def test_emulator_sources_reach_no_other_profile(self):
         local = {"meta-ivx-emu", "meta-mender"}
@@ -104,7 +110,7 @@ class Image(unittest.TestCase):
             self.assertIn(f'SRCREV:pn-theia-node = "{"t" * 40}"\n', text)
         self.assertNotIn("ivx-emu.inc", pi4)
 
-    def build(self, tmp, during=None, unfit=(), development=False):
+    def build(self, tmp, during=None, unfit=(), development=False, lab=False, called="i-1"):
         """A build with a stand-in for BitBake; returns what it would leave beside the image."""
         work = Path(tmp)
         src, layers = work / "lock/src", work / "lock/agl-tree"
@@ -127,17 +133,17 @@ class Image(unittest.TestCase):
                 (out / "conf" / name).write_text(name)
             deploy = out / "tmp/deploy/images/m"
             deploy.mkdir(parents=True)
-            (deploy / "i-1.manifest").write_text("package 1")
+            (deploy / f"{called}.manifest").write_text("package 1")
             if during:
                 during(src)
 
-        options = SimpleNamespace(recipe=None, sdk=False, development=development)
+        options = SimpleNamespace(recipe=None, sdk=False, development=development, lab=lab)
         real = sp.run
         with patch.dict(os.environ, {"IVX_BUILD_DIR": str(out)}), patch.object(
                 check_image.product_check, "built", return_value=list(unfit)), patch.object(
                 check_image.sp, "run", side_effect=lambda c, **k: bitbake(c, **k) if c[0] == "bash" else real(c, **k)):
             check_image.build(src, "pi4", options, profile, projects, layers, ws.verify, lock, "a" * 40)
-        return ws.read_json(out / "tmp/deploy/images/m/i-1.sources.json"), lock
+        return ws.read_json(out / f"tmp/deploy/images/m/{called}.sources.json"), lock
 
     def test_private_plugins(self):
         """A plugin of a repository that is not public: clean, at its commit, and that on its main."""
@@ -181,6 +187,73 @@ class Image(unittest.TestCase):
             sha = git("rev-parse", "HEAD")
             with self.assertRaisesRegex(ValueError, "not on its main"):
                 build("unlanded")
+
+    def trust(self, folder, ca, release="r", spare="s"):
+        """A folder of public files that stand for a CA and two release keys; returns what is known of them by their SHA-256."""
+        (folder / "release").mkdir(parents=True)
+        said = {}
+        for name, kind, text in (("fleet-ca.crt", "CERTIFICATE", ca), ("release/release.pem", "PUBLIC KEY", release), ("release/spare.pem", "PUBLIC KEY", spare)):
+            (folder / name).write_text(f"-----BEGIN {kind}-----\n{base64.b64encode(text.encode()).decode()}\n-----END {kind}-----\n")
+            said[name] = hashlib.sha256(text.encode()).hexdigest()
+        return {"a": {"path": "/x", "sha": "0", "settings": {"IVX_FLEET_TRUST_DIR": str(folder)}}}, said
+
+    def test_a_testers_image_trusts_nothing_of_a_fleet(self):
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ours, known = self.trust(d / "ours", "our CA", "our key", "our spare")
+            own, _ = self.trust(d / "own", "the tester's CA", "the tester's key", "the tester's spare")
+            half, _ = self.trust(d / "half", "the tester's CA", "the tester's key", "our spare")
+            fleets = " ".join(known.values())
+            self.assertEqual(check_image.trusted(ours), known)
+            self.assertEqual(check_image.trusted({}), {})
+            for private, lab, fleet, refused in ((own, True, fleets, None), (ours, False, fleets, None), ({}, False, fleets, None), (own, False, "", None),
+                                                 (own, False, fleets, "built with --lab"), (ours, True, fleets, "a fleet's own"), (half, True, fleets, "release/spare.pem is a fleet's own"),
+                                                 (own, True, "", "does not know"), ({}, True, fleets, "no IVX_FLEET_TRUST_DIR"), (own, True, "abc", "not a SHA-256")):
+                with self.subTest(private=private, lab=lab, fleet=fleet), patch.dict(os.environ, {"IVX_FLEET_TRUST": fleet}):
+                    if refused:
+                        self.assertRaisesRegex(ValueError, refused, check_image.whose, check_image.trusted(private), lab)
+                    else:
+                        check_image.whose(check_image.trusted(private), lab)
+            (d / "known").write_text(fleets + "\n")
+            with patch.object(check_image, "FLEET_TRUST", d / "known"), patch.dict(os.environ, {"IVX_FLEET_TRUST": ""}):    # the environment cannot unsay it
+                self.assertRaisesRegex(ValueError, "a fleet's own", check_image.whose, check_image.trusted(ours), True)
+            self.assertRaisesRegex(ValueError, "named twice", check_image.trusted, {"a": own["a"], "b": ours["a"]})
+            (d / "own/fleet-ca.crt").write_text("nothing")
+            self.assertRaisesRegex(ValueError, "not one certificate", check_image.trusted, own)
+
+    def test_a_testers_image_says_so_in_its_name(self):
+        with TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            repo = d / "plugin"
+            repo.mkdir()
+            ws.git(repo, "init", "-q")
+            ws.git(repo, "-c", "user.name=IVX", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "one")
+            ws.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            own, said = self.trust(d / "own", "the tester's CA")
+            _, known = self.trust(d / "ours", "our CA", "our key", "our spare")
+            own["a"] |= {"path": str(repo), "sha": ws.git(repo, "rev-parse", "HEAD"), "install": ""}
+            (d / "private.json").write_text(json.dumps(own))
+            real = check_image.build
+
+            def with_hmi(src, target, options, profile, projects, layers, verify, lock, workspace):
+                return real(src, target, options, profile, projects, layers, verify, {**lock, "ivx-hmi": {"sha": "b" * 40}}, workspace)
+
+            def build(at, **more):
+                (d / at).mkdir()
+                with patch.dict(os.environ, {"IVX_PRIVATE_LAYERS": str(d / "private.json"), "IVX_FLEET_TRUST": " ".join(known.values())}), patch.object(check_image, "build", with_hmi):
+                    return self.build(d / at, **more)[0]
+            record = build("lab", lab=True, called="i-lab-1")
+            self.assertEqual((record["lab"], record["fleet_ca"]), (True, said["fleet-ca.crt"]))
+            self.assertIn('IMAGE_VERSION_SUFFIX:prepend = "-lab"\n', (d / "lab/build-pi4/ivx-local.conf").read_text())
+            self.assertRaisesRegex(ValueError, "does not say", build, "unsaid", lab=True, called="i-1")
+            self.assertFalse(list((d / "unsaid").rglob("*.sources.json")))
+            self.assertRaisesRegex(ValueError, "built with --lab", build, "foreign")
+        with TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "is not one"):
+            self.build(tmp, called="i-lab-1")
+        with TemporaryDirectory() as tmp:
+            record, _ = self.build(tmp)
+            self.assertEqual((record["lab"], record["fleet_ca"]), (False, None))
+            self.assertNotIn("-lab", (Path(tmp) / "build-pi4/ivx-local.conf").read_text())
 
     def test_a_board_on_the_bench(self):
         """IVX_BENCH=1: the emulator's layer, Theia and the update client on a board; not on any other build of it."""

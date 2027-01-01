@@ -1,6 +1,7 @@
 """Static checks stay separate from an explicit candidate image build."""
 from datetime import datetime, timezone
 from pathlib import Path
+import base64
 import hashlib
 import json
 import os
@@ -125,6 +126,44 @@ def keyless(private):
         raise ValueError("this machine builds without keys, and is told of some: " + ", ".join(sorted(said)))
 
 
+FLEET_TRUST = Path("/etc/ivx/fleet-trust")
+TRUSTED = (("fleet-ca.crt", "CERTIFICATE"), ("release/release.pem", "PUBLIC KEY"), ("release/spare.pem", "PUBLIC KEY"))
+
+
+def trusted(private):
+    """What units of this image will trust, from IVX_FLEET_TRUST_DIR of the private settings: {file: the SHA-256 of its one certificate or public
+    key, DER}; {}: no folder is named."""
+    folders = {value for p in private.values() for key, value in p.get("settings", {}).items() if key.split(":")[0] == "IVX_FLEET_TRUST_DIR"}
+    if len(folders) > 1:
+        raise ValueError("IVX_FLEET_TRUST_DIR is named twice, and not the same: an image is of one fleet")
+    said = {}
+    for folder in folders:
+        for name, kind in TRUSTED:
+            body = re.findall(f"-----BEGIN {kind}-----(.*?)-----END {kind}-----", (Path(folder) / name).read_text(), re.S)
+            if len(body) != 1:
+                raise ValueError(f"{name} of IVX_FLEET_TRUST_DIR is not one {kind.lower()}")
+            said[name] = hashlib.sha256(base64.b64decode(body[0])).hexdigest()
+    return said
+
+
+def whose(trust, lab):
+    """An image for a tester's machine (--lab) trusts nothing of a fleet, and an image with a foreign CA is called so. What the fleets'
+    units trust is named by the building machine, by its SHA-256 as above: in the file /etc/ivx/fleet-trust and in IVX_FLEET_TRUST; both count."""
+    named = (FLEET_TRUST.read_text() if FLEET_TRUST.exists() else "") + " " + os.environ.get("IVX_FLEET_TRUST", "")
+    fleets = {word.lower().replace(":", "") for word in named.split()}
+    if bad := sorted(word for word in fleets if not re.fullmatch("[0-9a-f]{64}", word)):
+        raise ValueError(f"not a SHA-256 among what the fleets trust: {', '.join(bad)}")
+    if lab:
+        if not trust:
+            raise ValueError("--lab: no IVX_FLEET_TRUST_DIR names the tester's own CA")
+        if not fleets:
+            raise ValueError("--lab: this machine does not know what the fleets trust (/etc/ivx/fleet-trust or IVX_FLEET_TRUST), so it cannot tell that this CA is none of theirs")
+        if same := [name for name, digest in trust.items() if digest in fleets]:
+            raise ValueError(f"--lab: {', '.join(same)} is a fleet's own, and a tester's image must not trust it")
+    elif trust and fleets and trust["fleet-ca.crt"] not in fleets:
+        raise ValueError("the CA named is no fleet's: such an image is built with --lab, and has that in its name")
+
+
 def image(src, target, options, checkout, verify, lock, workspace):
     profile, projects = plan(src, target)
     print(json.dumps(profile, indent=2), flush=True)
@@ -159,6 +198,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     # local_content}}. Each is a checkout with its own layer in yocto/, clean and at just that commit. The file is not in this repository.
     private = json.loads(Path(os.environ["IVX_PRIVATE_LAYERS"]).read_text()) if os.environ.get("IVX_PRIVATE_LAYERS") else {}
     keyless(private)
+    trust, lab = trusted(private), getattr(options, "lab", False)
+    whose(trust, lab)
     paths += [Path(p["path"]) / "yocto" for p in private.values()]
 
     def check():
@@ -186,6 +227,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         lines += "".join(f'SRCREV_own:pn-{recipe} = "{p["sha"]}"\n' for recipe in p.get("recipes", []))
         lines += "".join(f'{key} = "{value}"\n' for key, value in p.get("settings", {}).items())
         lines += f'IMAGE_INSTALL:append = " {p["install"]}"\n'
+    if lab:
+        lines += 'IMAGE_VERSION_SUFFIX:prepend = "-lab"\n'
     if private:
         lines += f'SRCREV_hmi = "{lock["ivx-hmi"]["sha"]}"\n'
     local.write_text(lines)
@@ -218,6 +261,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
         "login": "pack" if theia and (src / "meta-ivx-emu/recipes-ivx/ivx-unit/files/10-ivx-login.conf").exists() else "open",
         # "station": Theia's key is made in the unit's security zone and a station of its fleet has it certified; else a tool brings it. ivxemu reads it.
         "identity": "station" if theia and (src / "meta-ivx-emu/scripts/com-zone-env.py").exists() else "tool",
+        # Whose unit it will be: the SHA-256 of the CA certificate that it trusts; lab: no fleet's, a tester's own (--lab). ivxemu reads it.
+        "fleet_ca": trust.get("fleet-ca.crt"), "lab": lab,
         # A test account's keys are in this image (meta-ivx-emu): it stays on the machine that built it.
         "keyless": is_keyless(),
         "provisioned": bool(theia) and bool(os.environ.get("IVX_NINA_PROVISION")),
@@ -233,6 +278,8 @@ def build(src, target, options, profile, projects, layers, verify, lock, workspa
     # The run after an interrupted one can call itself good and leave an image without its list of packages (seen on
     # 25 December 2026): then the newest list is another image's.
     stem = newest.name[:-len(suffix)]
+    if not options.sdk and ("-lab-" in stem) != lab:
+        raise ValueError(f"{stem}: its name {'does not say' if lab else 'says'} that it is a tester's image, and it {'is' if lab else 'is not'} one")
     link = next((f.name[:-len(suffix)] for f in deploy.glob(f"*{suffix}") if f.is_symlink() and f.resolve() == newest.resolve()), None)
     others = sorted(f.resolve().name for f in deploy.glob(f"{link}.*") if link and f.is_symlink() and f.exists()
                     and not f.resolve().name.startswith(stem + ".") and f.stat().st_mtime > newest.stat().st_mtime)

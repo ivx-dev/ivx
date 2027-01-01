@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ivxemu import demo, software  # noqa: E402
+from ivxemu import demo, software, vm  # noqa: E402
 from ivxemu.places import place  # noqa: E402
 
 OLD, HELD, NEW = "20261226094737", "20261226101427", "20261226150000"
@@ -214,6 +214,18 @@ class Software(unittest.TestCase):
             self.assertEqual("has no Theia" in said, why is not None)
             self.assertEqual(any("IT STAYS WITHOUT THEIA: no station of a fleet here" in x for x in self.told), why is not None)
             self.assertEqual(any("1 guest(s) whose disk is gone" in x for x in self.told), fleet)
+
+    def test_this_machines_ca_is_asked_for_and_never_a_way_out(self):
+        """Without --local-ca no certificate of this machine's is asked for, also where no station is; with it, an image of another CA does not start."""
+        cfg = vm.VmConfig(image=__file__, kernel=__file__, run_dir=str(self.run_dir / "other"), local_ca=True)
+        guest = mock.Mock()
+        with mock.patch.object(demo.shell, "own_ca", side_effect=RuntimeError("trusts another CA")), self.assertRaisesRegex(RuntimeError, "trusts another CA"):
+            demo.start(cfg, guest, lambda text: None)
+        guest.start.assert_not_called()
+        with mock.patch.object(demo.shell, "of_a_fleet", return_value=True), mock.patch.object(demo.shell, "gone", return_value=[]), \
+                mock.patch.object(demo.shell, "certify", side_effect=RuntimeError("no station of a fleet here")) as certify:
+            self.fails()
+        self.assertEqual([c.kwargs for c in certify.call_args_list], [{"local_ca": False}])
 
     def test_a_failed_laying_that_left_nothing_goes_on_empty(self):
         said, waited, ended = self.fails()
