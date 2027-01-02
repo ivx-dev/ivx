@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1] / "config/platforms"
 FOLDERS = sorted(p for p in ROOT.iterdir() if p.is_dir())
 WORDS = {"nina.env": r"NINA_MIC_ARGS=-audio (respeaker|pipewire)( -mic-floor -[0-9]+(\.[0-9]+)? -barge-margin [0-9]+(\.[0-9]+)? -array-state /run/ivx/respeaker\.json)?",
          "respeaker.env": r"AGCONOFF=0|AGCGAIN=[0-9]+(\.[0-9]+)?",
-         "android-auto.env": r"IVX_AA_(DECODER|CONVERT|VIDEO|MARGINS)=\S+", "board": r"(HEADPHONE_SOCKET|BLUETOOTH)=on"}
+         "android-auto.env": r"IVX_AA_(DECODER|CONVERT|VIDEO|MARGINS)=\S+", "board": r"(HEADPHONE_SOCKET|BLUETOOTH)=on|BLUETOOTH_LINK=(mini|115200|230400|460800|921600|1500000|3000000)"}
 
 
 class Platforms(unittest.TestCase):
