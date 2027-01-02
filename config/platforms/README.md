@@ -6,7 +6,7 @@ One folder for each kind of board, named PROCESSOR-BOARD-IVX. The build makes th
 | File | What it sets |
 |---|---|
 | `platform.json` | `device_type`: the only cars that take it, in Mender's words; `version`: goes up with every change in the folder |
-| `PROCESSOR-BOARD-IVX.conf` | what the board does, by name: `HEADPHONE_SOCKET=on`; `BLUETOOTH=on`, said once, and a person's "off" stays |
+| `PROCESSOR-BOARD-IVX.conf` | what the board does, by name: `HEADPHONE_SOCKET=on`; `BLUETOOTH=on`, said once, and a person's "off" stays; `BLUETOOTH_LINK=921600` (a speed) or `mini` (the small port): a Raspberry Pi's wire to its Bluetooth chip |
 | `audio.conf` | the sound, a file for WirePlumber |
 | `nina.env` | Nina's microphone: `NINA_MIC_ARGS`; with an array her levels for it, hers only while `respeaker.env`'s values hold (`-array-state`) |
 | `respeaker.env` | the ReSpeaker array's values, which ivx-audiod sets and reads back: `AGCONOFF=0` and `AGCGAIN`, both (the rule that gives ivx-audiod the array is in its own package) |
