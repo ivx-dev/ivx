@@ -52,7 +52,7 @@ writer, or a token that sets outside its owner's domains, fails here and before 
 own runs `check_addresses.py` over that repository; its exact list of signals stays there. What a plugin shares with others is declared here only and imported everywhere: the
 messages in [`ivx_plugin.art`](manifests/ivx_plugin.art), IVI Core's node in [`ivi_core.art`](manifests/ivi_core.art)
 Nina's in [`nina_port.art`](manifests/nina_port.art), her own cards' in
-[`nina_agenda.art`](manifests/nina_agenda.art), [`nina_narration.art`](manifests/nina_narration.art) and [`nina_timers.art`](manifests/nina_timers.art), and what the Vehicle Observer answers to plugins in
+[`nina_agenda.art`](manifests/nina_agenda.art), [`nina_narration.art`](manifests/nina_narration.art), [`nina_routines.art`](manifests/nina_routines.art) and [`nina_timers.art`](manifests/nina_timers.art), and what the Vehicle Observer answers to plugins in
 [`vehicle_observer.art`](manifests/vehicle_observer.art). A change is made here first. The check refuses a file that
 declares a message, interface or node in one of these packages and differs by a byte; it skips files that Git ignores,
 so name the directory a build fetched them to as one more argument. Before ivx-hmi's pin moves, run it on a checkout:

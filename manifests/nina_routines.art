@@ -1,0 +1,62 @@
+// Her routines on the car's screen (the owner, 29 December 2026): what she does by herself when its moment comes, as the
+// person asked for it. A plugin to IVI Core whose node is served by Nina's core, in her process. It has no process of its
+// own. The ledger's id 14 (ivx manifests/addresses.yaml, routines).
+//
+// A routine is made and changed by voice. A press turns one on or off or forgets it, as on Nina Live's card; her own rules
+// answer it as they answer the same words.
+package system.nina_routines
+
+import system.ivx_plugin.*
+
+message Routine {
+    string id [max_size:64]             // what a press names it by
+    string name [max_size:64]
+    string when [max_size:96]           // its moment and its test, in words: "at 07:30, weekdays"
+    string what [max_size:160]          // what it does, in words
+    bool on
+    uint64 last                         // Unix s, when it last started; 0: never
+}
+message RoutinesState {
+    PluginStamp stamp
+    repeated Routine routines [max_count:12]
+    uint32 more                         // that she keeps beyond these
+}
+message RoutinesNow { }
+
+enum RoutinePress {
+    ROUTINE_PRESS_UNKNOWN = 0
+    ROUTINE_ON = 1
+    ROUTINE_OFF = 2
+    ROUTINE_FORGET = 3
+}
+message RoutinePressed {
+    string id [max_size:64]
+    RoutinePress press
+}
+message RoutineAnswer {
+    bool done
+    string why [max_size:160]           // not done: her own words for it
+}
+
+interface clientServer RoutinesControl {
+    operation Now(in request: RoutinesNow) returns RoutinesState
+    operation Press(in request: RoutinePressed) returns RoutineAnswer      // what came of it is told as the state
+}
+interface senderReceiver RoutinesEvents { data RoutinesState routines_state }
+
+node atomic RoutinesPlugin {                // in Nina's process
+    tipc type=0xd0495301 instance=14
+    reporting = true
+    ports {
+        server control provides RoutinesControl
+        sender events provides RoutinesEvents
+    }
+}
+node atomic RoutinesView {
+    tipc type=0xd0495302 instance=14
+    reporting = true
+    ports {
+        client control requires RoutinesControl
+        receiver events requires RoutinesEvents
+    }
+}

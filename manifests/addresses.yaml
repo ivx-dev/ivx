@@ -42,7 +42,7 @@ plugins:
   # Nina's own cards: views in IVI Core like every plugin's, their nodes served by her core (s-c79583d8).
   - {id: 12, name: timers, prefix: timers, package: system.nina_timers}
   - {id: 13, name: agenda, prefix: agenda, package: system.nina_agenda}
-  - {id: 14, name: routines, prefix: routines, package: null}
+  - {id: 14, name: routines, prefix: routines, package: system.nina_routines}
   - {id: 15, name: narration, prefix: narration, package: system.nina_narration}
   - {id: 16, name: settings, prefix: settings, package: system.nina_settings}
   - {id: 17, name: videos, prefix: videos, package: system.videos}     # YouTube, embedded
