@@ -4,6 +4,10 @@
 //
 // Whoever asks waits 100 ms at most, and no answer is HEARD_NOT_DETERMINED. It is no content of what was said, and it is
 // in no log of the audio service's. No plugin asks it (scripts/check_addresses.py).
+//
+// A microphone array that knows directions and no seats gives its readings: her core has the cabin's table of which
+// directions are the wheel's place, and judges whether they agree. They are kept nowhere but in the audio service's
+// memory, for seconds.
 package system.heard_from
 
 enum HeardSeat {
@@ -16,9 +20,14 @@ message HeardFrom {                 // ms of CLOCK_MONOTONIC, the device's own
     uint64 begins
     uint64 ends
 }
+message HeardReading {              // the array's, while it heard a voice
+    uint32 before_ms                // how long before the turn's end
+    uint32 degrees                  // 0 to 359, in the array's own count: where its zero lies is the car's matter
+}
 message HeardAnswer {
     HeardSeat seat
     bool stand_in                   // no microphone says it: a file does, or somebody at a desk
+    repeated HeardReading readings [max_count:32]   // within the turn, the oldest first; none: no array, or no voice. Last, so an older asker still reads
 }
 
 interface clientServer TurnSeat { operation HeardFrom(in request: HeardFrom) returns HeardAnswer }
@@ -26,5 +35,6 @@ interface clientServer TurnSeat { operation HeardFrom(in request: HeardFrom) ret
 // In the audio service's process, beside its port for plugins: a node of its own, so that no question of theirs holds it up.
 node atomic SeatPort {
     tipc type=0xD0495308 instance=0
+    reporting = false               // no trace of its messages, whoever asks for one: they say where a voice came from
     ports { server seat provides TurnSeat }
 }
