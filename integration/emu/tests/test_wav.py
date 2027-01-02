@@ -7,6 +7,7 @@ off the events, a missing event.
 """
 import math
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -73,6 +74,10 @@ class Duck(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(prefix="wav-test-")
 
+    @classmethod
+    def tearDownClass(cls):             # its sounds go with it: 119 folders (710 MB) were left in /tmp by 2 January 2027
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
     def wav(self, name, **kw):
         return synth(os.path.join(self.dir, name + ".wav"), **kw)
 
@@ -117,6 +122,16 @@ class Duck(unittest.TestCase):
         x = [0.25 * math.sin(2 * math.pi * 440 * i / RATE) for i in range(2205)]
         self.assertAlmostEqual(wav.tone(x, RATE, 0, 2205, 440), 0.25, places=4)
         self.assertLess(wav.tone(x, RATE, 0, 2205, 880), 1e-4)
+
+
+class LeavesNothing(unittest.TestCase):
+    def test_its_folder_goes_with_it(self):
+        Duck.setUpClass()
+        made = Duck.dir
+        synth(os.path.join(made, "one.wav"), **{})
+        self.assertTrue(os.path.isfile(os.path.join(made, "one.wav")))
+        Duck.tearDownClass()
+        self.assertFalse(os.path.exists(made), "test_wav left its folder behind")
 
 
 if __name__ == "__main__":
