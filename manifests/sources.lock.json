@@ -16,7 +16,7 @@
   },
   "ivx-hmi": {
     "remote": "https://github.com/ivx-dev/ivx-hmi.git",
-    "sha": "8a199ff953d79909d4f8eb923ebe1ab8de46a37b",
+    "sha": "cd92f11103d14a8f97720ec90f98b2f9bfe06576",
     "role": "presentation"
   },
   "ivx-toolchain": {
@@ -26,7 +26,7 @@
   },
   "meta-ivx": {
     "remote": "https://github.com/ivx-dev/meta-ivx.git",
-    "sha": "89e7fc8b20a8974d5e0d18f967911f1a679e8803",
+    "sha": "0033e5e10984ccd1b334040ef88c1c4d24edaf2c",
     "role": "product-layer"
   },
   "meta-ivx-bsp": {
