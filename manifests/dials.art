@@ -3,6 +3,11 @@
 //
 // A message says what the hand did. What it is for is the System UI's to know (Projection::dials). Nobody keeps one: when
 // the System UI is not there, the turn was for nothing.
+//
+// The other way: a dial may have a screen of its own, and the System UI says what it is to show. Each of both says all that it
+// has to say at each change, and once a second: who starts later, or anew, knows it a second later, and the last word counts. The
+// reader begins (DialsThere); the System UI says DialsShown only while a reader is heard, so that a car without dials has no traffic.
+// Three seconds without a word: the other one is not there.
 package system.dials
 
 enum DialMove {
@@ -16,23 +21,66 @@ enum DialMove {
 }
 message DialMoved {
     DialMove move
+    // When the hand made it: ms of CLOCK_BOOTTIME, the kernel's one clock for both processes, which nobody sets and which goes on
+    // while the device sleeps. A reader that has to estimate says the earliest time it can have been. The System UI drops a move
+    // that is older than 300 ms when its turn comes. 0: not known, and so too old.
+    uint64 made_ms
+}
+
+// What a dial stands for now, as a person reads it.
+message DialFace {
+    string title [max_size:49]      // "Volume"; empty: for nothing
+    string value [max_size:33]      // in words, in the person's language: "45", "21.5", "Muted", the name of a card; empty: none
+    string unit [max_size:9]        // "%"; empty: none
+    bool turns                      // a turn does something now
+    bool ranged                     // the next three are said: for an arc
+    sint32 at                       // in hundredths
+    sint32 least
+    sint32 most
+}
+message DialsShown {
+    DialFace left
+    DialFace right
+    bool day                        // the colours; else by night
+    bool asleep                     // the car's screen shows nothing: no more do these
+}
+
+// What a person is to be asked, or told. The System UI says it in its own words on the car's screen.
+enum DialsAsk {
+    DIALS_ASK_NOTHING = 0
+    DIALS_ASK_OTHER_DIAL = 1        // one is there that is neither the left nor the right one: the second is missing
+    DIALS_ASK_PRESS_LEFT = 2        // two are there, and which is the left one is not known. The answer is a press of it, which is no move:
+                                    // then NOTHING, and both are there
+    DIALS_ASK_ONE_NAME = 3          // two say the same name: neither is used
+}
+message DialsThere {
+    bool left                       // it is there and its moves are told
+    bool right
+    DialsAsk asks
 }
 
 interface senderReceiver DialMoves { data DialMoved moved }
+interface senderReceiver DialsPresence { data DialsThere there }
+interface senderReceiver DialFaces { data DialsShown shown }
 
 // In the System UI's process.
 node atomic DialPort {
     tipc type=0xD0495306 instance=0
     ports {
         receiver dials requires DialMoves
+        receiver presence requires DialsPresence
+        sender faces provides DialFaces
     }
 }
 
-// Whatever reads the dials: in the emulator a stand-in that reads its keyboard, in a car the encoders' reader.
+// Whatever reads the dials: in the emulator a stand-in that reads its keyboard (it has no screens and never says DialsThere), in a
+// car the encoders' reader.
 node atomic DialSource {
     tipc type=0xD0495307 instance=0
     reporting = true
     ports {
         sender dials provides DialMoves
+        sender presence provides DialsPresence
+        receiver faces requires DialFaces
     }
 }
